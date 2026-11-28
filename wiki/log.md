@@ -44,3 +44,10 @@ Reviewed 1 closed bead (`lens-4m9`).
 - Wiki-worthy: `lens-4m9` (multi-column Pandoc grid table parsing via `uniseg` display-width column slicing in `gridFields`, `Block.GridRows`, newline-splitting in `wrapTableRuns`, and `r.Line == 0` guards in `layoutTable`/`figureRow`).
 - Git evidence used: commit `240b8ff` (`internal/doc/doc.go`, `internal/doc/render.go`, `internal/ui/page.go`, `internal/ui/table.go`).
 - Updated: `wiki/entities/goldmark-and-markdown.md`.
+
+
+## [2026-11-28T17:32:00+11:00] learn
+Reviewed 4 closed beads (`lens-1w8.1`, `lens-1w8`, `lens-7hm`, `lens-fmm`).
+- Wiki-worthy: `lens-1w8` (bundling SHA-verified Typst/Pandoc/Poppler tools in `Lens.app`, `lipo`/`otool`/`codesign` checks, `locateTool` bundle-relative resolution, and Mach-O `__LINKEDIT` EOF truncation for `unpins/poppler-utils`), `lens-1w8.1` (separating headless arm64 and hosted Intel build/sign verification from native Finder clean-Mac verification), `lens-7hm` (`page.UseBuffer(s.buf)` in `shell.publish` so Formatted-to-Raw switches after external reloads keep the accepted buffer), `lens-fmm` (snapshot-before-dialog/redraw design for capturing intermittent text-rendering failures with `internal/ui/page.go` layout rows).
+- Git evidence used: commits `5dc4564` (`Makefile`, `internal/report/bundle.go`, `internal/report/compile.go`) and `0f999f2` (`cmd/pairti-lense/main.go`).
+- Updated: `wiki/topics/macos-native-integration.md`, `wiki/topics/single-compile-rendering.md`, `wiki/entities/lens-editor.md`, `wiki/topics/ui-layout-and-surfaces.md`.

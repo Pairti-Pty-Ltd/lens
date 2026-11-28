@@ -16,6 +16,7 @@ Lens Editor is the custom, app-owned modal text editor in [[Pairti Lens]] (`inte
 - **Dirty & conflict protection**:
   - Closing a dirty note protects the unsaved draft; `:q!` discards unsaved changes by reloading from disk.
   - External disk writes reload a clean buffer after the write settles; if the writer has an unsaved draft, Lens surfaces the change and keeps the writer's edits available for reconciliation.
+  - **Reload buffer-binding invariant (`lens-7hm`)**: When `shell.publish` (`cmd/pairti-lense/main.go`) publishes an accepted external reload, it must re-bind the formatted page to the accepted buffer via `page.UseBuffer(s.buf)` before redraw or focus callbacks run; otherwise switching from Formatted to Raw can restore an older buffer and overwrite the accepted external change on a subsequent save.
   - On desktop, [[Local Agent MCP]] (`document` and `apply_edit`) can read unsaved buffer text/selection and apply an edit as one undo step while refusing stale edits and leaving saving to the writer.
   - In browser library mode, saving against a stale server revision (`412 Precondition Failed`) leaves the draft recoverable.
 - **Save & creation controls**: `:w`, `Cmd-S`/`Ctrl-S`, or the Save action writes directly to the local file (desktop) or served Git checkout (browser). Editing controls also support creating new notes at a chosen location and inserting structures such as tables.

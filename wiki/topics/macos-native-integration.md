@@ -26,6 +26,11 @@ updated: 2026-11-28
 - **Hierarchical Reports menu**:
   - `Reports > Open Report > <project folder> > <report>` is built from `internal/library/library.go` and `internal/project/reports.go` (`cmd/pairti-lense/main_menu_reports.go`).
   - Entries are keyed by `(project path, report ID)` so duplicate report IDs or names across open projects remain distinct. Dynamic submenu paths use NUL (`\x00`) as a group separator (`menuGroup`) because NUL cannot appear in file paths.
+- **Bundled offline report tools (`lens-1w8`, `lens-1w8.1`)**:
+  - `make app` invokes `cmd/lens-bundle-tools` (`internal/report/bundle.go:StageMacTools`) to download and SHA-verify pinned per-architecture releases of Typst (`0.15.1`), Pandoc (`3.14`), and Poppler `pdftoppm` (`unpins/poppler-utils` `26.06.0-1`) into `Lens.app/Contents/MacOS/` alongside redistribution notices in `Contents/Resources/licenses/`.
+  - Before signing `Lens.app`, `Makefile` validates each nested binary with `lipo -verify_arch`, asserts `otool -L` references only `/usr/lib/` or `/System/Library/`, signs each nested binary first, and verifies the final bundle with `codesign --verify --strict --deep`.
+  - Runtime tool resolution in `internal/report/{typst,pandoc,compile}.go` checks executable-adjacent bundle directories (`locateTool` / `executableDirs`) before falling back to standalone development `PATH` lookup.
+  - Headless arm64 offline/relocated verification (restricted `PATH`, denied network and user config reads) is tracked separately from native Finder verification on clean Macs; native Intel Finder verification remains untestable without Intel hardware and must be kept distinct from hosted Intel build/signing checks.
 
 ## Pitfalls
 
@@ -33,3 +38,4 @@ updated: 2026-11-28
 - **Double-handled macOS shortcuts**: GoGPU's Darwin event loop queues both a physical key event and printable text before forwarding the same `NSEvent` to AppKit. Any native menu key equivalent not filtered by `menuInput` will fire twice (once in AppKit, once in `gogpu/ui`).
 - **Demand-driven redraw starvation**: Marking `menusDirty = true` during a draw without requesting a redraw leaves the native menu stale until the next unrelated input event.
 - **Duplicate Spotlight and LaunchServices app bundles**: Copying `build/Lens.app` to `~/Applications/Lens.app` (`cp -R`) during `make app` leaves both bundles discoverable by Spotlight (`mdfind`) and `NSWorkspace`. Moving the signed bundle into place (`mv -f "$(APP)" "$(DEST)"`, tested in `6a9e838`) ensures only `~/Applications/Lens.app` is registered and passes `codesign --verify --deep --strict` across first and repeat installs.
+- **Mach-O trailing ZIP payload breaks `codesign` on `pdftoppm` (`lens-1w8`)**: The `unpins/poppler-utils` macOS binary appends a ZIP of man pages and aliases after `__LINKEDIT`, which causes `codesign` to reject the binary because `__LINKEDIT` must end at EOF. `stageMacTool` (`internal/report/bundle.go`) parses the Mach-O header and truncates the binary to `linkedit.Offset + linkedit.Filesz` before staging and signing (rendering data lives inside the Mach-O image).
