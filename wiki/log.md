@@ -51,3 +51,10 @@ Reviewed 4 closed beads (`lens-1w8.1`, `lens-1w8`, `lens-7hm`, `lens-fmm`).
 - Wiki-worthy: `lens-1w8` (bundling SHA-verified Typst/Pandoc/Poppler tools in `Lens.app`, `lipo`/`otool`/`codesign` checks, `locateTool` bundle-relative resolution, and Mach-O `__LINKEDIT` EOF truncation for `unpins/poppler-utils`), `lens-1w8.1` (separating headless arm64 and hosted Intel build/sign verification from native Finder clean-Mac verification), `lens-7hm` (`page.UseBuffer(s.buf)` in `shell.publish` so Formatted-to-Raw switches after external reloads keep the accepted buffer), `lens-fmm` (snapshot-before-dialog/redraw design for capturing intermittent text-rendering failures with `internal/ui/page.go` layout rows).
 - Git evidence used: commits `5dc4564` (`Makefile`, `internal/report/bundle.go`, `internal/report/compile.go`) and `0f999f2` (`cmd/pairti-lense/main.go`).
 - Updated: `wiki/topics/macos-native-integration.md`, `wiki/topics/single-compile-rendering.md`, `wiki/entities/lens-editor.md`, `wiki/topics/ui-layout-and-surfaces.md`.
+
+
+## [2026-11-28T18:03:00+11:00] learn
+Reviewed 2 closed beads (`lens-bx6`, `lens-7vo`).
+- Wiki-worthy: `lens-bx6` (Typst `#highlight[...]` span rendering, table `CellSpans` and `grid` block inline rendering in `internal/report/body.go`, and scoped `<w:highlight w:val="yellow" />` + `HYPERLINK` field rebuilding in `internal/report/brand/docx.lua`), `lens-7vo` (polling-based `internal/watch/watch.go` open-file/tree reconciliation, per-tab `openDoc.pending`/`missing` state across startup/splits/focus switches, pre-save disk check in `saveDoc`, and macOS `unix.Clonefile` + `unix.RenamexNp(RENAME_SWAP)` displaced-inode verification in `internal/edit/replace_darwin.go`).
+- Git evidence used: commits `835a25f` (`internal/report/body.go`, `internal/report/brand/docx.lua`) and `e4d5e19` (`internal/watch/watch.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`, `internal/edit/file.go`, `internal/edit/replace_darwin.go`).
+- Updated: `wiki/topics/single-compile-rendering.md`, `wiki/topics/report-brand-packs.md`, `wiki/entities/lens-editor.md`.
