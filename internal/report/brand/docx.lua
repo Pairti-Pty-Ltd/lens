@@ -67,24 +67,25 @@ local function text_run(text, opts)
   end
 
   local rpr = ""
-  if opts.color or opts.bold then
-    rpr = '<w:rPr><w:rFonts w:ascii="' .. xml_escape(active.font) .. '" w:hAnsi="' .. xml_escape(active.font) .. '" w:cs="' .. xml_escape(active.font) .. '" />'
+  if opts.color or opts.bold or opts.marked or opts.link then
+    rpr = '<w:rPr>'
+    if opts.link then
+      rpr = rpr .. '<w:rStyle w:val="Hyperlink" />'
+    end
+    rpr = rpr .. '<w:rFonts w:ascii="' .. xml_escape(active.font) .. '" w:hAnsi="' .. xml_escape(active.font) .. '" w:cs="' .. xml_escape(active.font) .. '" />'
     if opts.bold then
       rpr = rpr .. '<w:b /><w:bCs />'
     end
     if opts.color then
       rpr = rpr .. '<w:color w:val="' .. opts.color .. '" />'
     end
+    if opts.marked then
+      rpr = rpr .. '<w:highlight w:val="yellow" />'
+    end
     rpr = rpr .. '</w:rPr>'
   end
 
   return "<w:r>" .. rpr .. "<w:t" .. space .. ">" .. escaped .. "</w:t></w:r>"
-end
-
-local function cell_text(cell)
-  local text = pandoc.utils.stringify(cell.contents)
-  text = text:gsub("\n+", " ")
-  return text
 end
 
 -- Word field codes need the URL quoted; escape characters that would break the field.
@@ -95,17 +96,12 @@ end
 -- A clickable link inside the raw OpenXML table. Raw XML cannot add a
 -- relationship for <w:hyperlink r:id>, so this uses a HYPERLINK field instead,
 -- which Word and LibreOffice open as a normal hyperlink.
-local function link_runs(text, target, opts)
+local function link_runs(run, target)
   local instr
   if target:sub(1, 1) == "#" then
     instr = ' HYPERLINK \\l "' .. field_url(target:sub(2)) .. '" '
   else
     instr = ' HYPERLINK "' .. field_url(target) .. '" '
-  end
-  local run = text_run(text, opts)
-  run = run:gsub("^<w:r><w:rPr>", '<w:r><w:rPr><w:rStyle w:val="Hyperlink" />', 1)
-  if not run:find('w:rStyle', 1, true) then
-    run = run:gsub("^<w:r>", '<w:r><w:rPr><w:rStyle w:val="Hyperlink" /></w:rPr>', 1)
   end
   return '<w:r><w:fldChar w:fldCharType="begin" /></w:r>'
     .. '<w:r><w:instrText xml:space="preserve">' .. xml_escape(instr) .. '</w:instrText></w:r>'
@@ -114,56 +110,44 @@ local function link_runs(text, target, opts)
     .. '<w:r><w:fldChar w:fldCharType="end" /></w:r>'
 end
 
--- Same text as cell_text, but Link inlines stay clickable.
-local function cell_runs(cell, opts)
-  local parts = {}
-  local buffer = {}
-
+-- Keep inherited styles scoped to the children of each Pandoc inline.
+local function inline_runs(inlines, opts)
+  local parts, buffer = {}, {}
   local function flush()
     if #buffer > 0 then
-      local text = table.concat(buffer):gsub("\n+", " ")
-      if text ~= "" then
-        table.insert(parts, text_run(text, opts))
-      end
+      table.insert(parts, text_run(table.concat(buffer), opts))
       buffer = {}
     end
   end
 
-  local function walk_inlines(inlines)
-    for _, inline in ipairs(inlines) do
+  for _, inline in ipairs(inlines) do
+    if inline.t == "Space" or inline.t == "SoftBreak" or inline.t == "LineBreak" then
+      table.insert(buffer, " ")
+    elseif inline.t ~= "Note" and inline.content ~= nil and type(inline.content) ~= "string" then
+      flush()
+      local child = {
+        color = opts.color,
+        bold = opts.bold or inline.t == "Strong",
+        marked = opts.marked or (inline.t == "Span" and inline.classes:includes("mark")),
+        link = opts.link or inline.t == "Link",
+      }
+      local runs = inline_runs(inline.content, child)
       if inline.t == "Link" then
-        flush()
-        local text = pandoc.utils.stringify(inline.content):gsub("\n+", " ")
-        if text == "" then
-          text = inline.target
-        end
-        table.insert(parts, link_runs(text, inline.target, opts))
-      elseif inline.t == "Space" or inline.t == "SoftBreak" or inline.t == "LineBreak" then
-        table.insert(buffer, " ")
-      elseif inline.t ~= "Note" and inline.content ~= nil and type(inline.content) ~= "string" then
-        walk_inlines(inline.content)
-      else
-        table.insert(buffer, pandoc.utils.stringify(inline))
+        if runs == "" then runs = text_run(inline.target, child) end
+        runs = link_runs(runs, inline.target)
       end
-    end
-  end
-
-  for index, block in ipairs(cell.contents) do
-    if index > 1 then
-      table.insert(buffer, "\n")
-    end
-    if (block.t == "Plain" or block.t == "Para") then
-      walk_inlines(block.content)
+      table.insert(parts, runs)
     else
-      table.insert(buffer, pandoc.utils.stringify(block))
+      table.insert(buffer, pandoc.utils.stringify(inline))
     end
   end
   flush()
-
-  if #parts == 0 then
-    return text_run(cell_text(cell), opts)
-  end
   return table.concat(parts)
+end
+
+local function cell_runs(cell, opts)
+  local inlines = pandoc.utils.blocks_to_inlines(cell.contents, {pandoc.Space()})
+  return inline_runs(inlines, opts)
 end
 
 local function table_cell(cell, is_header)

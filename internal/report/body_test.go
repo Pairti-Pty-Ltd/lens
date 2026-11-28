@@ -109,3 +109,25 @@ func TestBodyKeepsAHeadingAndEscapesMarkup(t *testing.T) {
 		t.Fatalf("list missing:\n%s", got)
 	}
 }
+
+func TestBodyPreservesMarkedPassages(t *testing.T) {
+	src, err := os.ReadFile("../../testdata/lantern-survey.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := Body(src)
+	for _, want := range []string{
+		"- #highlight[Carry the *spare lantern*",
+		"before dusk.]",
+		"[Still #highlight[bright], then dim.]",
+		`North #highlight[#link("https://example.org/amber")[*amber*]], then clear.`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	got = Body([]byte("+------------------+----------+\n| [red]{.mark}, ok | clear    |\n+------------------+----------+\n"))
+	if !strings.Contains(got, "[#highlight[red], ok]") {
+		t.Errorf("grid rows lost mark:\n%s", got)
+	}
+}

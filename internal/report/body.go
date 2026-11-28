@@ -48,8 +48,21 @@ func renderBody(work, base string, src []byte, librarySnapshot bool) string {
 			for j < len(blocks) && (blocks[j].Kind == "th" || blocks[j].Kind == "tr") {
 				j++
 			}
-			writeTable(&t.b, blocks[i:j])
+			t.writeTable(blocks[i:j])
 			i = j - 1
+		case bl.Kind == "grid":
+			if len(bl.GridRows) > 0 {
+				t.writeTable(bl.GridRows)
+			} else {
+				t.b.WriteString("#table(columns: 1, [")
+				for j, p := range bl.GridParagraphs {
+					if j > 0 {
+						t.b.WriteString("\n\n")
+					}
+					t.b.WriteString(t.inline(p.Spans, p.Text))
+				}
+				t.b.WriteString("])\n\n")
+			}
 		case strings.HasPrefix(bl.Kind, "h"):
 			level := 1
 			if len(bl.Kind) == 2 && bl.Kind[1] >= '1' && bl.Kind[1] <= '6' {
@@ -135,7 +148,8 @@ func (t *typer) diagram(source string) string {
 	return b.String()
 }
 
-func writeTable(b *strings.Builder, rows []doc.Block) {
+func (t *typer) writeTable(rows []doc.Block) {
+	b := &t.b
 	n := 0
 	for _, r := range rows {
 		if len(r.Cells) > n {
@@ -151,7 +165,9 @@ func writeTable(b *strings.Builder, rows []doc.Block) {
 	for _, r := range rows {
 		for i := 0; i < n; i++ {
 			cell := ""
-			if i < len(r.Cells) {
+			if i < len(r.CellSpans) {
+				cell = t.inline(r.CellSpans[i], r.Cells[i])
+			} else if i < len(r.Cells) {
 				cell = escape(r.Cells[i])
 			}
 			b.WriteString("  [")
@@ -167,7 +183,16 @@ func (t *typer) inline(spans []doc.Span, plain string) string {
 		return escape(plain)
 	}
 	var b strings.Builder
+	marked := false
 	for _, sp := range spans {
+		if sp.Marked != marked {
+			if sp.Marked {
+				b.WriteString("#highlight[")
+			} else {
+				b.WriteByte(']')
+			}
+			marked = sp.Marked
+		}
 		if sp.Image {
 			b.WriteString(t.image(sp))
 			continue
@@ -197,6 +222,9 @@ func (t *typer) inline(spans []doc.Span, plain string) string {
 			text = "#link(\"" + typstStr(sp.Link) + "\")[" + text + "]"
 		}
 		b.WriteString(text)
+	}
+	if marked {
+		b.WriteByte(']')
 	}
 	return b.String()
 }

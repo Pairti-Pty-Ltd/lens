@@ -3,6 +3,7 @@ package report
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/xml"
 	"image"
 	"image/png"
 	"io"
@@ -236,5 +237,78 @@ func TestPandocWritesABrandedDocx(t *testing.T) {
 	}
 	if strings.Count(text, `w:type="page"`) < 3 {
 		t.Fatalf("contents is not on its own page\n%s", text)
+	}
+}
+
+func TestDocxPreservesMarkedPassages(t *testing.T) {
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	installExample(t, emptyBrands(t))
+	src, err := os.ReadFile("../../testdata/lantern-survey.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, brand := range []string{"default", "cedar"} {
+		t.Run(brand, func(t *testing.T) {
+			res, err := Export(ExportRequest{Src: src, Brand: brand, Target: "docx", Dir: t.TempDir(), Pandoc: bin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(res.PDF)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			f, err := z.Open("word/document.xml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			decoder := xml.NewDecoder(f)
+			var marked strings.Builder
+			var boldLantern, linkedAmber bool
+			for {
+				token, err := decoder.Token()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				start, ok := token.(xml.StartElement)
+				if !ok || start.Name.Local != "r" {
+					continue
+				}
+				var run struct {
+					Text      string    `xml:"t"`
+					Bold      *struct{} `xml:"rPr>b"`
+					Highlight struct {
+						Color string `xml:"val,attr"`
+					} `xml:"rPr>highlight"`
+					Style struct {
+						Name string `xml:"val,attr"`
+					} `xml:"rPr>rStyle"`
+				}
+				if err := decoder.DecodeElement(&run, &start); err != nil {
+					t.Fatal(err)
+				}
+				if run.Highlight.Color != "yellow" {
+					continue
+				}
+				marked.WriteString(run.Text)
+				switch run.Text {
+				case "spare lantern":
+					boldLantern = run.Bold != nil
+				case "amber":
+					linkedAmber = run.Bold != nil && run.Style.Name == "Hyperlink"
+				}
+			}
+			const want = "Carry the spare lantern along the eastern trail, past the old signal tower and over the footbridge until the survey team reaches the shelter before dusk.brightamber"
+			if marked.String() != want || !boldLantern || !linkedAmber {
+				t.Errorf("marked %q, bold lantern %v, bold linked amber %v", marked.String(), boldLantern, linkedAmber)
+			}
+		})
 	}
 }
