@@ -112,13 +112,9 @@ func main() {
 		WithTitle("Lens").
 		WithAppName("Lens").
 		WithSize(1200, 800))
-	fw, err := watch.New(gogpuApp.RequestRedraw)
-	if err != nil {
-		log.Printf("watch: %v", err)
-	} else {
-		s.watch = fw
-		s.syncWatch()
-	}
+	s.watch = watch.New(gogpuApp.RequestRedraw)
+	defer s.watch.Close()
+	s.syncWatch()
 	s.wake = gogpuApp.RequestRedraw
 	report.WatchTransfer(s.wake)
 	go func() {

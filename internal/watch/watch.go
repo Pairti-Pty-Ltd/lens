@@ -1,356 +1,270 @@
-// Package watch reports when an open file is written by another process.
+// Package watch reconciles open documents and project directory listings with disk.
+// Open files carry settled contents. Project entries carry path and type changes.
 package watch
 
 import (
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
-
-	"github.com/fsnotify/fsnotify"
 
 	"pairti-lense/internal/doc"
 )
 
-// dirSettle waits for a burst of creates to finish. A new folder is often
-// empty for a moment, and the documents-only tree hides it until the note
-// inside it exists. Refreshing on the first event misses that note.
-const dirSettle = 200 * time.Millisecond
+// Changes coalesces all changes since the consumer's previous Take.
+type Changes struct {
+	Files   map[string]File
+	Dirs    map[string]bool
+	Entries map[string]EntryChange
+}
 
-// Watch reads the current file after a burst of writes settles, and notices
-// when a directory that is open in the tree gains or loses a child.
+// EntryChange describes a project path before and after a batch. A rename
+// or move reports both paths. Equal types indicate an updated entry.
+type EntryChange struct{ Before, After EntryType }
+
+type EntryType uint8
+
+const (
+	Absent EntryType = iota
+	Document
+	Directory
+)
+
 type Watch struct {
 	mu      sync.Mutex
-	fs      *fsnotify.Watcher
-	dir     string
-	name    string
-	gen     int
-	text    string
-	ready   bool
-	tree    map[string]bool
-	watched map[string]bool
-	dirty   []string
-	pending map[string]bool
-	pendGen int
-	timer   *time.Timer
+	files   map[string]*fileState
+	roots   map[string]bool
+	changes Changes
 	wake    func()
 	stop    chan struct{}
+	workers sync.WaitGroup
 }
 
-// New starts a watcher. wake is called after a settled read and may run
-// off the UI goroutine. RequestRedraw is safe for that.
-func New(wake func()) (*Watch, error) {
-	fs, err := fsnotify.NewWatcher()
-	if err != nil {
-		return nil, err
-	}
-	w := &Watch{
-		fs: fs, wake: wake, stop: make(chan struct{}),
-		tree: map[string]bool{}, watched: map[string]bool{}, pending: map[string]bool{},
-	}
-	go w.loop()
-	return w, nil
+type File struct {
+	Text    string
+	Missing bool
 }
 
-// Set watches path. An empty path clears the watch.
-func (w *Watch) Set(path string) {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	w.gen++
-	gen := w.gen
-	w.ready = false
-	old := w.dir
-	w.dir = ""
-	w.name = ""
-	if path != "" {
-		w.dir = filepath.Dir(path)
-		w.name = filepath.Base(path)
-	}
-	dir := w.dir
-	w.mu.Unlock()
-	if old != "" && old != dir {
-		w.unwatch(old)
-	}
-	if dir != "" {
-		w.watch(dir)
-	}
-	_ = gen
+type fileState struct {
+	reported, candidate File
 }
 
-// Tree watches the directories that are open in the sidebar.
-// A directory that is no longer open is dropped, except the open file's folder.
-func (w *Watch) Tree(paths []string) {
-	if w == nil {
-		return
-	}
-	next := map[string]bool{}
-	for _, p := range paths {
-		p = filepath.Clean(p)
-		if p != "" && p != "." {
-			next[p] = true
-		}
-	}
-	w.mu.Lock()
-	prev := w.tree
-	fileDir := w.dir
-	w.tree = next
-	w.mu.Unlock()
-	for dir := range prev {
-		if !next[dir] && dir != fileDir {
-			w.unwatch(dir)
-		}
-	}
-	for dir := range next {
-		w.watch(dir)
-	}
-	w.mu.Lock()
-	var drop []string
-	for dir := range w.watched {
-		if dir != fileDir && !next[dir] && !underAny(dir, next) {
-			drop = append(drop, dir)
-		}
-	}
-	w.mu.Unlock()
-	for _, dir := range drop {
-		w.unwatch(dir)
-	}
+func New(wake func()) *Watch {
+	w := &Watch{wake: wake, stop: make(chan struct{}), files: make(map[string]*fileState)}
+	w.workers.Add(2)
+	go w.run(200*time.Millisecond, w.scanFiles)
+	var previous map[string]entry
+	go w.run(750*time.Millisecond, func() { previous = w.scanTree(previous) })
+	return w
 }
 
-// TakeDirs returns directories whose listing changed, once.
-func (w *Watch) TakeDirs() []string {
-	if w == nil {
-		return nil
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if len(w.dirty) == 0 {
-		return nil
-	}
-	out := append([]string(nil), w.dirty...)
-	w.dirty = nil
-	return out
-}
-
-func (w *Watch) watch(dir string) {
-	w.mu.Lock()
-	if w.watched[dir] {
-		w.mu.Unlock()
-		return
-	}
-	w.mu.Unlock()
-	if err := w.fs.Add(dir); err != nil {
-		return
-	}
-	w.mu.Lock()
-	w.watched[dir] = true
-	w.mu.Unlock()
-}
-
-func (w *Watch) unwatch(dir string) {
-	w.mu.Lock()
-	if !w.watched[dir] {
-		w.mu.Unlock()
-		return
-	}
-	keep := w.tree[dir] || w.dir == dir
-	w.mu.Unlock()
-	if keep {
-		return
-	}
-	_ = w.fs.Remove(dir)
-	w.mu.Lock()
-	delete(w.watched, dir)
-	w.mu.Unlock()
-}
-
-// Take returns the latest settled file text once.
-func (w *Watch) Take() (string, bool) {
-	if w == nil {
-		return "", false
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if !w.ready {
-		return "", false
-	}
-	w.ready = false
-	return w.text, true
-}
-
-// Close stops the watcher.
-func (w *Watch) Close() {
-	if w == nil {
-		return
-	}
-	close(w.stop)
-	_ = w.fs.Close()
-}
-
-func (w *Watch) loop() {
+func (w *Watch) run(interval time.Duration, scan func()) {
+	defer w.workers.Done()
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
 	for {
 		select {
 		case <-w.stop:
 			return
-		case ev, ok := <-w.fs.Events:
-			if !ok {
-				return
-			}
-			w.onEvent(ev)
-		case _, ok := <-w.fs.Errors:
-			if !ok {
-				return
-			}
+		case <-tick.C:
+			scan()
 		}
 	}
 }
 
-func (w *Watch) onEvent(ev fsnotify.Event) {
-	if ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Remove|fsnotify.Rename) == 0 {
-		return
-	}
-	name := filepath.Clean(ev.Name)
-	parent := filepath.Clean(filepath.Dir(name))
-	w.mu.Lock()
-	openFile := w.name != "" && name == filepath.Join(w.dir, w.name)
-	fileHit := openFile && ev.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) != 0
-	var gen int
-	var file string
-	if fileHit {
-		w.gen++
-		gen = w.gen
-		file = filepath.Join(w.dir, w.name)
-	}
-	tree := false
-	if ev.Op&(fsnotify.Create|fsnotify.Remove|fsnotify.Rename) != 0 && w.seeingLocked(parent) {
-		w.markUpLocked(parent)
-		tree = true
-	}
-	w.mu.Unlock()
-	if fileHit {
-		time.AfterFunc(100*time.Millisecond, func() { w.settle(gen, file) })
-	}
-	if ev.Op&(fsnotify.Create|fsnotify.Rename) != 0 {
-		if st, err := os.Stat(name); err == nil && st.IsDir() {
-			// Watch the new folder so the note written inside it is seen.
-			// The parent watch does not report grandchildren.
-			w.watch(name)
-			w.mu.Lock()
-			w.markUpLocked(parent)
-			w.mu.Unlock()
-			tree = true
-		}
-	}
-	if ev.Op&fsnotify.Write != 0 && !openFile {
-		if st, err := os.Stat(name); err == nil && st.IsDir() {
-			w.mu.Lock()
-			if w.seeingLocked(name) {
-				w.markUpLocked(name)
-				tree = true
-			}
-			w.mu.Unlock()
-		}
-	}
-	if ev.Op&(fsnotify.Remove|fsnotify.Rename) != 0 {
-		w.unwatch(name)
-	}
-	if tree {
-		w.scheduleWake()
-	}
+func (w *Watch) Close() {
+	close(w.stop)
+	w.workers.Wait()
 }
 
-func (w *Watch) seeingLocked(dir string) bool {
-	return w.tree[dir] || w.watched[dir]
-}
-
-// markUpLocked records dir and the expanded ancestor whose listing shows it.
-// The caller holds w.mu. The refresh waits until the burst settles.
-func (w *Watch) markUpLocked(dir string) {
-	dir = filepath.Clean(dir)
-	for dir != "" && dir != "." {
-		if w.tree[dir] || w.watched[dir] {
-			w.pending[dir] = true
-		}
-		if w.tree[dir] {
-			return
-		}
-		next := filepath.Dir(dir)
-		if next == dir {
-			return
-		}
-		dir = next
-	}
-}
-
-func (w *Watch) scheduleWake() {
+// Documents subscribes to every open path, seeded with the revision Lens loaded.
+// Keeping existing subscriptions preserves settled changes across focus switches.
+func (w *Watch) Documents(saved map[string]string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.pendGen++
-	gen := w.pendGen
-	if w.timer != nil {
-		w.timer.Stop()
-	}
-	w.timer = time.AfterFunc(dirSettle, func() { w.flushPending(gen) })
-}
-
-func (w *Watch) flushPending(gen int) {
-	w.mu.Lock()
-	if gen != w.pendGen {
-		w.mu.Unlock()
-		return
-	}
-	for dir := range w.pending {
-		if !has(w.dirty, dir) {
-			w.dirty = append(w.dirty, dir)
+	for path := range w.files {
+		if _, ok := saved[path]; !ok {
+			delete(w.files, path)
+			delete(w.changes.Files, path)
 		}
 	}
-	w.pending = map[string]bool{}
+	for path, text := range saved {
+		if w.files[path] == nil {
+			base := File{Text: text}
+			w.files[path] = &fileState{reported: base, candidate: base}
+		}
+	}
+}
+
+// Observed invalidates queued snapshots when Save reads or writes a newer revision.
+func (w *Watch) Observed(path string, now File) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.files[path] != nil {
+		w.files[path] = &fileState{reported: now, candidate: now}
+		delete(w.changes.Files, path)
+	}
+}
+
+func (w *Watch) Tree(roots []string) {
+	next := make(map[string]bool, len(roots))
+	for _, path := range roots {
+		next[path] = true
+	}
+	w.mu.Lock()
+	w.roots = next
 	w.mu.Unlock()
-	if w.wake != nil {
+}
+
+func (w *Watch) Take() Changes {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := w.changes
+	w.changes = Changes{}
+	return out
+}
+
+func (w *Watch) scanFiles() {
+	w.mu.Lock()
+	files := maps.Clone(w.files)
+	w.mu.Unlock()
+	changed := false
+	for path, state := range files {
+		data, err := doc.Read(path)
+		if err != nil && !os.IsNotExist(err) {
+			continue // Retry transient read failures on the next pass.
+		}
+		now := File{Text: string(data), Missing: os.IsNotExist(err)}
+		w.mu.Lock()
+		if w.files[path] == state {
+			if now == state.candidate && now != state.reported {
+				state.reported = now
+				if w.changes.Files == nil {
+					w.changes.Files = make(map[string]File)
+				}
+				w.changes.Files[path] = now
+				changed = true
+			}
+			state.candidate = now
+		}
+		w.mu.Unlock()
+	}
+	if changed && w.wake != nil {
 		w.wake()
 	}
 }
 
-func underAny(dir string, roots map[string]bool) bool {
+type entry struct {
+	kind     EntryType
+	size     int64
+	modified time.Time
+}
+
+// scanTree includes collapsed folders: creating the first note or removing
+// the last one changes which ancestors Lens displays in its filtered tree.
+func (w *Watch) scanTree(previous map[string]entry) map[string]entry {
+	w.mu.Lock()
+	roots := w.roots
+	w.mu.Unlock()
+	next := make(map[string]entry)
+	dirs := make(map[string]bool)
+	entries := make(map[string]EntryChange)
+	mark := func(path string, before, after EntryType) {
+		entries[path] = EntryChange{Before: before, After: after}
+		if before != Directory && after != Directory {
+			path = filepath.Dir(path)
+		}
+		for dir := path; ; dir = filepath.Dir(dir) {
+			dirs[dir] = true
+			if roots[dir] || filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
 	for root := range roots {
-		if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
-			return true
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			select {
+			case <-w.stop:
+				return fs.SkipAll
+			default:
+			}
+			if err != nil {
+				if !os.IsNotExist(err) {
+					// Keep unreadable entries until a successful scan can verify removal.
+					for p, e := range previous {
+						if p == path || filepath.IsLocal(relative(path, p)) {
+							next[p] = e
+						}
+					}
+				}
+				return nil
+			}
+			if path != root && d.IsDir() && doc.SkipName(d.Name()) {
+				return fs.SkipDir
+			}
+			if !d.IsDir() && !doc.IsDocument(d.Name()) && !doc.IsSource(d.Name()) {
+				return nil
+			}
+			e := entry{kind: Directory}
+			if !d.IsDir() {
+				e.kind = Document
+				info, err := d.Info()
+				if err != nil {
+					if old, ok := previous[path]; ok {
+						next[path] = old
+					}
+					return nil
+				}
+				e.size, e.modified = info.Size(), info.ModTime()
+			}
+			next[path] = e
+			if old, ok := previous[path]; !ok || old != e {
+				mark(path, old.kind, e.kind)
+			}
+			return nil
+		})
+	}
+	for path, old := range previous {
+		if _, ok := next[path]; ok {
+			continue
+		}
+		for root := range roots {
+			if path == root || filepath.IsLocal(relative(root, path)) {
+				mark(path, old.kind, Absent)
+				break
+			}
 		}
 	}
-	return false
-}
-
-func has(list []string, s string) bool {
-	for _, item := range list {
-		if item == s {
-			return true
+	if len(dirs) > 0 {
+		w.mu.Lock()
+		if w.changes.Dirs == nil {
+			w.changes.Dirs = make(map[string]bool)
+		}
+		maps.Copy(w.changes.Dirs, dirs)
+		if w.changes.Entries == nil {
+			w.changes.Entries = make(map[string]EntryChange)
+		}
+		for path, change := range entries {
+			if earlier, ok := w.changes.Entries[path]; ok {
+				change.Before = earlier.Before
+			}
+			if change.Before == Absent && change.After == Absent {
+				delete(w.changes.Entries, path)
+			} else {
+				w.changes.Entries[path] = change
+			}
+		}
+		w.mu.Unlock()
+		if w.wake != nil {
+			w.wake()
 		}
 	}
-	return false
+	return next
 }
 
-func (w *Watch) settle(gen int, path string) {
-	w.mu.Lock()
-	if gen != w.gen {
-		w.mu.Unlock()
-		return
-	}
-	w.mu.Unlock()
-	b, err := doc.Read(path)
-	if err != nil {
-		return
-	}
-	w.mu.Lock()
-	if gen != w.gen {
-		w.mu.Unlock()
-		return
-	}
-	w.text = string(b)
-	w.ready = true
-	w.mu.Unlock()
-	if w.wake != nil {
-		w.wake()
-	}
+func relative(root, path string) string {
+	rel, _ := filepath.Rel(root, path)
+	return rel
 }

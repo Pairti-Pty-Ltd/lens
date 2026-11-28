@@ -16,6 +16,7 @@ import (
 	"pairti-lense/internal/report"
 	"pairti-lense/internal/session"
 	"pairti-lense/internal/ui"
+	"pairti-lense/internal/watch"
 )
 
 func (s *shell) focusedIndex() int {
@@ -82,6 +83,20 @@ func (s *shell) indexOf(path string) int {
 	return -1
 }
 
+// A disk conflict belongs to the tab even when a report or the other pane has focus.
+func (s *shell) pendingDisk() *string {
+	if i := s.indexOf(s.docPath); i >= 0 {
+		return s.docs[i].pending
+	}
+	return nil
+}
+
+func (s *shell) setPendingDisk(text *string) {
+	if i := s.indexOf(s.docPath); i >= 0 {
+		s.docs[i].pending = text
+	}
+}
+
 func (s *shell) remember() {
 	if s.viewing != "" {
 		return
@@ -96,8 +111,7 @@ func (s *shell) remember() {
 	d := &s.docs[i]
 	d.buf = s.buf
 	d.editing = s.editing
-	d.pending = s.pending
-	d.ignored = s.ignored
+
 	if s.docPath != "" {
 		d.path = s.docPath
 		d.rel = s.docRel
@@ -158,12 +172,8 @@ func (s *shell) notePage(pane int) {
 			s.docRel = d.rel
 			s.docProject = d.project
 			s.editing = d.editing
-			s.pending = d.pending
-			s.ignored = d.ignored
+
 			s.buf = d.buf
-			if s.watch != nil {
-				s.watch.Set(d.path)
-			}
 		}
 	}
 	if page := s.currentPage(); page != nil && page.Buffer() != nil {
@@ -308,6 +318,7 @@ func (s *shell) pageOpen() bool {
 }
 
 func (s *shell) applyFocus() {
+	s.syncDocuments()
 	s.viewing = ""
 	if s.diff != nil && s.diff.pane != s.focus {
 		s.closeDiff()
@@ -319,11 +330,6 @@ func (s *shell) applyFocus() {
 		s.docProject = ""
 		s.buf = nil
 		s.editing = false
-		s.pending = ""
-		s.ignored = ""
-		if s.watch != nil {
-			s.watch.Set("")
-		}
 		if s.line1 != nil {
 			s.line1.Set(s.idleLine())
 		}
@@ -344,11 +350,6 @@ func (s *shell) applyFocus() {
 	s.docProject = d.project
 	s.buf = d.buf
 	s.editing = d.editing
-	s.pending = d.pending
-	s.ignored = d.ignored
-	if s.watch != nil {
-		s.watch.Set(d.path)
-	}
 	text := ""
 	if s.buf != nil {
 		text = s.buf.Text()
@@ -819,8 +820,7 @@ func (s *shell) undoOpened(path string, before int) {
 		s.docProject = ""
 		s.buf = nil
 		s.editing = false
-		s.pending = ""
-		s.ignored = ""
+
 	}
 }
 
@@ -1074,4 +1074,78 @@ func (s *shell) documentColumn() widget.Widget {
 	s.railSplit.Toggle()
 	s.syncTabs()
 	return s.railSplit
+}
+
+func (s *shell) syncDocuments() {
+	if s.watch == nil {
+		return
+	}
+	saved := make(map[string]string, len(s.docs))
+	for _, d := range s.docs {
+		if d.buf != nil {
+			saved[d.path] = d.buf.Saved()
+		}
+	}
+	s.watch.Documents(saved)
+}
+
+func (s *shell) receiveFile(path string, file watch.File) bool {
+	i := s.indexOf(path)
+	if i < 0 {
+		return false
+	}
+	d := &s.docs[i]
+	wasMissing := d.missing
+	d.missing = file.Missing
+	focused := s.docPath == path
+	if file.Missing {
+		d.pending = nil
+		if focused {
+			s.line3.Set(s.modeLine())
+			s.syncAction()
+		}
+		return true
+	}
+	if focused {
+		changed := s.onDisk(file.Text)
+		if wasMissing {
+			s.line3.Set(s.modeLine())
+			s.syncAction()
+		}
+		if !changed && !wasMissing {
+			return false
+		}
+	} else if file.Text == d.buf.Text() {
+		d.buf.MarkSaved()
+		d.pending = nil
+	} else if d.buf.Dirty() {
+		if file.Text != d.buf.Saved() {
+			d.pending = &file.Text
+		} else {
+			d.pending = nil
+		}
+	} else {
+		d.buf = edit.New(file.Text)
+		d.pending = nil
+	}
+	// Refresh any other visible copy without transferring keyboard focus.
+	for pane, idx := range []int{s.active, s.splitAt} {
+		if idx != i || pane == s.focus && (focused || s.viewing != "") {
+			continue
+		}
+		page, ed := s.page, s.editor
+		if pane == 1 {
+			page, ed = s.pageB, s.editorB
+		}
+		if ed != nil && ed.Buffer() != d.buf {
+			ed.UseBuffer(d.buf)
+		}
+		if page != nil && page.Buffer() != d.buf {
+			page.UseBuffer(d.buf)
+			page.SetPath(path)
+			page.SetSource(filepath.Dir(path), doc.Render(path, []byte(d.buf.Text())))
+		}
+	}
+	s.syncTabs()
+	return true
 }

@@ -33,7 +33,7 @@ func (s *shell) editMenuCommands() []menuCommand {
 }
 
 func (s *shell) editableDocument() bool {
-	return s.buf != nil && s.docPath != "" && s.diff == nil && s.pending == "" && s.viewing == ""
+	return s.buf != nil && s.docPath != "" && s.diff == nil && s.pendingDisk() == nil && s.viewing == ""
 }
 
 func (s *shell) menuFocus() widget.Widget {

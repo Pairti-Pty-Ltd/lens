@@ -30,7 +30,7 @@ const (
 
 func (s *shell) fileMenuCommands() []menuCommand {
 	document := func() bool {
-		return s.docPath != "" && s.buf != nil && s.pending == "" && s.diff == nil && s.viewing == ""
+		return s.docPath != "" && s.buf != nil && s.pendingDisk() == nil && s.diff == nil && s.viewing == ""
 	}
 	commands := []menuCommand{
 		{"File", "New", "n", menuCommandKey, s.newFile, nil, nil},

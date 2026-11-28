@@ -169,8 +169,6 @@ type shell struct {
 	act      *ui.Action
 	mode     *ui.Segment
 	watch    *watch.Watch
-	pending  string
-	ignored  string
 	line1    state.Signal[string]
 	line2    state.Signal[string]
 	line3    state.Signal[string]
@@ -268,7 +266,8 @@ type openDoc struct {
 	path, rel, project string
 	buf                *edit.Buffer
 	editing            bool
-	pending, ignored   string
+	pending            *string
+	missing            bool
 }
 
 func (s *shell) rescan() {
@@ -445,6 +444,7 @@ func (s *shell) removeChosen() {
 		keep = append(keep, d)
 	}
 	s.docs = keep
+	s.syncDocuments()
 	s.active = -1
 	s.splitAt = -1
 	s.focus = 0
@@ -457,14 +457,9 @@ func (s *shell) removeChosen() {
 		s.applyFocus()
 		return
 	}
-	s.pending = ""
-	s.ignored = ""
 	s.docPath = ""
 	s.buf = nil
 	s.editing = false
-	if s.watch != nil {
-		s.watch.Set("")
-	}
 	if s.line1 != nil {
 		s.line1.Set(s.idleLine())
 	}
@@ -650,13 +645,12 @@ func (s *shell) syncWatch() {
 	if s.watch == nil {
 		return
 	}
-	var paths []string
-	for path, on := range s.expanded {
-		if on && path != "" {
-			paths = append(paths, path)
-		}
+	var roots []string
+	for _, p := range s.projects {
+		roots = append(roots, p.Root)
 	}
-	s.watch.Tree(paths)
+	s.watch.Tree(roots)
+	s.syncDocuments()
 }
 
 func (s *shell) open(it ui.Item) {
@@ -680,11 +674,6 @@ func (s *shell) open(it ui.Item) {
 		}
 		s.docPath = ""
 		s.editing = false
-		s.pending = ""
-		s.ignored = ""
-		if s.watch != nil {
-			s.watch.Set("")
-		}
 		if s.frame != nil {
 			s.frame.ShowB(false)
 		}
@@ -761,9 +750,30 @@ func (s *shell) saveDoc() {
 		s.remote.save(s.docPath, s.buf)
 		return
 	}
-	if err := edit.WriteFile(s.docPath, text); err != nil {
-		s.showMessage(err.Error())
+	disk, err := doc.Read(s.docPath)
+	if err != nil {
+		s.fileError(err)
 		return
+	}
+	current := string(disk)
+	if s.watch != nil {
+		s.watch.Observed(s.docPath, watch.File{Text: current})
+	}
+	if current != s.buf.Saved() && current != text {
+		s.receiveFile(s.docPath, watch.File{Text: current})
+		return
+	}
+	if current != text {
+		if err := edit.ReplaceChecked(s.docPath, current, text); err != nil {
+			s.fileError(err)
+			return
+		}
+	}
+	if s.watch != nil {
+		s.watch.Observed(s.docPath, watch.File{Text: text})
+	}
+	if i := s.indexOf(s.docPath); i >= 0 {
+		s.docs[i].missing = false
 	}
 	s.documentSaved(s.docPath, s.buf, text)
 }
@@ -782,8 +792,7 @@ func (s *shell) documentSaved(path string, b *edit.Buffer, text string) {
 		s.refresh()
 		return
 	}
-	s.pending = ""
-	s.ignored = ""
+	s.setPendingDisk(nil)
 	if s.idx != nil && doc.IsMarkdown(s.docPath) {
 		s.idx.Put(s.docPath, s.projectRoot(), []byte(text))
 	}
@@ -824,8 +833,7 @@ func (s *shell) discard() {
 		return
 	}
 	b := edit.New(string(src))
-	s.pending = ""
-	s.ignored = ""
+	s.setPendingDisk(nil)
 	s.editing = false
 	s.bindBuf(b)
 	if page := s.currentPage(); page != nil {
@@ -857,8 +865,9 @@ func (s *shell) syncAction() {
 		s.syncTabs()
 		return
 	}
-	if s.pending != "" {
+	if s.pendingDisk() != nil {
 		s.act.SetChoices([]string{"Ours", "Theirs", "Merge"})
+		s.writeFooter()
 		if s.mode != nil {
 			s.mode.SetShown(false)
 		}
@@ -922,14 +931,23 @@ func (s *shell) tick(ctx widget.Context) {
 		edited = true
 	}
 	if s.watch != nil {
-		if text, ok := s.watch.Take(); ok && s.onDisk(text) {
-			edited = true
+		changes := s.watch.Take()
+		for path, file := range changes.Files {
+			if s.receiveFile(path, file) {
+				edited = true
+			}
 		}
-		if dirs := s.watch.TakeDirs(); len(dirs) > 0 {
-			for _, dir := range dirs {
+		if len(changes.Dirs) > 0 {
+			for dir := range changes.Dirs {
 				delete(s.cache, dir)
 			}
+			for i, p := range s.projects {
+				if changes.Dirs[p.Root] {
+					s.projects[i].Absent = library.Absent(p.Root)
+				}
+			}
 			s.refresh()
+			s.kickIndex()
 			edited = true
 		}
 	}
@@ -962,9 +980,11 @@ func (s *shell) onDisk(text string) bool {
 	if s.docPath == "" || s.buf == nil {
 		return false
 	}
+	if text == s.buf.Saved() && s.pendingDisk() == nil {
+		return false
+	}
 	if text == s.buf.Text() {
-		s.pending = ""
-		s.ignored = ""
+		s.setPendingDisk(nil)
 		if s.buf.Dirty() {
 			s.buf.MarkSaved()
 		}
@@ -976,10 +996,13 @@ func (s *shell) onDisk(text string) bool {
 		s.adopt(text)
 		return true
 	}
-	if text == s.buf.Saved() || text == s.ignored {
-		return false
+	if text == s.buf.Saved() {
+		s.setPendingDisk(nil)
+		s.line3.Set(s.modeLine())
+		s.syncAction()
+		return true
 	}
-	s.pending = text
+	s.setPendingDisk(&text)
 	s.line3.Set("Changed on disk")
 	s.syncAction()
 	return true
@@ -1053,6 +1076,7 @@ func (s *shell) focusDoc() {
 }
 
 func (s *shell) pick(label string) {
+	pending := s.pendingDisk()
 	switch label {
 	case "Close diff":
 		s.closeDiff()
@@ -1066,30 +1090,29 @@ func (s *shell) pick(label string) {
 	case "Save":
 		s.saveDoc()
 	case "Ours":
-		if s.pending == "" {
+		if pending == nil {
 			return
 		}
-		s.ignored = s.pending
-		s.pending = ""
+		s.buf.SetSaved(*pending)
+		s.setPendingDisk(nil)
 		s.line3.Set("Unsaved")
 		s.syncAction()
 	case "Theirs":
-		if s.pending == "" {
+		if pending == nil {
 			return
 		}
-		s.adopt(s.pending)
+		s.adopt(*pending)
 	case "Merge":
-		if s.pending == "" || s.buf == nil {
+		if pending == nil || s.buf == nil {
 			return
 		}
-		s.mergeDisk(s.pending)
+		s.mergeDisk(*pending)
 	}
 }
 
 func (s *shell) adopt(text string) {
 	b := edit.New(text)
-	s.pending = ""
-	s.ignored = ""
+	s.setPendingDisk(nil)
 	s.bindBuf(b)
 	if ed := s.currentEditor(); ed != nil {
 		ed.UseBuffer(b)
@@ -1102,8 +1125,7 @@ func (s *shell) mergeDisk(disk string) {
 	merged, n := edit.Merge(s.buf.Saved(), s.buf.Text(), disk)
 	b := edit.New(merged)
 	b.SetSaved(disk)
-	s.pending = ""
-	s.ignored = ""
+	s.setPendingDisk(nil)
 	s.bindBuf(b)
 	if ed := s.currentEditor(); ed != nil {
 		ed.UseBuffer(b)
@@ -1385,7 +1407,10 @@ func (s *shell) branchHit(dir, q string) bool {
 }
 
 func (s *shell) modeLine() string {
-	if s.pending != "" {
+	if i := s.focusedIndex(); i >= 0 && s.docs[i].path == s.docPath && s.docs[i].missing {
+		return "Removed from disk"
+	}
+	if s.pendingDisk() != nil {
 		return "Changed on disk"
 	}
 	if s.buf != nil && s.buf.Dirty() {
@@ -2744,13 +2769,8 @@ func (s *shell) openReport(id string) {
 	s.docRel = ""
 	s.docProject = rep.Name
 	s.editing = false
-	s.pending = ""
-	s.ignored = ""
 	s.buf = edit.New(string(src))
 	s.buf.MarkSaved()
-	if s.watch != nil {
-		s.watch.Set("")
-	}
 	if frame := s.currentFrame(); frame != nil {
 		frame.ShowB(false)
 	}

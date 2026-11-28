@@ -18,6 +18,7 @@ import (
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/edit"
 	"pairti-lense/internal/library"
+	"pairti-lense/internal/session"
 	"pairti-lense/internal/theme"
 	"pairti-lense/internal/ui"
 	"pairti-lense/internal/watch"
@@ -413,8 +414,8 @@ func TestCleanDiskWriteReloads(t *testing.T) {
 	if !s.onDisk("# B\n") {
 		t.Fatal("clean write was ignored")
 	}
-	if s.buf.Text() != "# B\n" || s.buf.Dirty() || s.pending != "" {
-		t.Fatalf("text %q dirty %v pending %q", s.buf.Text(), s.buf.Dirty(), s.pending)
+	if s.buf.Text() != "# B\n" || s.buf.Dirty() || s.pendingDisk() != nil {
+		t.Fatalf("text %q dirty %v pending %v", s.buf.Text(), s.buf.Dirty(), s.pendingDisk())
 	}
 	if s.line3.Get() != "Formatted" {
 		t.Fatalf("line3 %q", s.line3.Get())
@@ -433,10 +434,7 @@ func TestReloadThenEditInRaw(t *testing.T) {
 			s := testShell()
 			s.page.SetInline(func() { s.notePage(0) }, s.saveDoc, s.runCmd)
 			s.editor.SetActivate(func() { s.notePage(0) })
-			w, err := watch.New(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			w := watch.New(nil)
 			defer w.Close()
 			s.watch = w
 			path := openNote(t, s, string(src))
@@ -510,7 +508,7 @@ func TestDirtyDiskWriteAsks(t *testing.T) {
 		t.Fatalf("line3 %q", s.line3.Get())
 	}
 	s.pick("Ours")
-	if s.pending != "" || !strings.HasPrefix(s.buf.Text(), "x") || s.line3.Get() != "Unsaved" {
+	if s.pendingDisk() != nil || !strings.HasPrefix(s.buf.Text(), "x") || s.line3.Get() != "Unsaved" {
 		t.Fatalf("after ours text %q line %q", s.buf.Text(), s.line3.Get())
 	}
 	s.pick("Raw")
@@ -866,5 +864,121 @@ func TestPandocDirectoryRawSaveReopen(t *testing.T) {
 	reopened.open(ui.Item{Path: path, Rel: filepath.Base(path), ProjectRoot: filepath.Dir(path)})
 	if got := reopened.buf.Text(); got != "Updated\n\n"+string(src) {
 		t.Fatalf("reopened Markdown differs: %q", got)
+	}
+}
+
+func TestSaveBeforeWatcherDelivery(t *testing.T) {
+	s := testShell()
+	path := openNote(t, s, "# Original\n")
+	s.buf.Insert('x')
+	for _, disk := range []string{"# Agent\n", ""} {
+		if err := exec.Command("sh", "-c", `printf %s "$1" > "$2"`, "write", disk, path).Run(); err != nil {
+			t.Fatal(err)
+		}
+		s.pick("Save")
+		got, err := os.ReadFile(path)
+		if err != nil || string(got) != disk || s.buf.Text() != "x# Original\n" || len(s.act.Choices()) != 3 {
+			t.Fatalf("disk %q, draft %q, choices %v, read error %v", got, s.buf.Text(), s.act.Choices(), err)
+		}
+		s.pick("Ours")
+	}
+	s.pick("Save")
+	reopened := testShell()
+	reopened.openSaved(path, false)
+	if reopened.buf.Text() != "x# Original\n" {
+		t.Fatal("explicitly accepted draft did not survive reopen")
+	}
+}
+
+func TestProjectNotificationsReachRestoredWorkspace(t *testing.T) {
+	root := t.TempDir()
+	src, err := os.ReadFile("../../testdata/membrane-assay.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := session.State{Active: 0, Split: 1}
+	for _, name := range []string{"left.md", "right.md", "background.md"} {
+		path := filepath.Join(root, name)
+		if err := os.WriteFile(path, src, 0644); err != nil {
+			t.Fatal(err)
+		}
+		st.Docs = append(st.Docs, session.Doc{Path: path, Raw: name == "right.md"})
+	}
+	s := testShell()
+	s.lib = &library.Library{Paths: []string{root}}
+	s.rescan()
+	s.boot = st
+	s.initWidgets()
+	wake := make(chan struct{}, 1)
+	s.watch = watch.New(func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer s.watch.Close()
+	s.syncWatch()
+	ctx := uitest.NewMockContext()
+	run := func(script string) {
+		t.Helper()
+		cmd := exec.Command("sh", "-ec", script)
+		cmd.Dir = root
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", script, err, output)
+		}
+	}
+	wait := func(label string, ready func() bool) {
+		t.Helper()
+		timeout := time.NewTimer(2 * time.Second)
+		defer timeout.Stop()
+		for !ready() {
+			select {
+			case <-wake:
+				s.tick(ctx)
+			case <-timeout.C:
+				t.Fatalf("timeout waiting for %s", label)
+			}
+		}
+	}
+	listed := func(name string) bool {
+		for _, it := range s.items() {
+			if it.Path == filepath.Join(root, name) {
+				return true
+			}
+		}
+		return false
+	}
+	run(`printf '# Left\n' > left.md
+	printf '# Right\n' > replacement && mv replacement right.md
+	printf '# Interim\n' > background.md && printf '# Final\n' > background.md
+	mkdir -p old/nested && printf '# New\n' > old/nested/new.md`)
+	wait("restored split and background", func() bool {
+		return headingText(s.page.Outline()) == "Left" && s.editorB.Buffer().Text() == "# Right\n" && s.docs[2].buf.Text() == "# Final\n"
+	})
+	if s.focus != 0 || s.editor.Buffer() != s.page.Buffer() || s.pageB.Buffer() != s.editorB.Buffer() {
+		t.Fatal("reload changed focus or disconnected a view")
+	}
+	wait("new nested document makes folder visible", func() bool { return listed("old") })
+	run("mkdir destination && mv old destination/renamed")
+	wait("moved directory", func() bool { return !listed("old") && listed("destination") })
+	run("rm destination/renamed/nested/new.md")
+	wait("last document removed", func() bool { return !listed("destination") })
+	s.showPane(0, 2)
+	if headingText(s.page.Outline()) != "Final" {
+		t.Fatal("selected background tab showed stale content")
+	}
+	s.buf.Insert('x')
+	run("printf '# Conflict\\n' > background.md")
+	s.showPane(0, 0)
+	wait("background conflict", func() bool { return s.docs[2].pending != nil })
+	s.showPane(0, 2)
+	if s.buf.Text() != "x# Final\n" || len(s.act.Choices()) != 3 {
+		t.Fatal("focus switch lost conflict")
+	}
+	run("rm background.md")
+	wait("removed open document", func() bool { return s.line3.Get() == "Removed from disk" })
+	s.pick("Save")
+	if _, err := os.Stat(st.Docs[2].Path); !os.IsNotExist(err) || s.buf.Text() != "x# Final\n" {
+		t.Fatal("save recreated removed file or lost draft")
 	}
 }

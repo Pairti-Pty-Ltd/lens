@@ -177,7 +177,7 @@ func (s *shell) applyAgent(in agent.ApplyIn) (agent.ApplyOut, error) {
 	if s.buf == nil || s.docPath == "" {
 		return agent.ApplyOut{}, fmt.Errorf("no document open")
 	}
-	if s.pending != "" {
+	if s.pendingDisk() != nil {
 		return agent.ApplyOut{}, fmt.Errorf("resolve the change on disk first")
 	}
 	if in.Path != "" && filepath.Clean(in.Path) != filepath.Clean(s.docPath) {
