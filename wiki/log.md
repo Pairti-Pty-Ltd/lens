@@ -58,3 +58,10 @@ Reviewed 2 closed beads (`lens-bx6`, `lens-7vo`).
 - Wiki-worthy: `lens-bx6` (Typst `#highlight[...]` span rendering, table `CellSpans` and `grid` block inline rendering in `internal/report/body.go`, and scoped `<w:highlight w:val="yellow" />` + `HYPERLINK` field rebuilding in `internal/report/brand/docx.lua`), `lens-7vo` (polling-based `internal/watch/watch.go` open-file/tree reconciliation, per-tab `openDoc.pending`/`missing` state across startup/splits/focus switches, pre-save disk check in `saveDoc`, and macOS `unix.Clonefile` + `unix.RenamexNp(RENAME_SWAP)` displaced-inode verification in `internal/edit/replace_darwin.go`).
 - Git evidence used: commits `835a25f` (`internal/report/body.go`, `internal/report/brand/docx.lua`) and `e4d5e19` (`internal/watch/watch.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`, `internal/edit/file.go`, `internal/edit/replace_darwin.go`).
 - Updated: `wiki/topics/single-compile-rendering.md`, `wiki/topics/report-brand-packs.md`, `wiki/entities/lens-editor.md`.
+
+
+## [2026-11-29T13:29:00+11:00] learn
+Reviewed 1 closed bead (`lens-4ed`).
+- Wiki-worthy: `lens-4ed` (desktop GoGPU shaped-glyph advance vs `MeasureStyledText` rounding drift; `Page.Draw` in `internal/ui/page.go` now uses `widget.TextCaretPositioner.CaretOffsets` final offset for `"Inter"`/`""` faces, verified via desktop scene-replay rendering in `internal/ui/page_test.go`).
+- Git evidence used: commit `781b892` (`internal/ui/page.go`, `internal/ui/page_test.go`).
+- Updated: `wiki/topics/ui-layout-and-surfaces.md`.
