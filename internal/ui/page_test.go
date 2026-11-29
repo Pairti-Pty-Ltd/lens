@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gogpu/gg"
+	"github.com/gogpu/gg/scene"
+	_ "github.com/gogpu/ui/app" // Register the desktop scene recorder.
 	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -971,5 +974,104 @@ func TestQuotePanelSpansThePassage(t *testing.T) {
 				t.Fatal("selection missing from inset quote")
 			}
 		}
+	}
+}
+
+// Inspect the space in the replayed desktop scene, including its highlight.
+func TestMarkedBoldWordSpacing(t *testing.T) {
+	const src = "- [**Label (first word):** more text]{.mark}"
+	const label = "Label (first word):"
+	for _, zoom := range []float32{1, 1.5} {
+		for _, wrapped := range []bool{false, true} {
+			t.Run(fmt.Sprintf("zoom=%g/wrapped=%t", zoom, wrapped), func(t *testing.T) {
+				p := NewPage()
+				p.SetTheme(p.theme.Scale(zoom))
+				buf := edit.New(src)
+				p.UseBuffer(buf)
+				p.SetBlocks(doc.Blocks([]byte(src)))
+				width := 600
+				if wrapped {
+					width = 32 + int(150*zoom)
+				}
+				const height = 160
+				p.SetBounds(geometry.NewRect(0, 0, float32(width), height))
+				sc := scene.NewScene()
+				canvas, closeRecorder := widget.GetSceneRecorderFactory()(sc, width, height)
+				defer closeRecorder()
+				p.Draw(nil, canvas)
+				if (len(p.lines) > 1) != wrapped || len(p.lines) == 0 {
+					t.Fatalf("unexpected line count %d", len(p.lines))
+				}
+
+				line := p.lines[0]
+				x := p.gutterWidth() + p.pieceWidth(line.pieces[0]) // bullet
+				const displayScale = 2
+				positions := canvas.(widget.TextCaretPositioner)
+				offsets := positions.CaretOffsets("Label (first ", p.theme.Body, true)
+				start := int((x + offsets[len(offsets)-2]) * displayScale)
+				end := int((x + offsets[len(offsets)-1]) * displayScale)
+				if end-start < 2 {
+					t.Fatalf("space only %d pixels wide", end-start)
+				}
+				dc := gg.NewContext(width, height, gg.WithDeviceScale(displayScale))
+				defer dc.Close()
+				if err := scene.NewGPUSceneRenderer(dc).RenderScene(sc); err != nil {
+					t.Fatal(err)
+				}
+				img := dc.Image()
+				top := int(line.before * displayScale)
+				background := img.At(int(x*displayScale), top)
+				if _, _, _, alpha := background.RGBA(); alpha == 0 {
+					t.Fatal("missing label highlight")
+				}
+				// Ignore one edge pixel for glyph overhang and rounding.
+				for px := start + 1; px < end; px++ {
+					for py := top; py < top+int(p.rowHeight(line)*displayScale); py++ {
+						if img.At(px, py) != background {
+							t.Fatalf("space lost ink separation or highlight at (%d,%d)", px, py)
+						}
+					}
+				}
+				var bold strings.Builder
+				var prose string
+				for _, row := range p.lines {
+					for _, pc := range row.pieces {
+						if pc.bold && pc.marked {
+							bold.WriteString(pc.text)
+						} else if pc.marked {
+							prose += pc.text
+						}
+					}
+				}
+				if bold.String() != label {
+					t.Fatalf("bold highlighted label %q", bold.String())
+				}
+				if strings.TrimSpace(prose) != "more text" || buf.Text() != src || buf.Dirty() {
+					t.Fatalf("regular highlighted prose %q, raw draft %q", prose, buf.Text())
+				}
+			})
+		}
+	}
+}
+
+func TestFormattedAssessmentUsesShapedAdvance(t *testing.T) {
+	const src = "A completed design assessment establishes what the policy says."
+	for _, scale := range []float32{0.5, 0.75, 1, 1.25, 1.5, 2} {
+		p := NewPage()
+		p.SetTheme(p.theme.Scale(scale))
+		p.SetBlocks(doc.Blocks([]byte(src)))
+		p.SetBounds(geometry.NewRect(0, 0, 900, 100))
+		sc := scene.NewScene()
+		canvas, closeRecorder := widget.GetSceneRecorderFactory()(sc, 900, 100)
+		p.Draw(nil, canvas)
+		pos := canvas.(widget.TextCaretPositioner)
+		for _, pc := range p.lines[0].pieces {
+			offsets := pos.CaretOffsets(pc.text, pc.size, pc.bold)
+			want := offsets[len(offsets)-1]
+			if got := p.pieceWidth(pc); got != want {
+				t.Errorf("scale %v: %q advances %v, drawn advance %v", scale, pc.text, got, want)
+			}
+		}
+		closeRecorder()
 	}
 }

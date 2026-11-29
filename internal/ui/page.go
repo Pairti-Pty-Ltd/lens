@@ -386,7 +386,17 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 	rule := rgb(p.theme.Rule)
 	needsWrap := p.measure == nil || p.wrapWidth != width
 	if p.measure == nil {
+		positions, _ := canvas.(widget.TextCaretPositioner)
 		p.measure = func(text string, size float32, bold bool, family string) float32 {
+			// Desktop scenes draw shaped glyphs. The last caret offset is their
+			// advance; MeasureStyledText sums independently rounded glyph widths.
+			// CaretOffsets uses the default Inter face for the requested weight.
+			if positions != nil && (family == "Inter" || family == "") {
+				offsets := positions.CaretOffsets(text, size, bold)
+				if len(offsets) > 0 {
+					return offsets[len(offsets)-1]
+				}
+			}
 			return textWidth(canvas, text, size, rgb(p.theme.Ink), bold, family)
 		}
 	}
