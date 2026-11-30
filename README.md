@@ -34,15 +34,13 @@ The macOS app bundles all three tools below. Packaging verifies the downloaded a
 
 ## Install with Homebrew on macOS
 
-The Homebrew cask is pending its first release. To install Lens today, run `make app` from this checkout.
-
-Once the cask is published, run this command to install Lens.
+Lens is published as a signed, notarised Homebrew cask in the [Pairti tap](https://github.com/Pairti-Pty-Ltd/homebrew-tap). Run this command to install it.
 
 ```sh
 brew install --cask pairti-pty-ltd/tap/pairti-lens
 ```
 
-Open **Lens** from Spotlight. To upgrade later, run this command.
+Open **Lens** from Spotlight. To upgrade to the latest release, run this command.
 
 ```sh
 brew upgrade --cask pairti-pty-ltd/tap/pairti-lens
