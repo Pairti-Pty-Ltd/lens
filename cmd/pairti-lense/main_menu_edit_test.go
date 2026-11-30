@@ -148,7 +148,10 @@ func TestEditMenuRoutesToFocusedFieldAndConsole(t *testing.T) {
 	if s.buf.Text() != "keep this document" || menuByTitle(t, commands, "Select All").enabled() {
 		t.Fatal("terminal focus routed edits to document")
 	}
-	deadline := time.Now().Add(3 * time.Second)
+	// The paste waits in the PTY input queue until the receiver reads it, so
+	// nothing is lost. Only process start-up is slow: under a loaded
+	// `go test ./...` it took up to 4s, so allow a generous deadline.
+	deadline := time.Now().Add(30 * time.Second)
 	for {
 		got, _ := os.ReadFile(filepath.Join(dir, "result"))
 		if string(got) == "terminal clipboard ☕" {

@@ -112,7 +112,8 @@ func TestSessionPrintsALine(t *testing.T) {
 	}
 	defer s.Close()
 	s.Write([]byte("printf '%s\\n' pairti-lens-shell\r"))
-	deadline := time.Now().Add(3 * time.Second)
+	// Shell start-up is slow on a loaded machine; poll with a generous deadline.
+	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		if hasLine(s.Text(), "pairti-lens-shell") {
 			return
