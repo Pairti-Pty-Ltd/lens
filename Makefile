@@ -65,7 +65,7 @@ app: binary $(ICON_ICNS)
 	@set -e; for tool in typst pandoc pdftoppm; do \
 		bin="$(APP)/Contents/MacOS/$$tool"; \
 		case "$$(go env GOARCH)" in arm64) cpu=arm64;; amd64) cpu=x86_64;; *) exit 1;; esac; \
-		lipo -verify_arch "$$cpu" "$$bin"; \
+		lipo "$$bin" -verify_arch "$$cpu"; \
 		deps=$$(otool -L "$$bin"); \
 		printf '%s\n' "$$deps" | awk 'NR > 1 && $$1 !~ /^\/(usr\/lib|System\/Library)\// { print "external dependency:", $$0; exit 1 }'; \
 		codesign --force --sign - "$$bin"; \
