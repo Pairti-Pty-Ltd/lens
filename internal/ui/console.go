@@ -224,7 +224,11 @@ func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, 
 		}
 		px := float32(x) * cw
 		pw := float32(span) * cw
-		if cur != nil && (cur.bold != cell.Bold || cur.fg != fg || cur.hasBg != hasBg || cur.bg != bg) {
+		// A wide or non-ASCII cell is drawn on its own at its grid column.
+		// Its glyph may come from another face with a different advance, and
+		// in a shared run it would push the cells after it off the grid.
+		solo := span != 1 || len(cell.Text) != 1 || cell.Text[0] >= 0x80
+		if cur != nil && (solo || cur.bold != cell.Bold || cur.fg != fg || cur.hasBg != hasBg || cur.bg != bg) {
 			flush()
 		}
 		if cur == nil {
@@ -233,6 +237,9 @@ func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, 
 		cur.text += cell.Text
 		cur.w += pw
 		x += span
+		if solo {
+			flush()
+		}
 	}
 	flush()
 }

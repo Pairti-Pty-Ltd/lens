@@ -159,3 +159,44 @@ func TestConsolePasteWritesClipboardToTerminal(t *testing.T) {
 		t.Fatalf("shell input %q", sh.got)
 	}
 }
+
+func TestWideCellsDrawOnTheirGridColumns(t *testing.T) {
+	c := NewConsole()
+	v := term.View{Cols: 8, Rows: 1, Gen: 1}
+	v.Cells = []term.Cell{
+		{Text: "a", Width: 1}, {Text: "中", Width: 2}, {Text: " ", Width: 1},
+		{Text: "é", Width: 1}, {Text: "b", Width: 1}, {Text: "c", Width: 1}, {Text: " ", Width: 1}, {Text: " ", Width: 1},
+	}
+	c.sess = &fakeShell{view: v}
+	c.open = true
+	c.SetBounds(geometry.NewRect(0, 0, 400, consoleH))
+	canvas := uitest.DrawWidget(c)
+	at := map[string]float32{}
+	for _, tx := range canvas.StyledTexts {
+		at[tx.Text] = tx.Bounds.Min.X
+	}
+	for _, tx := range canvas.Texts {
+		at[tx.Text] = tx.Bounds.Min.X
+	}
+	cw := at["中"] - at["a"]
+	if cw <= 0 {
+		t.Fatalf("runs %v", at)
+	}
+	if at["é"] != at["a"]+3*cw || at["bc"] != at["a"]+4*cw {
+		t.Fatalf("cells off the grid: %v (cell %v)", at, cw)
+	}
+}
+
+func TestTypedNonASCIIReachesTheShellAsUTF8(t *testing.T) {
+	c := NewConsole()
+	c.open = true
+	c.SetFocused(true)
+	sh := &fakeShell{}
+	c.sess = sh
+	for _, r := range "é中😀" {
+		c.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, event.ModNone))
+	}
+	if string(sh.got) != "é中😀" {
+		t.Fatalf("shell input %q", sh.got)
+	}
+}

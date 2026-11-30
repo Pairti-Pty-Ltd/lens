@@ -2,9 +2,13 @@
 package term
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
@@ -26,7 +30,16 @@ type Session struct {
 	writeMu        sync.Mutex
 	bracketedPaste bool
 	toPty          chan []byte
+	pending        []byte
+	hold           *time.Timer
 }
+
+// holdDelay is how long a tail that could still join a grapheme cluster waits
+// for the next read before it is drawn on its own. It is well under a frame.
+const holdDelay = 5 * time.Millisecond
+
+// maxHold bounds the held tail, so a long run of non-ASCII text still flows.
+const maxHold = 64
 
 // Start launches $SHELL, or /bin/sh, with its working directory at dir.
 func Start(dir string, wake func()) (*Session, error) {
@@ -38,7 +51,7 @@ func Start(dir string, wake func()) (*Session, error) {
 	if dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color")
+	cmd.Env = shellEnv(os.Environ())
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
 	if err != nil {
 		return nil, err
@@ -55,6 +68,25 @@ func Start(dir string, wake func()) (*Session, error) {
 	go s.reply()
 	go s.read()
 	return s, nil
+}
+
+// shellEnv is the environment for the shell. An app opened from Finder or
+// Spotlight has no locale set, and a shell in the C locale treats every
+// non-ASCII byte as a separate character. A UTF-8 character type is added
+// only when no locale variable is set, so a chosen locale is kept.
+func shellEnv(environ []string) []string {
+	env := append(environ[:len(environ):len(environ)], "TERM=xterm-256color")
+	for _, kv := range environ {
+		for _, name := range []string{"LC_ALL=", "LC_CTYPE=", "LANG="} {
+			if len(kv) > len(name) && kv[:len(name)] == name {
+				return env
+			}
+		}
+	}
+	if runtime.GOOS == "darwin" {
+		return append(env, "LC_CTYPE=UTF-8")
+	}
+	return append(env, "LC_CTYPE=C.UTF-8")
 }
 
 // Write sends keystrokes to the shell.
@@ -110,6 +142,11 @@ func (s *Session) Close() {
 	if s == nil {
 		return
 	}
+	s.mu.Lock()
+	if s.hold != nil {
+		s.hold.Stop()
+	}
+	s.mu.Unlock()
 	if s.term != nil {
 		_ = s.term.Close()
 	}
@@ -127,17 +164,101 @@ func (s *Session) read() {
 		n, err := s.f.Read(tmp)
 		if n > 0 {
 			s.mu.Lock()
-			_, _ = s.term.Write(tmp[:n])
-			s.gen++
+			s.feed(tmp[:n])
 			s.mu.Unlock()
-			if s.wake != nil {
-				s.wake()
-			}
+			s.notify()
 		}
 		if err != nil {
+			s.mu.Lock()
+			s.emit(s.pending)
+			s.pending = nil
+			s.mu.Unlock()
+			s.notify()
 			return
 		}
 	}
+}
+
+func (s *Session) notify() {
+	if s.wake != nil {
+		s.wake()
+	}
+}
+
+// feed passes pty output to the emulator. The caller holds s.mu.
+//
+// The emulator ends a grapheme cluster at the end of every write, so a read
+// that stops inside one (e and U+0301, an emoji and its skin tone, VS16 or a
+// ZWJ partner) would split it across two cells. The tail that could still
+// grow is held back until the next read, or until holdDelay passes.
+func (s *Session) feed(p []byte) {
+	data := append(s.pending, p...)
+	cut := holdFrom(data)
+	s.emit(data[:cut])
+	s.pending = append([]byte(nil), data[cut:]...)
+	if len(s.pending) == 0 {
+		return
+	}
+	if s.hold == nil {
+		s.hold = time.AfterFunc(holdDelay, s.release)
+	} else {
+		s.hold.Reset(holdDelay)
+	}
+}
+
+// release draws a held tail once no more output has arrived. An unfinished
+// UTF-8 sequence stays held: its remaining bytes may still be on the way.
+func (s *Session) release() {
+	s.mu.Lock()
+	p := s.pending
+	cut := len(p)
+	for i := len(p) - 1; i >= 0 && i >= len(p)-utf8.UTFMax; i-- {
+		if utf8.RuneStart(p[i]) {
+			if !utf8.FullRune(p[i:]) {
+				cut = i
+			}
+			break
+		}
+	}
+	s.emit(p[:cut])
+	s.pending = append([]byte(nil), p[cut:]...)
+	s.mu.Unlock()
+	s.notify()
+}
+
+// emit writes complete output to the emulator. Malformed UTF-8 becomes
+// U+FFFD, because the parser otherwise drops the bad byte and swallows the
+// character after it, which can be a carriage return. The caller holds s.mu.
+func (s *Session) emit(p []byte) {
+	if len(p) == 0 {
+		return
+	}
+	if !utf8.Valid(p) {
+		p = bytes.ToValidUTF8(p, []byte("\uFFFD"))
+	}
+	_, _ = s.term.Write(p)
+	s.gen++
+}
+
+// holdFrom is where the tail of p that could still join the next read
+// begins. That is the run of non-ASCII bytes at the end with the printable
+// ASCII character before it, or a final printable ASCII character, which a
+// combining mark could still follow.
+func holdFrom(p []byte) int {
+	i := len(p)
+	for i > 0 && p[i-1] >= utf8.RuneSelf {
+		if len(p)-i >= maxHold {
+			for i < len(p) && !utf8.RuneStart(p[i]) {
+				i++
+			}
+			return i
+		}
+		i--
+	}
+	if i > 0 && p[i-1] >= ' ' && p[i-1] < 0x7f {
+		i--
+	}
+	return i
 }
 
 // reply drains terminal answers off the unbuffered pipe. It must not write
