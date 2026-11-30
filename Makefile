@@ -2,7 +2,7 @@
 APP_NAME := Lens
 BINARY := pairti-lense
 BUNDLE_ID := pairti.lens
-VERSION := 0.1.0
+VERSION := 0.2.0
 BUILD := build
 LIBRARY ?= $(CURDIR)
 APP := $(BUILD)/$(APP_NAME).app

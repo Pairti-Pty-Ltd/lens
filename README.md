@@ -95,7 +95,7 @@ In library mode, choose a saved report under **Reports → Open Report**, then *
 
 ## Status
 
-Lens is early. The current version is 0.1.0. WASM support is in progress.
+Lens is early. The current version is 0.2.0. WASM support is in progress.
 
 ## Licence
 
