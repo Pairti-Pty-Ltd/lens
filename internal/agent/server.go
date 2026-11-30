@@ -115,7 +115,7 @@ func Handler(h *Hub) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "pairti-lense",
 		Title:   "Pairti Lens",
-		Version: "0.2.0",
+		Version: "0.2.1",
 	}, nil)
 	ro := true
 	closed := false
