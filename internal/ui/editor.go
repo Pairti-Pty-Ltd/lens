@@ -236,10 +236,7 @@ func (e *Editor) Event(ctx widget.Context, ev event.Event) bool {
 		e.SetNeedsRedraw(true)
 		return true
 	case *event.MouseEvent:
-		if v.Button != event.ButtonLeft && v.MouseType != event.MouseDrag {
-			return false
-		}
-		if v.MouseType == event.MousePress {
+		if v.MouseType == event.MousePress && v.Button == event.ButtonLeft {
 			if !e.Bounds().Contains(v.Position) {
 				return false
 			}
@@ -263,14 +260,18 @@ func (e *Editor) Event(ctx widget.Context, ev event.Event) bool {
 		if !e.dragging {
 			return false
 		}
-		if v.MouseType == event.MouseDrag {
+		if v.MouseType == event.MouseMove && !v.Buttons.IsLeftPressed() {
+			e.dragging = false
+			return false
+		}
+		if v.MouseType == event.MouseDrag || v.MouseType == event.MouseMove {
 			e.verticalCol = -1
 			e.place(v.Position)
 			e.buf.Modal.Drag(e.buf, e.anchor, e.buf.Cursor())
 			e.SetNeedsRedraw(true)
 			return true
 		}
-		if v.MouseType == event.MouseRelease {
+		if v.MouseType == event.MouseRelease && v.Button == event.ButtonLeft {
 			e.dragging = false
 			return true
 		}

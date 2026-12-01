@@ -200,7 +200,7 @@ func TestFormattedDragKeepsWrapAndSourceColumns(t *testing.T) {
 		t.Fatalf("click on third row got col %d, row starts %d", b.CaretCol(), original[2].col)
 	}
 	layout()
-	p.Event(ctx, uitest.MouseDrag(x+p.prefixWidth(original[2], 4), y))
+	p.Event(ctx, &event.MouseEvent{MouseType: event.MouseMove, Buttons: event.ButtonStateLeft, Position: geometry.Pt(x+p.prefixWidth(original[2], 4), y)})
 	from, to, ok := b.Selection()
 	if !ok || from != original[2].col+1 || to != original[2].col+4 {
 		t.Fatalf("range [%d,%d), row starts %d", from, to, original[2].col)

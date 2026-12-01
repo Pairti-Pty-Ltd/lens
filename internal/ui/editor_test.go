@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"github.com/gogpu/ui/core/textfield"
+	"os"
 	"strings"
 	"testing"
 
@@ -73,19 +74,23 @@ func TestEditorClickActivatesItsPane(t *testing.T) {
 
 func TestEditorDragDeletesTheSelection(t *testing.T) {
 	ed := NewEditor(nil, nil)
-	ed.UseBuffer(edit.New("hello\n"))
+	source, err := os.ReadFile("../../testdata/cedar-interview.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed.UseBuffer(edit.New(string(source)))
 	uitest.LayoutWidget(ed, 400, 80)
 	ed.SetBounds(geometry.NewRect(0, 0, 400, 80))
 	ctx := uitest.NewMockContext()
-	press := &event.MouseEvent{MouseType: event.MousePress, Button: event.ButtonLeft, Position: geometry.Pt(editGutter+1, 4)}
-	drag := &event.MouseEvent{MouseType: event.MouseDrag, Button: event.ButtonLeft, Position: geometry.Pt(editGutter+2*ed.charW()+0.1, 4)}
+	press := &event.MouseEvent{MouseType: event.MousePress, Button: event.ButtonLeft, Position: geometry.Pt(editGutter+2*ed.charW()+0.1, 4)}
+	drag := &event.MouseEvent{MouseType: event.MouseMove, Buttons: event.ButtonStateLeft, Position: geometry.Pt(editGutter+7*ed.charW()+0.1, 4)}
 	if !ed.Event(ctx, press) || !ed.Event(ctx, drag) {
 		t.Fatal("drag was not consumed")
 	}
 	if !ed.Event(ctx, uitest.KeyType(event.KeyX, 'x', 0)) {
 		t.Fatal("x was not consumed")
 	}
-	if ed.Buffer().Text() != "llo\n" {
+	if ed.Buffer().Text() != strings.Replace(string(source), "Cedar", "", 1) {
 		t.Fatalf("text %q", ed.Buffer().Text())
 	}
 }

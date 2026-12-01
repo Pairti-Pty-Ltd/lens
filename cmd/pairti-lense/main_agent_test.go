@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gogpu/ui/event"
+	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/uitest"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"pairti-lense/internal/agent"
@@ -19,7 +22,26 @@ func TestMCPReadsTheSelectionAndEditsTheBuffer(t *testing.T) {
 	body := "# Title\n\nhello world\n"
 	path := openNote(t, s, body)
 	at := strings.Index(s.buf.Text(), "hello")
-	s.buf.Select(at, at+len("hello"))
+	s.showRaw(true)
+	uitest.LayoutWidget(s.editor, 640, 160)
+	s.editor.SetBounds(geometry.NewRect(0, 0, 640, 160))
+	var line geometry.Rect
+	for _, run := range uitest.DrawWidget(s.editor).StyledTexts {
+		if run.Text == "hello world" {
+			line = run.Bounds
+			break
+		}
+	}
+	if line.IsEmpty() {
+		t.Fatal("body line missing from Raw canvas")
+	}
+	mouse := uitest.NewMockContext()
+	y := line.Center().Y
+	s.editor.Event(mouse, uitest.Click(line.Max.X+1, y))
+	s.editor.Event(mouse, &event.MouseEvent{MouseType: event.MouseMove, Buttons: event.ButtonStateLeft, Position: geometry.Pt(line.Min.X, y)})
+	s.editor.Event(mouse, uitest.Release(line.Min.X, y))
+	s.editor.Event(mouse, uitest.MouseMove(line.Max.X, y))
+	s.showRaw(false)
 	s.agent = agent.NewHub(func() { s.drainAgent() })
 	srv, rawURL, err := agent.Serve(s.agent, "tok", "127.0.0.1:0")
 	if err != nil {
@@ -51,7 +73,7 @@ func TestMCPReadsTheSelectionAndEditsTheBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap := decodeSnap(t, res)
-	if snap.Path != path || snap.Title != "Title" || snap.Selection != "hello" || snap.SelectedKind != "selection" {
+	if snap.Path != path || snap.Title != "Title" || snap.Selection != "hello world" || snap.SelectedKind != "selection" {
 		t.Fatalf("snap path %q title %q sel %q kind %q", snap.Path, snap.Title, snap.Selection, snap.SelectedKind)
 	}
 	if snap.Text != body || !strings.Contains(snap.Around, "2|") || snap.Mode != "Formatted" {

@@ -698,11 +698,15 @@ func (p *Page) Event(ctx widget.Context, e event.Event) bool {
 	if !ok {
 		return false
 	}
-	if me.MouseType == event.MouseRelease && p.dragging {
+	if me.MouseType == event.MouseMove && !me.Buttons.IsLeftPressed() {
+		p.dragging = false
+		return false
+	}
+	if me.MouseType == event.MouseRelease && me.Button == event.ButtonLeft && p.dragging {
 		p.dragging = false
 		return true
 	}
-	if me.MouseType == event.MouseDrag && p.dragging && p.buf != nil {
+	if (me.MouseType == event.MouseMove || me.MouseType == event.MouseDrag) && p.dragging && p.buf != nil {
 		line, col := p.pointSource(me.Position)
 		if line <= 0 {
 			return false
