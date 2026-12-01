@@ -65,3 +65,10 @@ Reviewed 1 closed bead (`lens-4ed`).
 - Wiki-worthy: `lens-4ed` (desktop GoGPU shaped-glyph advance vs `MeasureStyledText` rounding drift; `Page.Draw` in `internal/ui/page.go` now uses `widget.TextCaretPositioner.CaretOffsets` final offset for `"Inter"`/`""` faces, verified via desktop scene-replay rendering in `internal/ui/page_test.go`).
 - Git evidence used: commit `781b892` (`internal/ui/page.go`, `internal/ui/page_test.go`).
 - Updated: `wiki/topics/ui-layout-and-surfaces.md`.
+
+
+## [2026-12-01T14:48:00+11:00] learn
+Reviewed 1 closed bead (`lens-bwn`).
+- Wiki-worthy: `lens-bwn` (tag-triggered native Intel/arm64 macOS release workflow in `.github/workflows/release-macos.yml`, ephemeral-keychain Developer ID signing/notarization/stapling in `release/sign-macos.sh`, atomic draft-then-publish GitHub Releases, post-publish checksum-verified Homebrew cask updates with downgrade guard, and Developer ID vs App Store/TestFlight credential gap).
+- Git evidence used: commits `0a41a8e` and `cb06eee` (`README.md`), plus `.github/workflows/release-macos.yml`, `release/sign-macos.sh`, `release/pairti-lens.rb.in`, and `release/README.md`.
+- Updated: `wiki/topics/macos-native-integration.md`.

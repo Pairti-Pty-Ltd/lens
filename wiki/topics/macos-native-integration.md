@@ -3,7 +3,7 @@ title: macOS Native Integration
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, beads]
 related: [entities/pairti-lens.md, entities/gogpu.md, entities/library-and-projects.md, entities/lens-editor.md, topics/macos-startup-performance.md]
-updated: 2026-11-28
+updated: 2026-12-01
 ---
 
 # macOS Native Integration
@@ -31,6 +31,11 @@ updated: 2026-11-28
   - Before signing `Lens.app`, `Makefile` validates each nested binary with `lipo -verify_arch`, asserts `otool -L` references only `/usr/lib/` or `/System/Library/`, signs each nested binary first, and verifies the final bundle with `codesign --verify --strict --deep`.
   - Runtime tool resolution in `internal/report/{typst,pandoc,compile}.go` checks executable-adjacent bundle directories (`locateTool` / `executableDirs`) before falling back to standalone development `PATH` lookup.
   - Headless arm64 offline/relocated verification (restricted `PATH`, denied network and user config reads) is tracked separately from native Finder verification on clean Macs; native Intel Finder verification remains untestable without Intel hardware and must be kept distinct from hosted Intel build/signing checks.
+- **Signed GitHub Releases and Homebrew Cask pipeline (`lens-bwn`)**:
+  - `.github/workflows/release-macos.yml` triggers on `vMAJOR.MINOR.PATCH` tags and builds native `arm64` (`macos-15`) and `x86_64` (`macos-15-intel`) bundles with `make app VERSION=... DEST=...`.
+  - `release/sign-macos.sh` imports `MACOS_CERT_P12_BASE64` into an ephemeral keychain (`apple-tool:,apple:` partition list), signs nested report tools (`typst`, `pandoc`, `pdftoppm`) before `Lens.app` with `--options runtime --timestamp`, verifies with `codesign --verify --deep --strict`, submits a `ditto -c -k --keepParent` archive via `xcrun notarytool submit --wait`, staples/validates with `xcrun stapler`, and runs `spctl --assess --type execute` before packaging `Lens-<tag>-<arch>.zip`.
+  - The `publish` job uploads both architecture ZIPs and `SHA256SUMS` to a draft GitHub Release before flipping `--draft=false` so partial failures never expose half-published assets and failed jobs can be safely rerun for the same tag.
+  - The `update-cask` job (`concurrency: lens-homebrew-tap`) downloads the published release assets, verifies `SHA256SUMS`, blocks version downgrades via `Gem::Version`, renders `release/pairti-lens.rb.in` into `Casks/pairti-lens.rb` in `Pairti-Pty-Ltd/homebrew-tap`, checks syntax with `ruby -c`, and pushes.
 
 ## Pitfalls
 
@@ -39,3 +44,4 @@ updated: 2026-11-28
 - **Demand-driven redraw starvation**: Marking `menusDirty = true` during a draw without requesting a redraw leaves the native menu stale until the next unrelated input event.
 - **Duplicate Spotlight and LaunchServices app bundles**: Copying `build/Lens.app` to `~/Applications/Lens.app` (`cp -R`) during `make app` leaves both bundles discoverable by Spotlight (`mdfind`) and `NSWorkspace`. Moving the signed bundle into place (`mv -f "$(APP)" "$(DEST)"`, tested in `6a9e838`) ensures only `~/Applications/Lens.app` is registered and passes `codesign --verify --deep --strict` across first and repeat installs.
 - **Mach-O trailing ZIP payload breaks `codesign` on `pdftoppm` (`lens-1w8`)**: The `unpins/poppler-utils` macOS binary appends a ZIP of man pages and aliases after `__LINKEDIT`, which causes `codesign` to reject the binary because `__LINKEDIT` must end at EOF. `stageMacTool` (`internal/report/bundle.go`) parses the Mach-O header and truncates the binary to `linkedit.Offset + linkedit.Filesz` before staging and signing (rendering data lives inside the Mach-O image).
+- **Developer ID credentials differ from App Store/TestFlight setups (`lens-bwn`)**: Other Pairti apps (Knox, Become, Refer Assure) use App Store/TestFlight Fastlane distribution rather than Developer ID Application certificates, so local keychains may lack a Developer ID Application identity. Repository Actions secrets (`MACOS_CERT_P12_BASE64`, `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`, `HOMEBREW_TAP_TOKEN`) and an initialized default branch on `Pairti-Pty-Ltd/homebrew-tap` must be provisioned before tagging a release; Gatekeeper launch, clean installs, and two-version upgrades remain unverified until the first signed release is published.
