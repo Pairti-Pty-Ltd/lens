@@ -8,7 +8,7 @@ updated: 2026-11-28
 
 # Library and Projects
 
-Add a project folder to keep it alongside other folders in one window. The desktop library stores paths in the user configuration’s `library.json`. Removing an entry leaves its contents on disk. A missing folder keeps its place in the list.
+Add a project folder to keep it alongside other folders in one window. The desktop library stores paths in the user configuration’s `library.json`. Removing an entry leaves its contents on disk. If a folder disappears from disk, Files hides it. Its path stays in the saved library, so the folder returns in its original position when it is available again.
 
 The sidebar reads one directory at a time. It can show Markdown, Typst, and recognised source files. Hidden and Git-ignored entries have separate controls. Generated directories such as `.git` and `node_modules` stay out of the tree. Small listings use a Markdown heading as the row title when available.
 

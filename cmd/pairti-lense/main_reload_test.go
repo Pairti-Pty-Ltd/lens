@@ -982,3 +982,68 @@ func TestProjectNotificationsReachRestoredWorkspace(t *testing.T) {
 		t.Fatal("save recreated removed file or lost draft")
 	}
 }
+
+func TestFilesSidebarRemembersMissingProject(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "assay")
+	away := filepath.Join(base, "away")
+	if err := os.Mkdir(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile("../../testdata/membrane-assay.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "note.md")
+	if err := os.WriteFile(path, src, 0644); err != nil {
+		t.Fatal(err)
+	}
+	s := testShell()
+	s.lib = &library.Library{}
+	s.libPath = filepath.Join(base, "library.json")
+	s.add(root)
+	s.openSaved(path, true)
+	s.buf.Insert('x')
+	draft := s.buf.Text()
+	s.watch = watch.New(nil)
+	defer s.watch.Close()
+	s.syncWatch()
+	// The folder can disappear before the watcher's first scan.
+	if err := os.Rename(root, away); err != nil {
+		t.Fatal(err)
+	}
+	s.side.SetBounds(geometry.NewRect(0, 0, 280, 120))
+	waitRow := func(want string) {
+		t.Helper()
+		ctx := uitest.NewMockContext()
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			s.tick(ctx)
+			items := s.items()
+			if len(items) > 0 && items[0].Label == want && drawn(uitest.DrawWidget(s.side), want) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("wanted first row %q, got %v", want, items)
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	waitRow("Open a project folder")
+	reopened := testShell()
+	reopened.lib, err = library.Load(s.libPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened.rescan()
+	if len(reopened.lib.Paths) != 1 || reopened.lib.Paths[0] != root || reopened.items()[0].Path != "" {
+		t.Fatalf("reopened library %v, rows %v", reopened.lib.Paths, reopened.items())
+	}
+	if err := os.Rename(away, root); err != nil {
+		t.Fatal(err)
+	}
+	waitRow("assay")
+	if rows := s.items(); len(rows) != 2 || rows[1].Path != path || !s.buf.Dirty() || s.buf.Text() != draft {
+		t.Fatalf("restored rows %v, dirty %v", rows, s.buf.Dirty())
+	}
+}

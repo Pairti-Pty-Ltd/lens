@@ -33,13 +33,14 @@ const (
 )
 
 type Watch struct {
-	mu      sync.Mutex
-	files   map[string]*fileState
-	roots   map[string]bool
-	changes Changes
-	wake    func()
-	stop    chan struct{}
-	workers sync.WaitGroup
+	mu       sync.Mutex
+	files    map[string]*fileState
+	roots    map[string]bool
+	newRoots map[string]bool
+	changes  Changes
+	wake     func()
+	stop     chan struct{}
+	workers  sync.WaitGroup
 }
 
 type File struct {
@@ -114,6 +115,14 @@ func (w *Watch) Tree(roots []string) {
 		next[path] = true
 	}
 	w.mu.Lock()
+	if w.newRoots == nil {
+		w.newRoots = make(map[string]bool)
+	}
+	for root := range next {
+		if !w.roots[root] {
+			w.newRoots[root] = true
+		}
+	}
 	w.roots = next
 	w.mu.Unlock()
 }
@@ -167,9 +176,14 @@ type entry struct {
 func (w *Watch) scanTree(previous map[string]entry) map[string]entry {
 	w.mu.Lock()
 	roots := w.roots
+	// Reconcile newly subscribed roots even if they vanished since the UI listed them.
+	dirs := w.newRoots
+	w.newRoots = nil
 	w.mu.Unlock()
 	next := make(map[string]entry)
-	dirs := make(map[string]bool)
+	if dirs == nil {
+		dirs = make(map[string]bool)
+	}
 	entries := make(map[string]EntryChange)
 	mark := func(path string, before, after EntryType) {
 		entries[path] = EntryChange{Before: before, After: after}

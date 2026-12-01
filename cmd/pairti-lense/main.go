@@ -1205,26 +1205,30 @@ func (s *shell) items() []ui.Item {
 	}
 	q := strings.ToLower(strings.TrimSpace(s.filter))
 	var out []ui.Item
+	hasProject := false
 	for _, p := range s.projects {
-		label := p.Name
 		if p.Absent {
-			label += "  ·  absent"
+			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(label), q) && !s.branchHit(p.Root, q) {
+		hasProject = true
+		if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !s.branchHit(p.Root, q) {
 			continue
 		}
 		out = append(out, ui.Item{
-			Label:       label,
+			Label:       p.Name,
 			Path:        p.Root,
 			ProjectRoot: p.Root,
 			ProjectName: p.Name,
-			Dir:         !p.Absent,
+			Dir:         true,
 			Expanded:    s.expanded[p.Root],
 		})
-		if p.Absent || !s.expanded[p.Root] {
+		if !s.expanded[p.Root] {
 			continue
 		}
 		out = append(out, s.walk(p.Root, p, 1, q)...)
+	}
+	if !hasProject {
+		return []ui.Item{{Label: "Open a project folder"}}
 	}
 	disambiguateDirs(out)
 	return out
@@ -1252,11 +1256,7 @@ func disambiguateDirs(items []ui.Item) {
 		if parent == "" || parent == "." || parent == string(filepath.Separator) {
 			continue
 		}
-		label := base + " (" + parent + ")"
-		if strings.HasSuffix(it.Label, "  ·  absent") {
-			label += "  ·  absent"
-		}
-		items[i].Label = label
+		items[i].Label = base + " (" + parent + ")"
 	}
 }
 
