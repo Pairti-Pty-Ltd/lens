@@ -3,7 +3,7 @@ title: UI Layout and Surfaces
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, beads]
 related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-11-29
+updated: 2026-12-01
 ---
 
 # UI Layout and Surfaces
@@ -30,6 +30,7 @@ updated: 2026-11-29
 - **Formatted blockquote inset & inline advance parity** (`lens-ckd`, `lens-ry4`): Multi-paragraph blockquotes render as one continuous inset panel keyed by `Block.QuoteLine` (with `quotePad` mirrored in `internal/ui/raw.go` hit-testing and `moveScreen`), and `layoutFlow`/`Draw` in `internal/ui/page.go` preserve source whitespace across inline span boundaries while sharing `p.pieceWidth` for layout and painting. See [[Goldmark and Markdown]].
 - **Shaped Inter advances for formatted word spacing** (`lens-4ed`): Desktop [[GoGPU]] scenes draw shaped glyphs, whereas `MeasureStyledText` sums independently rounded glyph widths, which caused adjacent words (such as bold phrases inside highlighted list items) to appear visually joined in Formatted view. In `Page.Draw` (`internal/ui/page.go`), when `canvas` implements `widget.TextCaretPositioner` and the font family is `"Inter"` or `""`, `p.measure` uses the final offset from `positions.CaretOffsets(text, size, bold)` (which uses the default Inter face for the requested weight) instead of `textWidth`. Scene-replay tests (`internal/ui/page_test.go`, registering `_ "github.com/gogpu/ui/app"` and rendering via `widget.GetSceneRecorderFactory()` + `scene.NewGPUSceneRenderer`) verify pixel-level space separation and advance parity across zoom levels and wrapped/unwrapped layouts.
 - **Snapshot-first rendering-issue capture design** (`lens-fmm`): To reproduce intermittent text-rendering bugs that disappear on redraw or dialog open, the `Capture Rendering Issue` design (`cmd/pairti-lense/main_menu.go`) snapshots the affected pane *before* any dialog or redraw mutates it—recording build, platform, view mode, viewport, zoom, scroll position, visible source range, and corresponding layout rows from `internal/ui/page.go`—then lets the user preview a local diagnostic bundle and opt in to including visible text or a screenshot.
+- **Held-left mouse drag selection in Raw and Formatted views** (`lens-pxl.3`, `ca00182`): Native [[GoGPU]] reports pointer movement during a held-left drag as `event.MouseMove` with `Buttons.IsLeftPressed()` rather than only `event.MouseDrag`. Both `Editor.Event` (`internal/ui/editor.go`) and `Page.Event` (`internal/ui/page.go`) handle `MouseMove` and `MouseDrag` while dragging, cancel dragging if `MouseMove` arrives without `Buttons.IsLeftPressed()`, gate press/release on `ButtonLeft`, and update the shared selection via `buf.Modal.Drag` so selections persist across Raw/Formatted switches and appear in the [[Local Agent MCP]] `document` tool.
 
 ## See Also
 - [[GoGPU]]

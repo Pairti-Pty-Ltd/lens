@@ -72,3 +72,11 @@ Reviewed 1 closed bead (`lens-bwn`).
 - Wiki-worthy: `lens-bwn` (tag-triggered native Intel/arm64 macOS release workflow in `.github/workflows/release-macos.yml`, ephemeral-keychain Developer ID signing/notarization/stapling in `release/sign-macos.sh`, atomic draft-then-publish GitHub Releases, post-publish checksum-verified Homebrew cask updates with downgrade guard, and Developer ID vs App Store/TestFlight credential gap).
 - Git evidence used: commits `0a41a8e` and `cb06eee` (`README.md`), plus `.github/workflows/release-macos.yml`, `release/sign-macos.sh`, `release/pairti-lens.rb.in`, and `release/README.md`.
 - Updated: `wiki/topics/macos-native-integration.md`.
+
+
+## [2026-12-01T15:58:00+11:00] learn
+Reviewed 5 closed beads (`lens-pxl.1`, `lens-pxl.2`, `lens-pxl.3`, `lens-pxl.4`, `lens-pxl.5`).
+- Wiki-worthy: `lens-pxl.1` (hiding absent project folders in `shell.items()` while retaining `library.json` order, plus `Watch.Tree`/`scanTree` `newRoots` seeding in `internal/watch/watch.go` so immediately vanished roots still reconcile), `lens-pxl.3` (native GoGPU held-left `event.MouseMove` with `Buttons.IsLeftPressed()` vs `event.MouseDrag` handling in `internal/ui/editor.go` and `internal/ui/page.go` for Raw/Formatted drag selection and MCP `document` parity).
+- Skipped: `lens-pxl.2` (verification task for `lens-pxl.1` with no new architectural findings), `lens-pxl.4` and `lens-pxl.5` (screenshot-only descriptions with no recorded notes/design or commits).
+- Git evidence used: commits `349e92f` (`cmd/pairti-lense/main.go`, `internal/watch/watch.go`) and `ca00182` (`internal/ui/editor.go`, `internal/ui/page.go`).
+- Updated: `wiki/entities/library-and-projects.md`, `wiki/entities/gogpu.md`, `wiki/topics/ui-layout-and-surfaces.md`.
