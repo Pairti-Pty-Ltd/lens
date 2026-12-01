@@ -80,3 +80,10 @@ Reviewed 5 closed beads (`lens-pxl.1`, `lens-pxl.2`, `lens-pxl.3`, `lens-pxl.4`,
 - Skipped: `lens-pxl.2` (verification task for `lens-pxl.1` with no new architectural findings), `lens-pxl.4` and `lens-pxl.5` (screenshot-only descriptions with no recorded notes/design or commits).
 - Git evidence used: commits `349e92f` (`cmd/pairti-lense/main.go`, `internal/watch/watch.go`) and `ca00182` (`internal/ui/editor.go`, `internal/ui/page.go`).
 - Updated: `wiki/entities/library-and-projects.md`, `wiki/entities/gogpu.md`, `wiki/topics/ui-layout-and-surfaces.md`.
+
+
+
+## [2026-12-02T10:33:00+11:00] learn
+Reviewed 1 closed bead (`lens-pxl.6`) and found nothing worth preserving.
+- Skipped: `lens-pxl.6` (brief bug report with screenshot attachment only; no recorded notes, design, or related commits).
+- Git evidence used: none (no matching commits found).
