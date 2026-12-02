@@ -3,7 +3,7 @@ title: Library and Projects
 type: entity
 sources: [doc:///concept.md, beads]
 related: [entities/pairti-lens.md, entities/lens-toml.md, entities/goldmark-and-markdown.md, topics/ui-layout-and-surfaces.md, topics/browser-wasm-editor.md, topics/macos-startup-performance.md]
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Library and Projects
@@ -16,7 +16,9 @@ Use the tree filter for project names, titles, and relative paths. Use body sear
 
 ## Performance Notes
 - Sidebar Git-ignore filtering in `internal/doc/list.go` (`readDir`) batches subdirectories and files into a single `dropIgnored(projectRoot, out)` call per directory (`864be61`), halving synchronous Git subprocesses during workspace startup and rescan. See [[macOS Startup Performance]].
+- **Event-driven project watching (`lens-i3r`)**: Idle `750ms` `filepath.WalkDir` polling (measured at ~87% CPU on large projects) was replaced in `internal/watch/watch.go` with `github.com/ironpark/fswatch` (`v0.4.2`) `NewTree` (`Settle: 100ms`, `Ignore: doc.SkipName`). Ordinary batches invalidate only affected roots and their cached subdirectories in `cmd/pairti-lense/main.go` (`s.cache`), reserving full cache clears (`Changes.Rescan`) for dropped events (`batch.Lost`) or system wake (`Watch.Reconcile()`).
 
 ## Missing Folder Reconciliation
 - **Hidden while absent, restored in place (`lens-pxl.1`, `349e92f`)**: `shell.items()` (`cmd/pairti-lense/main.go`) omits `p.Absent` projects from the sidebar (falling back to `"Open a project folder"` if every configured project is absent) rather than rendering an `"absent"` suffix. The path remains in `library.json`, so the folder returns in its original position when it reappears on disk.
 - **Newly subscribed root watch gotcha (`internal/watch/watch.go`)**: `Watch.Tree(roots)` records newly added roots in `w.newRoots`, and `scanTree` seeds its changed `dirs` map from `w.newRoots` on the next poll. Without seeding `newRoots`, a project folder that disappears between the UI listing it and the watcher's first `scanTree` poll would never appear in `previous` and would miss reconciliation.
+- **Absent-root watching without polling (`lens-i3r`)**: Under `fswatch`, `treeLoop` splits subscribed roots into existing roots (watched by `treeWatcher`) and absent roots (watched by a dedicated non-recursive `missingWatcher`). When an absent root reappears, `missingWatcher` triggers `syncWatches`, re-checks the root, and schedules full open-document reconciliation.

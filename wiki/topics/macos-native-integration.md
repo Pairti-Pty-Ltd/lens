@@ -3,7 +3,7 @@ title: macOS Native Integration
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, beads]
 related: [entities/pairti-lens.md, entities/gogpu.md, entities/library-and-projects.md, entities/lens-editor.md, topics/macos-startup-performance.md]
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # macOS Native Integration
@@ -36,6 +36,8 @@ updated: 2026-12-01
   - `release/sign-macos.sh` imports `MACOS_CERT_P12_BASE64` into an ephemeral keychain (`apple-tool:,apple:` partition list), signs nested report tools (`typst`, `pandoc`, `pdftoppm`) before `Lens.app` with `--options runtime --timestamp`, verifies with `codesign --verify --deep --strict`, submits a `ditto -c -k --keepParent` archive via `xcrun notarytool submit --wait`, staples/validates with `xcrun stapler`, and runs `spctl --assess --type execute` before packaging `Lens-<tag>-<arch>.zip`.
   - The `publish` job uploads both architecture ZIPs and `SHA256SUMS` to a draft GitHub Release before flipping `--draft=false` so partial failures never expose half-published assets and failed jobs can be safely rerun for the same tag.
   - The `update-cask` job (`concurrency: lens-homebrew-tap`) downloads the published release assets, verifies `SHA256SUMS`, blocks version downgrades via `Gem::Version`, renders `release/pairti-lens.rb.in` into `Casks/pairti-lens.rb` in `Pairti-Pty-Ltd/homebrew-tap`, checks syntax with `ruby -c`, and pushes.
+- **System sleep/wake watcher reconciliation (`lens-i3r`)**:
+  - `installWakeReconcile` (`cmd/pairti-lense/main_wake_darwin.go`, wired from `cmd/pairti-lense/startup_native.go`) allocates a `LensWakeObserver` Objective-C class via `goffi` and subscribes to `NSWorkspaceDidWakeNotification` on `[NSWorkspace sharedWorkspace].notificationCenter`, calling `s.watch.Reconcile()` after system sleep so missed filesystem notifications are reconciled without idle polling.
 
 ## Pitfalls
 

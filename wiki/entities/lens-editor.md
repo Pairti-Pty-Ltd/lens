@@ -3,7 +3,7 @@ title: Lens Editor
 type: entity
 sources: [doc:///concept.md, doc:///editor-keymap.md, doc:///viewer-plan.md, beads]
 related: [entities/pairti-lens.md, entities/goldmark-and-markdown.md, entities/local-agent-mcp.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-11-28
+updated: 2026-12-02
 ---
 
 # Lens Editor
@@ -21,6 +21,10 @@ Lens Editor is the custom, app-owned modal text editor in [[Pairti Lens]] (`inte
     - `internal/watch/watch.go` reconciles disk state via two polling workers rather than `fsnotify`: a `200ms` open-file scanner (requiring settled reads) and a `750ms` `filepath.WalkDir` project-tree scanner (covering collapsed folders so first/last note changes update filtered ancestors, and preserving prior entries on transient read errors).
     - `watch.Watch.Documents(saved)` subscribes to every open document—including restored tabs on native startup (`cmd/pairti-lense/startup_native.go`, `syncWatch` -> `syncDocuments`)—seeded with `buf.Saved()`. Pending disk conflicts (`openDoc.pending`) and deletion state (`openDoc.missing`) live per tab in `cmd/pairti-lense/main_docs.go` rather than on the shell, surviving focus, split-pane, and report switches; `receiveFile` refreshes unfocused and split-pane copies without stealing keyboard focus.
     - Before saving (`cmd/pairti-lense/main.go:saveDoc`), Lens reads disk, records `watch.Observed`, and if `current != buf.Saved() && current != text`, routes into `receiveFile` (reusing the dirty-buffer conflict flow) instead of overwriting. On macOS, `internal/edit/replace_darwin.go:ReplaceChecked` closes the check-to-write race by staging into a private sibling `.lens-save-*` directory via APFS `unix.Clonefile` (falling back to `/bin/cp -p` to keep Finder metadata, permissions, and ACLs), exchanging atomically with `unix.RenamexNp(..., unix.RENAME_SWAP)`, and verifying the displaced inode matches `expected` (`readerMatches`); on a concurrent write, the displaced revision is preserved at the staged recovery path and surfaced as an error.
+  - **Native filesystem notifications replacing idle polling (`lens-i3r`)**:
+    - Live sampling on large open projects found the `lens-7vo` `200ms`/`750ms` polling watcher consuming ~87% CPU while idle due to continuous directory traversal.
+    - `internal/watch/watch.go` (`//go:build !js`, with a no-op WASM stub in `internal/watch/watch_js.go`) replaces idle polling with pinned `github.com/ironpark/fswatch` (`v0.4.2`): a non-recursive `docWatcher` (`Rescan: -1`, `Settle: 25ms`, `Steady: 50ms`) for path-level open-document notifications, a `treeWatcher` (`fswatch.NewTree`, `Settle: 100ms`, `Ignore: doc.SkipName`) for native macOS project-tree watching, and a non-recursive `missingWatcher` (`Settle: 25ms`, `Steady: 25ms`) to detect absent project roots reappearing.
+    - Both `docLoop` and `treeLoop` subscribe (`Set` and wait for `Ready()`) before running initial reconciliation so startup edits are observed. Ordinary batches coalesce bursts and invalidate only affected paths/roots, while dropped-event notifications (`batch.Lost`) and system wake (`Watch.Reconcile()`) trigger full document and root reconciliation (`Changes.Rescan = true`). `Watch.Observed`, the pre-save disk check, and conflict handling remain unchanged.
   - On desktop, [[Local Agent MCP]] (`document` and `apply_edit`) can read unsaved buffer text/selection and apply an edit as one undo step while refusing stale edits and leaving saving to the writer.
   - In browser library mode, saving against a stale server revision (`412 Precondition Failed`) leaves the draft recoverable.
 - **Save & creation controls**: `:w`, `Cmd-S`/`Ctrl-S`, or the Save action writes directly to the local file (desktop) or served Git checkout (browser). Editing controls also support creating new notes at a chosen location and inserting structures such as tables.

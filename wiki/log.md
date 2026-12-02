@@ -93,3 +93,11 @@ Reviewed 1 closed bead (`lens-pxl.6`) and found nothing worth preserving.
 Reviewed 1 closed bead (`lens-pxl.7`) and found nothing worth preserving.
 - Skipped: `lens-pxl.7` (brief UI feature request for an image scale control with screenshot attachment only; no recorded notes, design, or related commits).
 - Git evidence used: none (no matching commits found).
+
+
+
+## [2026-12-02T11:34:00+11:00] learn
+Reviewed 1 closed bead (`lens-i3r`).
+- Wiki-worthy: `lens-i3r` (replacing 200ms/750ms idle polling measured at ~87% CPU with `github.com/ironpark/fswatch` `v0.4.2` in `internal/watch/watch.go` using `docWatcher`, `treeWatcher`, and `missingWatcher`; subscribe-before-reconcile ordering, scoped `s.cache` invalidation, dropped-event `Rescan` recovery, and macOS `NSWorkspaceDidWakeNotification` wake reconciliation via `goffi` in `cmd/pairti-lense/main_wake_darwin.go`).
+- Git evidence used: working-tree diffs for `internal/watch/watch.go`, `internal/watch/watch_js.go`, `cmd/pairti-lense/main_wake_darwin.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, and `go.mod` (no committed `lens-i3r` commit yet).
+- Updated: `wiki/entities/lens-editor.md`, `wiki/entities/library-and-projects.md`, `wiki/topics/macos-native-integration.md`.
