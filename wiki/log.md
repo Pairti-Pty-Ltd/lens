@@ -101,3 +101,11 @@ Reviewed 1 closed bead (`lens-i3r`).
 - Wiki-worthy: `lens-i3r` (replacing 200ms/750ms idle polling measured at ~87% CPU with `github.com/ironpark/fswatch` `v0.4.2` in `internal/watch/watch.go` using `docWatcher`, `treeWatcher`, and `missingWatcher`; subscribe-before-reconcile ordering, scoped `s.cache` invalidation, dropped-event `Rescan` recovery, and macOS `NSWorkspaceDidWakeNotification` wake reconciliation via `goffi` in `cmd/pairti-lense/main_wake_darwin.go`).
 - Git evidence used: working-tree diffs for `internal/watch/watch.go`, `internal/watch/watch_js.go`, `cmd/pairti-lense/main_wake_darwin.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, and `go.mod` (no committed `lens-i3r` commit yet).
 - Updated: `wiki/entities/lens-editor.md`, `wiki/entities/library-and-projects.md`, `wiki/topics/macos-native-integration.md`.
+
+
+
+## [2026-12-02T12:04:00+11:00] learn
+Reviewed 1 closed bead (`lens-pxl.8`).
+- Wiki-worthy: `lens-pxl.8` (startup ordering gotcha: restoring `s.expanded` from `s.boot.Expanded` must happen in `shell.initWidgets()` *after* `s.restoreDocs(s.boot)` because reopening tabs reveals ancestor folders; plus calling `s.saveSession()` on the collapse branch of `shell.toggle`).
+- Git evidence used: commit `9a9ae57` on branch `lens-pxl-8-session` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main_boot_test.go`).
+- Updated: `wiki/entities/library-and-projects.md`.
