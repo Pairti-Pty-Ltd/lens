@@ -3,7 +3,7 @@ title: Single-Compile Rendering
 type: topic
 sources: [doc:///concept.md, doc:///export-plan.md, doc:///viewer-plan.md, beads]
 related: [entities/typst.md, entities/lens-toml.md, entities/pairti-lens.md, topics/report-brand-packs.md, topics/browser-wasm-editor.md]
-updated: 2026-11-28
+updated: 2026-12-02
 ---
 
 # Single-Compile Rendering
@@ -30,6 +30,13 @@ Publishing in [[Pairti Lens]] is built on a single-compile guarantee: the projec
 - **Preserving Markdown highlights in PDF and Word (`lens-bx6`)**:
   - In `internal/report/body.go`, `typer.inline` wraps contiguous `doc.Span.Marked` runs in Typst `#highlight[...]` (closing cleanly before unmarked punctuation). `typer.writeTable` renders `r.CellSpans[i]` through `t.inline` instead of plain text escaping, and `renderBody` handles `bl.Kind == "grid"` via `t.writeTable(bl.GridRows)` (multi-column) or `#table(columns: 1, [...])` iterating `bl.GridParagraphs` through `t.inline`.
   - Word exports keep Pandoc's default DOCX highlight behavior for body text, while `internal/report/brand/docx.lua` preserves `<w:highlight w:val="yellow" />` when rebuilding branded OpenXML table cells. See [[Report Brand Packs]].
+- **Context-aware PDF table orientation (`lens-ael`)**:
+  - `internal/report/body.go` embeds `internal/report/tables.typ` (once on the first table) and groups consecutive tables—including preceding `Table:` or `: ` caption paragraphs detected by `startsTable`—into `#lens-tables((...), following: <bool>)` (scoped to PDF export and preview, not `.docx`).
+  - Inside a Typst `context` block, `lens-tables` compares portrait and landscape using the active template's font size, paper size, and margins (`lens-area` handles `auto` margins as `2.5 / 21` of the shorter paper dimension plus `inside`/`outside` fallbacks), bypassing rotation when the template already supplies landscape or unbounded paper (`page.flipped`, non-length dimensions, or `page.width >= page.height`).
+  - **Ranking & deterministic tie-break**: `lens-widths` measures styled cells with whitespace linebreaks for word-preserving `min` widths vs unbroken `ideal` widths; `lens-candidate` replays row boundaries (with `table.cell(breakable: false)`, sticky captions, and repeated `table.header` height on continuations) and ranks candidates by: (1) smaller horizontal `overflow`, (2) fewer `splits`, (3) fewer total pages including `enter` (starting landscape mid-page) and `leave` (returning to portrait for following prose/tables) transitions, and (4) less fractional unused space on multi-page tables; ties stay in portrait.
+  - Consecutive qualifying tables share landscape pages inside a single `page(flipped: true, wide.join())` call (tracking remaining landscape height `land-left`), then return to portrait for subsequent prose.
+  - **Oscillation guard**: Placing `#metadata(none)#label("lens-table-start-<id>")` *before* the `context` block anchors remaining-height measurement to the end of the preceding flow so rotating a table onto a new page does not feed back into its own layout decision.
+- **Preview rasterization stale-page pitfall (`lens-ael`)**: `raster` in `internal/report/compile.go` invokes `pdftoppm -progress -png -r 144` and parses the reported output paths in page order rather than `filepath.Glob(prefix + "-*.png")`, which previously returned leftover PNGs from earlier renders after recompiling a shorter report.
 
 ## Decisions & Tradeoffs
 - **Single PDF for preview and download**: Avoids HTML/web-view reflow divergence between what the writer previews and what they publish.

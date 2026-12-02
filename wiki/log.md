@@ -109,3 +109,11 @@ Reviewed 1 closed bead (`lens-pxl.8`).
 - Wiki-worthy: `lens-pxl.8` (startup ordering gotcha: restoring `s.expanded` from `s.boot.Expanded` must happen in `shell.initWidgets()` *after* `s.restoreDocs(s.boot)` because reopening tabs reveals ancestor folders; plus calling `s.saveSession()` on the collapse branch of `shell.toggle`).
 - Git evidence used: commit `9a9ae57` on branch `lens-pxl-8-session` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main_boot_test.go`).
 - Updated: `wiki/entities/library-and-projects.md`.
+
+
+
+## [2026-12-02T17:30:00+11:00] learn
+Reviewed 1 closed bead (`lens-ael`).
+- Wiki-worthy: `lens-ael` (context-aware per-table PDF portrait/landscape selection in `internal/report/tables.typ` and `internal/report/body.go` using Typst `context`/`measure`, pre-`context` metadata anchor to prevent layout oscillation, word-preserving `min`/`ideal` width measurement, row-boundary replay ranking overflow > splits > page count with transition cost > unused space with portrait tie-break, consecutive landscape table batching, plus `pdftoppm -progress` stdout parsing in `internal/report/compile.go` to avoid stale-page globs on shorter recompiles).
+- Git evidence used: working-tree diffs for `internal/report/body.go`, `internal/report/compile.go`, and untracked `internal/report/tables.typ` (no committed `lens-ael` commit yet).
+- Updated: `wiki/topics/single-compile-rendering.md`, `wiki/entities/typst.md`.
