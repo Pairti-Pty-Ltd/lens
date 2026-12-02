@@ -61,7 +61,7 @@ Choose the range by motion when you know its endpoint, by text object when you k
 | Outer text object | `daw` | Delete the word and adjacent whitespace. `iW` and `aW` use whitespace-delimited words. |
 | Doubled operator | `dd` / `yy` / `cc` | Delete / copy / change the entire current line. `3dd` deletes three lines including this one. |
 | Counted operator | `d2w` / `2d2w` | Delete over two / four word motions. |
-| Character selection | **Ctrl-W**, then a motion, or `v` then a motion | Start at the cursor. Each motion extends or shrinks the inclusive selection. |
+| Character selection | **Ctrl-W**, then a motion, or `v` then a motion | Start at the cursor. Use `v` for selections starting with `h`, `j`, `k`, or `l`. Each motion extends or shrinks the inclusive selection. |
 | Whole-line selection | `Vjj` | Select the current line and the next two lines. |
 | Adjust selection | `o` in Visual | Exchange the moving end and the anchor. Use this to adjust the other boundary. |
 | Select a word | `viw` or Ctrl-W then `iw` | Select the whole word from anywhere inside it. `aw` includes adjacent whitespace. |
@@ -89,8 +89,11 @@ Choose the range by motion when you know its endpoint, by text object when you k
 | `:q` Enter | Leave the editor for the formatted reading surface when the document is clean. |
 | `:wq` or `:x` Enter | Save and leave the editing surface. |
 | `:q!` Enter | Discard unsaved changes by reloading the file. |
-| `:sp` or `:vsp` Enter | Open Lens’s split layout. |
-| Ctrl-W then Ctrl-H / Ctrl-L / Ctrl-W | Focus the left pane / right pane / other pane. Keep Control held for the second key when targeting panes. |
+| `:sp` or `:vsp` Enter | Split the focused pane down with `:sp` or right with `:vsp`. |
+| Ctrl-W then `h` / `j` / `k` / `l` | Focus the neighboring pane left / down / up / right. Holding Control for the second key also works. |
+| Ctrl-W then Ctrl-W | Cycle through all panes. |
+
+Drag the grip or empty space in a pane’s tab strip to another pane’s edge to move it. Drag a divider to resize. Use **View → Close Pane** or right-click a tab and choose **Close Pane** to keep the documents open while removing the split.
 
 ## How Lens relates to Vim
 

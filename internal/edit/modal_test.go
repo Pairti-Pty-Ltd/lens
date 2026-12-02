@@ -226,3 +226,17 @@ func TestNavigationTargets(t *testing.T) {
 		t.Errorf("repeat find landed at %d", b.CaretCol())
 	}
 }
+
+func TestWindowDirectionWithOrWithoutControl(t *testing.T) {
+	for _, dir := range "hjkl" {
+		for _, ctrl := range []bool{false, true} {
+			b := New("text")
+			b.Place(0, 2)
+			b.Modal.Handle(b, Key{Ctrl: true, Rune: 'w'})
+			res, used := b.Modal.Handle(b, Key{Ctrl: ctrl, Rune: dir})
+			if !used || res.Win != dir || b.CaretCol() != 2 || b.Modal.Mode != ModeView {
+				t.Fatalf("Ctrl-W %c (Ctrl=%v): %+v", dir, ctrl, res)
+			}
+		}
+	}
+}

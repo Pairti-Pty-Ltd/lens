@@ -18,20 +18,22 @@ type Doc struct {
 
 // State is one saved window. Split is -1 when the document is not split.
 type State struct {
-	Recent           []string `json:"recent,omitempty"`
-	HideRawNumbers   bool     `json:"hideRawNumbers,omitempty"`
-	FormattedNumbers bool     `json:"formattedNumbers,omitempty"`
-	Docs             []Doc    `json:"docs,omitempty"`
-	Active           int      `json:"active"`
-	Split            int      `json:"split"`
-	Focus            int      `json:"focus"`
-	Expanded         []string `json:"expanded,omitempty"`
-	Scroll           float32  `json:"scroll,omitempty"`
-	ScrollB          float32  `json:"scrollB,omitempty"`
-	Sidebar          float32  `json:"sidebar,omitempty"`
-	HideSide         bool     `json:"hideSide,omitempty"`
-	Rail             bool     `json:"rail,omitempty"`
-	RestoreTree      bool     `json:"-"`
+	Layout           *Pane            `json:"layout,omitempty"`
+	Views            map[int]PaneView `json:"views,omitempty"`
+	Recent           []string         `json:"recent,omitempty"`
+	HideRawNumbers   bool             `json:"hideRawNumbers,omitempty"`
+	FormattedNumbers bool             `json:"formattedNumbers,omitempty"`
+	Docs             []Doc            `json:"docs,omitempty"`
+	Active           int              `json:"active"`
+	Split            int              `json:"split"`
+	Focus            int              `json:"focus"`
+	Expanded         []string         `json:"expanded,omitempty"`
+	Scroll           float32          `json:"scroll,omitempty"`
+	ScrollB          float32          `json:"scrollB,omitempty"`
+	Sidebar          float32          `json:"sidebar,omitempty"`
+	HideSide         bool             `json:"hideSide,omitempty"`
+	Rail             bool             `json:"rail,omitempty"`
+	RestoreTree      bool             `json:"-"`
 }
 
 // Load reads a session. A missing file is an empty session and a nil error.

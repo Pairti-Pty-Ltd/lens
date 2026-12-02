@@ -26,11 +26,10 @@ import (
 
 func testShell() *shell {
 	s := &shell{
-		look:     theme.Pairti(),
-		cache:    map[string][]doc.DirEntry{},
-		expanded: map[string]bool{},
-		active:   -1,
-		splitAt:  -1,
+		look:         theme.Pairti(),
+		cache:        map[string][]doc.DirEntry{},
+		expanded:     map[string]bool{},
+		documentPane: documentPane{active: -1},
 	}
 	s.line1 = state.NewSignal("")
 	s.line2 = state.NewSignal("")
@@ -171,9 +170,9 @@ func TestSecondDocumentStaysOpen(t *testing.T) {
 	if s.docPath != first || !strings.Contains(s.buf.Text(), "x") {
 		t.Fatalf("back on %q %q", s.docPath, s.buf.Text())
 	}
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
-	s.frameB = ui.NewFrame(s.pageB, s.editorB)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
+	s.paneAt(1).frame = ui.NewFrame(s.paneAt(1).page, s.paneAt(1).editor)
 	s.splitDoc(1)
 	if s.docPath != second || s.docs[0].path != first {
 		t.Fatalf("split focus %q main %q", s.docPath, s.docs[0].path)
@@ -181,7 +180,7 @@ func TestSecondDocumentStaysOpen(t *testing.T) {
 	if heads := s.page.Outline(); len(heads) != 1 || heads[0].Text != "Index" {
 		t.Fatalf("main outline %+v", heads)
 	}
-	if heads := s.pageB.Outline(); len(heads) != 1 || heads[0].Text != "Auth" {
+	if heads := s.paneAt(1).page.Outline(); len(heads) != 1 || heads[0].Text != "Auth" {
 		t.Fatalf("side outline %+v", heads)
 	}
 	s.closeDoc(0)
@@ -192,10 +191,10 @@ func TestSecondDocumentStaysOpen(t *testing.T) {
 
 func TestShellShowsATabBarAndAHiddenRail(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -217,10 +216,10 @@ func TestShellShowsATabBarAndAHiddenRail(t *testing.T) {
 
 func TestEachSplitHasItsOwnTabs(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -235,23 +234,23 @@ func TestEachSplitHasItsOwnTabs(t *testing.T) {
 	s.open(ui.Item{Path: second, Rel: "auth.md", ProjectRoot: dir, ProjectName: "notes"})
 	s.splitDoc(1)
 	uitest.LayoutWidget(root, 1200, 800)
-	if s.tabs == nil || s.tabsB == nil {
+	if s.tabs == nil || s.paneAt(1).tabs == nil {
 		t.Fatal("missing a tab bar")
 	}
-	if s.tabs.Bounds().Height() < 20 || s.tabsB.Bounds().Height() < 20 {
-		t.Fatalf("tabs %v tabsB %v", s.tabs.Bounds(), s.tabsB.Bounds())
+	if s.tabs.Bounds().Height() < 20 || s.paneAt(1).tabs.Bounds().Height() < 20 {
+		t.Fatalf("tabs %v tabsB %v", s.tabs.Bounds(), s.paneAt(1).tabs.Bounds())
 	}
 	left := s.tabs.Parent().(interface{ Bounds() geometry.Rect }).Bounds()
-	right := s.tabsB.Parent().(interface{ Bounds() geometry.Rect }).Bounds()
+	right := s.paneAt(1).tabs.Parent().(interface{ Bounds() geometry.Rect }).Bounds()
 	if right.Min.X <= left.Min.X || left.Width() < 200 || right.Width() < 200 {
 		t.Fatalf("panes left %v right %v", left, right)
 	}
 	s.showPane(0, 1)
 	s.showPane(1, 0)
-	if s.active != 1 || s.splitAt != 0 {
-		t.Fatalf("active %d split %d", s.active, s.splitAt)
+	if s.active != 1 || s.paneAt(1).active != 0 {
+		t.Fatalf("active %d split %d", s.active, s.paneAt(1).active)
 	}
-	if s.page.OpenLine() == 0 && s.pageB.OpenLine() == 0 {
+	if s.page.OpenLine() == 0 && s.paneAt(1).page.OpenLine() == 0 {
 		t.Fatal("panes did not load")
 	}
 }
@@ -558,10 +557,10 @@ func TestMergeMarksConflicts(t *testing.T) {
 
 func TestOutlineSitsAtTheRightEdge(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -598,8 +597,8 @@ func TestOutlineSitsAtTheRightEdge(t *testing.T) {
 
 func TestSidePanelsFollowTheActiveSplit(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.rail = ui.NewRail(nil, nil)
 	dir := t.TempDir()
 	left := filepath.Join(dir, "left.md")
@@ -613,6 +612,7 @@ func TestSidePanelsFollowTheActiveSplit(t *testing.T) {
 	s.side.SetItems([]ui.Item{{Label: "left.md", Path: left}, {Label: "right.md", Path: right}})
 	s.open(ui.Item{Path: left, Rel: "left.md", ProjectName: "notes", ProjectRoot: dir})
 	s.open(ui.Item{Path: right, Rel: "right.md", ProjectName: "notes", ProjectRoot: dir})
+	s.show(0)
 	s.splitDoc(1)
 	if text := headingText(s.rail.Outline()); text != "Right note" || s.side.Selected() != right {
 		t.Fatalf("right outline %q selected %q", text, s.side.Selected())
@@ -621,9 +621,9 @@ func TestSidePanelsFollowTheActiveSplit(t *testing.T) {
 	if text := headingText(s.rail.Outline()); text != "Left note" || s.side.Selected() != left {
 		t.Fatalf("left outline %q selected %q", text, s.side.Selected())
 	}
-	s.editorB.SetActivate(func() { s.notePage(1) })
-	s.editorB.SetBounds(geometry.NewRect(0, 0, 400, 80))
-	if !s.editorB.Event(uitest.NewMockContext(), uitest.Click(editGutter()+4, 8)) {
+	s.paneAt(1).editor.SetActivate(func() { s.notePage(1) })
+	s.paneAt(1).editor.SetBounds(geometry.NewRect(0, 0, 400, 80))
+	if !s.paneAt(1).editor.Event(uitest.NewMockContext(), uitest.Click(editGutter()+4, 8)) {
 		t.Fatal("click missed the right editor")
 	}
 	if text := headingText(s.rail.Outline()); text != "Right note" || s.side.Selected() != right {
@@ -676,10 +676,10 @@ func editGutter() float32 { return 48 }
 
 func TestToolbarOmitsTheDocumentTitle(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -695,10 +695,10 @@ func TestToolbarOmitsTheDocumentTitle(t *testing.T) {
 
 func TestFooterStaysOneLine(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -820,10 +820,10 @@ func TestSwitchToFormattedRendersUnsavedTextAndPreservesPassage(t *testing.T) {
 
 func TestDocumentTabsLeaveHeadingNavigationToRail(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(nil, nil)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
 	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
+	s.paneAt(1).scroll = state.NewSignal(float32(0))
 	s.documentColumn()
 	openNote(t, s, "# Report\n\n## Start\n\n### Next\n")
 	s.buf.Place(4, 0)
@@ -953,9 +953,9 @@ func TestProjectNotificationsReachRestoredWorkspace(t *testing.T) {
 	printf '# Interim\n' > background.md && printf '# Final\n' > background.md
 	mkdir -p old/nested && printf '# New\n' > old/nested/new.md`)
 	wait("restored split and background", func() bool {
-		return headingText(s.page.Outline()) == "Left" && s.editorB.Buffer().Text() == "# Right\n" && s.docs[2].buf.Text() == "# Final\n"
+		return headingText(s.page.Outline()) == "Left" && s.paneAt(1).editor.Buffer().Text() == "# Right\n" && s.docs[2].buf.Text() == "# Final\n"
 	})
-	if s.focus != 0 || s.editor.Buffer() != s.page.Buffer() || s.pageB.Buffer() != s.editorB.Buffer() {
+	if s.focus != 0 || s.editor.Buffer() != s.page.Buffer() || s.paneAt(1).page.Buffer() != s.paneAt(1).editor.Buffer() {
 		t.Fatal("reload changed focus or disconnected a view")
 	}
 	wait("new nested document makes folder visible", func() bool { return listed("old") })

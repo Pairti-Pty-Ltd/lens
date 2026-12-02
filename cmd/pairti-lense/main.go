@@ -61,44 +61,7 @@ func (s *shell) initWidgets() {
 	s.line1 = state.NewSignal(s.idleLine())
 	s.line2 = state.NewSignal("")
 	s.line3 = state.NewSignal("")
-	s.page = ui.NewPage()
-	s.page.SetTheme(look)
-	s.page.SetFollow(func(raw string) {
-		if s.focus != 0 {
-			s.remember()
-			s.focus = 0
-			s.applyFocus()
-		}
-		s.follow(raw)
-	})
-	s.page.SetInline(func() { s.notePage(0) }, s.saveDoc, s.runCmd)
-	s.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
-	s.editor.SetWindow(s.winCmd)
-	s.page.SetWindow(s.winCmd)
-	s.editor.SetTheme(look)
-	s.editor.SetCommand(s.runCmd)
-	s.editor.SetActivate(func() { s.notePage(0) })
-	s.pageB = ui.NewPage()
-	s.pageB.SetTheme(look)
-	s.pageB.SetFollow(func(raw string) {
-		if s.splitAt >= 0 && s.focus != 1 {
-			s.remember()
-			s.focus = 1
-			s.applyFocus()
-		}
-		s.follow(raw)
-	})
-	s.pageB.SetInline(func() { s.notePage(1) }, s.saveDoc, s.runCmd)
-	s.editorB = ui.NewEditor(s.noteEdit, s.saveDoc)
-	s.editorB.SetWindow(s.winCmd)
-	s.pageB.SetWindow(s.winCmd)
-	s.editorB.SetTheme(look)
-	s.editorB.SetCommand(s.runCmd)
-	s.editorB.SetActivate(func() { s.notePage(1) })
-	s.scroll = state.NewSignal(float32(0))
-	s.scrollB = state.NewSignal(float32(0))
-	s.page.OnScroll(func(y float32) { s.scroll.Set(y) })
-	s.pageB.OnScroll(func(y float32) { s.scrollB.Set(y) })
+	s.initPane(0)
 	s.words = state.NewSignal("")
 	s.chars = state.NewSignal("")
 	s.caret = state.NewSignal("")
@@ -128,6 +91,9 @@ type consolePanel interface {
 }
 
 type shell struct {
+	documentPane
+	panes  map[int]*documentPane
+	layout *session.Pane
 	remote *browserFiles
 
 	finderOpens     []string // delivered on AppKit’s main thread, applied in the next platform update
@@ -162,10 +128,9 @@ type shell struct {
 	docProject       string
 	buf              *edit.Buffer
 
-	side     *ui.Sidebar
-	pane     *ui.SidePane
-	editor   *ui.Editor
-	frame    *ui.Frame
+	side *ui.Sidebar
+	pane *ui.SidePane
+
 	act      *ui.Action
 	mode     *ui.Segment
 	watch    *watch.Watch
@@ -178,36 +143,30 @@ type shell struct {
 	foot     state.Signal[string]
 	transfer string
 	split    *ui.Split
-	page     *ui.Page
-	actions  *ui.ProjectActions
 
-	docs          []openDoc
-	active        int
-	splitAt       int
-	focus         int
-	hist          []ui.Item
-	histAt        int
-	nav           bool
-	pageB         *ui.Page
-	editorB       *ui.Editor
-	frameB        *ui.Frame
-	tabs          *ui.Tabs
-	tabsB         *ui.Tabs
-	pair          *ui.Pair
-	rail          *ui.Rail
-	railSplit     *ui.Split
-	cmdLine       *ui.CommandLine
-	console       consolePanel
-	tools         *ui.ToolBar
-	exportBtn     *ui.ToolBar
-	sheet         *ui.ExportSheet
-	menu          *ui.TreeMenu
-	tabMenu       *ui.TabMenu
-	palette       *ui.Palette
-	idx           *index.Index
-	replaced      replacedDoc
-	scroll        state.Signal[float32]
-	scrollB       state.Signal[float32]
+	actions *ui.ProjectActions
+
+	docs []openDoc
+
+	focus  int
+	hist   []ui.Item
+	histAt int
+	nav    bool
+
+	pair      *ui.Pair
+	rail      *ui.Rail
+	railSplit *ui.Split
+	cmdLine   *ui.CommandLine
+	console   consolePanel
+	tools     *ui.ToolBar
+	exportBtn *ui.ToolBar
+	sheet     *ui.ExportSheet
+	menu      *ui.TreeMenu
+	tabMenu   *ui.TabMenu
+	palette   *ui.Palette
+	idx       *index.Index
+	replaced  replacedDoc
+
 	armFocus      bool
 	wake          func()
 	railPath      string
@@ -446,10 +405,18 @@ func (s *shell) removeChosen() {
 	s.docs = keep
 	s.syncDocuments()
 	s.active = -1
-	s.splitAt = -1
+	if s.pair != nil {
+		for _, id := range s.layoutTree().Leaves() {
+			s.pair.Forget(id)
+		}
+	}
+	s.layout = &session.Pane{}
+	s.panes = nil
 	s.focus = 0
 	if s.pair != nil {
-		s.pair.SetSplit(false)
+		s.pair.Tree = s.layout
+		s.pair.Attach(0, s.paneWidget(0))
+		s.pair.Changed()
 	}
 	if len(s.docs) > 0 {
 		s.active = 0
@@ -470,8 +437,8 @@ func (s *shell) removeChosen() {
 	if s.words != nil {
 		s.words.Set("")
 	}
-	if s.page != nil {
-		s.page.SetBlocks(nil)
+	if page := s.currentPage(); page != nil {
+		page.SetBlocks(nil)
 	}
 	s.syncAction()
 }
@@ -500,8 +467,8 @@ func (s *shell) showMessage(msg string) {
 		s.caret.Set("")
 	}
 	s.writeFooter()
-	if s.page != nil {
-		s.page.SetBlocks(nil)
+	if page := s.currentPage(); page != nil {
+		page.SetBlocks(nil)
 	}
 }
 
@@ -549,7 +516,7 @@ func (s *shell) openReplacing(it ui.Item) {
 		return
 	}
 	s.remember()
-	if s.docs[i].buf != nil && s.docs[i].buf.Dirty() {
+	if s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
 		s.open(it)
 		return
 	}
@@ -596,18 +563,12 @@ func (s *shell) undoReplace(it ui.Item) {
 		return
 	}
 	s.docs[prev.index] = prev.doc
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
-	}
+	s.loadPane(s.focus)
 	s.applyFocus()
 }
 
 func (s *shell) present(it ui.Item) {
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
-	}
+	s.loadPane(s.focus)
 	s.applyFocus()
 	s.focusDoc()
 	s.noteHist(it)
@@ -674,8 +635,8 @@ func (s *shell) open(it ui.Item) {
 		}
 		s.docPath = ""
 		s.editing = false
-		if s.frame != nil {
-			s.frame.ShowB(false)
+		if frame := s.currentFrame(); frame != nil {
+			frame.ShowB(false)
 		}
 		if s.line1 != nil {
 			s.line1.Set(it.ProjectName)
@@ -686,8 +647,8 @@ func (s *shell) open(it ui.Item) {
 		if s.line3 != nil {
 			s.line3.Set("Formatted")
 		}
-		if s.page != nil {
-			s.page.SetBlocks([]doc.Block{{Kind: "p", Text: err.Error()}})
+		if page := s.currentPage(); page != nil {
+			page.SetBlocks([]doc.Block{{Kind: "p", Text: err.Error()}})
 		}
 		s.syncAction()
 		return
@@ -700,16 +661,8 @@ func (s *shell) open(it ui.Item) {
 		buf:     edit.New(string(src)),
 	})
 	idx := len(s.docs) - 1
-	if s.focus == 1 && s.splitAt >= 0 {
-		s.splitAt = idx
-	} else {
-		s.focus = 0
-		s.active = idx
-	}
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
-	}
+	s.paneAt(s.focus).active = idx
+	s.loadPane(s.focus)
 	s.applyFocus()
 	s.focusDoc()
 	s.noteHist(it)
@@ -728,7 +681,6 @@ func (s *shell) redraw() {
 }
 
 func (s *shell) noteEdit() {
-	s.focusEditor()
 	if ed := s.currentEditor(); ed != nil && ed.Buffer() != nil {
 		s.bindBuf(ed.Buffer())
 	}
@@ -741,7 +693,6 @@ func (s *shell) noteEdit() {
 }
 
 func (s *shell) saveDoc() {
-	s.focusEditor()
 	if s.docPath == "" || s.buf == nil {
 		return
 	}
@@ -817,7 +768,6 @@ func (s *shell) documentSaved(path string, b *edit.Buffer, text string) {
 }
 
 func (s *shell) discard() {
-	s.focusEditor()
 	if s.docPath == "" {
 		return
 	}
@@ -1049,6 +999,7 @@ func (s *shell) showRaw(on bool) {
 		}
 	}
 	s.editing = on
+	s.paneAt(s.focus).raw = on
 	if ed != nil {
 		if on && ed.Buffer() != s.buf {
 			ed.UseBuffer(s.buf)
@@ -1148,6 +1099,7 @@ func (s *shell) mergeDisk(disk string) {
 
 func (s *shell) publish(text, status string) {
 	blocks := doc.Render(s.docPath, []byte(text))
+	s.refreshPeerViews(blocks)
 	if page := s.currentPage(); page != nil {
 		line := page.OpenLine()
 		page.UseBuffer(s.buf)
@@ -1440,6 +1392,7 @@ func (s *shell) editorStats() bool {
 	}
 	blocks := doc.Render(s.docPath, []byte(text))
 	s.setStats(text, blocks)
+	s.refreshPeerViews(blocks)
 	cache.buffer, cache.text, cache.path = s.buf, text, s.docPath
 	cache.pane, cache.raw = s.focus, s.editing
 	if page := s.currentPage(); s.editing && page != nil && s.rail != nil && doc.IsMarkdown(s.docPath) {
@@ -1843,8 +1796,8 @@ func (s *shell) zoom(dir int) {
 
 func (s *shell) fitScale() float32 {
 	w := float32(720)
-	if s.page != nil && s.page.Bounds().Width() > 280 {
-		w = s.page.Bounds().Width() - 68
+	if page := s.currentPage(); page != nil && page.Bounds().Width() > 280 {
+		w = page.Bounds().Width() - 68
 	}
 	body := float32(int(w/36 + 0.5))
 	if body < 12 {
@@ -1864,29 +1817,25 @@ func (s *shell) applyType() {
 	if s.diff != nil {
 		s.diff.view.SetTheme(s.look)
 	}
-	if s.page != nil {
-		s.page.SetTheme(s.look)
-	}
-	if s.pageB != nil {
-		s.pageB.SetTheme(s.look)
-	}
-	if s.editor != nil {
-		s.editor.SetTheme(s.look)
-	}
-	if s.editorB != nil {
-		s.editorB.SetTheme(s.look)
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if p.page != nil {
+			p.page.SetTheme(s.look)
+		}
+		if p.editor != nil {
+			p.editor.SetTheme(s.look)
+		}
 	}
 }
 
 func (s *shell) applyLineNumbers() {
-	for _, p := range []*ui.Page{s.page, s.pageB} {
-		if p != nil {
-			p.SetLineNumbers(s.formattedNumbers)
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if p.page != nil {
+			p.page.SetLineNumbers(s.formattedNumbers)
 		}
-	}
-	for _, e := range []*ui.Editor{s.editor, s.editorB} {
-		if e != nil {
-			e.SetLineNumbers(!s.hideRawNumbers)
+		if p.editor != nil {
+			p.editor.SetLineNumbers(!s.hideRawNumbers)
 		}
 	}
 	s.syncNumberButton()
@@ -1943,7 +1892,7 @@ func (s *shell) onTool(name string) {
 	case "Outline":
 		s.toggleRail()
 	case "Split":
-		s.toggleSplit()
+		s.divide(s.focusedIndex(), false)
 	case "Shell":
 		s.toggleShell()
 	case "Search":
@@ -2304,9 +2253,6 @@ func (s *shell) build() widget.Widget {
 	if s.boot.Rail && s.railSplit != nil {
 		s.railSplit.SetShown(true)
 	}
-	if s.splitAt >= 0 && s.pair != nil {
-		s.pair.SetSplit(true)
-	}
 	cover := ui.NewCover(primitives.Box(
 		toolbar,
 		primitives.Expanded(split),
@@ -2427,12 +2373,15 @@ func (s *shell) showTabMenu(i int, at geometry.Point) {
 		s.menu.Hide()
 	}
 	s.tabMenu.SetTheme(s.look)
+	s.tabMenu.AllowClosePane(s.layoutTree().First != nil)
 	s.tabMenu.Show(fileTitle(s.docs[i].path), i, len(s.docs), at)
 	s.redraw()
 }
 
 func (s *shell) onTabMenu(i int, action string) {
 	switch action {
+	case ui.TabClosePane:
+		s.closePane()
 	case ui.TabClose:
 		s.closeDoc(i)
 	case ui.TabCloseOthers:
@@ -2780,10 +2729,8 @@ func (s *shell) openReport(id string) {
 		page.SetPath("")
 		page.SetSource(s.reportRoot, blocks)
 	}
-	if s.focus == 1 && s.scrollB != nil {
-		s.scrollB.Set(0)
-	} else if s.scroll != nil {
-		s.scroll.Set(0)
+	if scroll := s.paneAt(s.focus).scroll; scroll != nil {
+		scroll.Set(0)
 	}
 	if s.line1 != nil {
 		s.line1.Set(rep.Name)
@@ -2851,11 +2798,7 @@ func (s *shell) restoreDoc() {
 	if s.viewing != "" {
 		s.applyFocus()
 	}
-	if s.focus == 1 {
-		s.loadPane(1)
-	} else {
-		s.loadPane(0)
-	}
+	s.loadPane(s.focus)
 	if s.line3 != nil {
 		s.line3.Set(s.modeLine())
 		s.writeFooter()

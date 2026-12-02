@@ -434,6 +434,7 @@ func (p *Page) editKey(ctx widget.Context, e event.Event) bool {
 	}
 	if res.Cmd != "" && p.onCmd != nil {
 		p.onCmd(res.Cmd)
+		return true
 	}
 	if p.openLine == 0 {
 		if ctx != nil {

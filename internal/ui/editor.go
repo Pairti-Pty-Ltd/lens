@@ -325,6 +325,7 @@ func (e *Editor) Event(ctx widget.Context, ev event.Event) bool {
 		}
 		if res.Cmd != "" && e.onCmd != nil {
 			e.onCmd(res.Cmd)
+			return true
 		}
 		if res.Win != 0 && e.onWin != nil {
 			e.onWin(res.Win)

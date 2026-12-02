@@ -75,19 +75,18 @@ func main() {
 	look := base.Scale(k)
 
 	s := &shell{
-		lib:         lib,
-		libPath:     libPath,
-		look:        look,
-		base:        base,
-		zoomIndex:   zoomIndex,
-		themePath:   themePath,
-		cache:       map[string][]doc.DirEntry{},
-		expanded:    map[string]bool{},
-		active:      -1,
-		splitAt:     -1,
-		histAt:      -1,
-		sessionPath: filepath.Join(configDir, "pairti-lense", "session.json"),
-		idx:         index.New(),
+		lib:          lib,
+		libPath:      libPath,
+		look:         look,
+		base:         base,
+		zoomIndex:    zoomIndex,
+		themePath:    themePath,
+		cache:        map[string][]doc.DirEntry{},
+		expanded:     map[string]bool{},
+		documentPane: documentPane{active: -1},
+		histAt:       -1,
+		sessionPath:  filepath.Join(configDir, "pairti-lense", "session.json"),
+		idx:          index.New(),
 	}
 	s.rescan()
 	if st, err := session.Load(s.sessionPath); err != nil {

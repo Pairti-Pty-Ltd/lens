@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	TabClosePane   = "Close Pane"
 	TabClose       = "close"
 	TabCloseOthers = "close-others"
 	TabCloseRight  = "close-right"
@@ -20,13 +21,14 @@ const (
 // close commands that have something to close.
 type TabMenu struct {
 	widget.WidgetBase
-	theme theme.Theme
-	on    bool
-	label string
-	index int
-	count int
-	at    geometry.Point
-	act   func(int, string)
+	theme     theme.Theme
+	on        bool
+	paneSplit bool
+	label     string
+	index     int
+	count     int
+	at        geometry.Point
+	act       func(int, string)
 }
 
 // NewTabMenu returns a hidden menu. act receives the tab index and the command.
@@ -53,6 +55,8 @@ func (m *TabMenu) Show(label string, index, count int, at geometry.Point) {
 	m.at = at
 	m.SetNeedsRedraw(true)
 }
+
+func (m *TabMenu) AllowClosePane(on bool) { m.paneSplit = on }
 
 // Hide closes the menu.
 func (m *TabMenu) Hide() {
@@ -140,6 +144,9 @@ func (m *TabMenu) Spot(id string) (geometry.Point, bool) {
 
 func (m *TabMenu) place() (geometry.Rect, []exportHit) {
 	ids := tabMenuIDs(m.index, m.count)
+	if m.paneSplit {
+		ids = append(ids, TabClosePane)
+	}
 	h := menuPad + 22 + float32(len(ids))*menuRow + menuPad
 	win := m.Bounds()
 	x, y := m.at.X, m.at.Y
