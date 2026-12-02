@@ -301,6 +301,7 @@ func (s *shell) pageOpen() bool {
 }
 
 func (s *shell) applyFocus() {
+	defer s.syncCommand()
 	s.syncDocuments()
 	s.viewing = ""
 	if s.diff != nil && s.diff.pane != s.focus {
