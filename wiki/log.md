@@ -87,3 +87,9 @@ Reviewed 5 closed beads (`lens-pxl.1`, `lens-pxl.2`, `lens-pxl.3`, `lens-pxl.4`,
 Reviewed 1 closed bead (`lens-pxl.6`) and found nothing worth preserving.
 - Skipped: `lens-pxl.6` (brief bug report with screenshot attachment only; no recorded notes, design, or related commits).
 - Git evidence used: none (no matching commits found).
+
+
+## [2026-12-02T11:03:00+11:00] learn
+Reviewed 1 closed bead (`lens-pxl.7`) and found nothing worth preserving.
+- Skipped: `lens-pxl.7` (brief UI feature request for an image scale control with screenshot attachment only; no recorded notes, design, or related commits).
+- Git evidence used: none (no matching commits found).
