@@ -109,7 +109,8 @@ func exportDocx(req ExportRequest, b Brand, dir, name, title, author, date, lice
 		}
 		args = append(args, "--metadata="+k+"="+strings.ReplaceAll(v, "\n", " "))
 	}
-	args = append(args, "note.md", "-o", out)
+	raw := filepath.Join(work, "pandoc.docx")
+	args = append(args, "note.md", "-o", raw)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -123,6 +124,9 @@ func exportDocx(req ExportRequest, b Brand, dir, name, title, author, date, lice
 			msg = err.Error()
 		}
 		return Result{}, fmt.Errorf("pandoc: %s", firstLine(msg))
+	}
+	if err := publishWord(raw, out); err != nil {
+		return Result{}, fmt.Errorf("Word table layout: %w", err)
 	}
 	return Result{PDF: out, Template: b.ID + ".docx"}, nil
 }

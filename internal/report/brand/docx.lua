@@ -160,7 +160,7 @@ local function table_cell(cell, is_header)
   if is_header then
     opts = { color = active.header_color, bold = true }
   end
-  return '<w:tc>' .. tcpr .. '<w:p><w:pPr><w:pStyle w:val="Compact" /><w:keepNext /></w:pPr>' .. cell_runs(cell, opts) .. '</w:p></w:tc>'
+  return '<w:tc>' .. tcpr .. '<w:p><w:pPr><w:pStyle w:val="Compact" />' .. (is_header and '<w:keepNext />' or '') .. '</w:pPr>' .. cell_runs(cell, opts) .. '</w:p></w:tc>'
 end
 
 local function table_row(row, is_header)
@@ -284,7 +284,12 @@ function Image(img)
 end
 
 function Table(tbl)
-  return pandoc.RawBlock("openxml", openxml_table(tbl))
+  local blocks = {}
+  if #tbl.caption.long > 0 then
+    table.insert(blocks, pandoc.Div(tbl.caption.long, { ["custom-style"] = "Table Caption" }))
+  end
+  table.insert(blocks, pandoc.RawBlock("openxml", openxml_table(tbl)))
+  return blocks
 end
 
 function HorizontalRule()

@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -22,6 +23,9 @@ import (
 	"pairti-lense/internal/diagram/mermaid"
 	"pairti-lense/internal/doc"
 )
+
+//go:embed tables.typ
+var tableLayout string
 
 // Body is Typst source for the note. The template includes it.
 // Image files are not copied. writeBody does that for a compile.
@@ -43,26 +47,41 @@ func renderBody(work, base string, src []byte, librarySnapshot bool) string {
 		switch {
 		case bl.Kind == "front":
 			continue
-		case bl.Kind == "th" || bl.Kind == "tr":
-			j := i
-			for j < len(blocks) && (blocks[j].Kind == "th" || blocks[j].Kind == "tr") {
-				j++
+		case startsTable(blocks, i):
+			if t.tables == 0 {
+				t.b.WriteString(tableLayout)
+				t.b.WriteString("\n")
 			}
-			t.writeTable(blocks[i:j])
-			i = j - 1
-		case bl.Kind == "grid":
-			if len(bl.GridRows) > 0 {
-				t.writeTable(bl.GridRows)
-			} else {
-				t.b.WriteString("#table(columns: 1, [")
-				for j, p := range bl.GridParagraphs {
-					if j > 0 {
-						t.b.WriteString("\n\n")
-					}
-					t.b.WriteString(t.inline(p.Spans, p.Text))
+			t.b.WriteString("#lens-tables((\n")
+			for i < len(blocks) && startsTable(blocks, i) {
+				caption := ""
+				if blocks[i].Kind == "p" {
+					caption = t.inline(blocks[i].Spans, blocks[i].Text)
+					i++
 				}
-				t.b.WriteString("])\n\n")
+				if blocks[i].Kind == "grid" {
+					t.writeTable(blocks[i].GridRows, caption)
+					i++
+				} else {
+					j := i + 1
+					for j < len(blocks) && blocks[j].Kind == "tr" {
+						j++
+					}
+					t.writeTable(blocks[i:j], caption)
+					i = j
+				}
 			}
+			fmt.Fprintf(&t.b, "), following: %t)\n\n", i < len(blocks))
+			i--
+		case bl.Kind == "grid":
+			t.b.WriteString("#table(columns: 1, [")
+			for j, p := range bl.GridParagraphs {
+				if j > 0 {
+					t.b.WriteString("\n\n")
+				}
+				t.b.WriteString(t.inline(p.Spans, p.Text))
+			}
+			t.b.WriteString("])\n\n")
 		case strings.HasPrefix(bl.Kind, "h"):
 			level := 1
 			if len(bl.Kind) == 2 && bl.Kind[1] >= '1' && bl.Kind[1] <= '6' {
@@ -128,6 +147,7 @@ type typer struct {
 	work, base      string
 	n               int
 	diagrams        int
+	tables          int
 	seen            map[string]string
 }
 
@@ -148,7 +168,15 @@ func (t *typer) diagram(source string) string {
 	return b.String()
 }
 
-func (t *typer) writeTable(rows []doc.Block) {
+func startsTable(blocks []doc.Block, i int) bool {
+	b := blocks[i]
+	if b.Kind == "p" && (strings.HasPrefix(b.Text, "Table:") || strings.HasPrefix(b.Text, ": ")) && i+1 < len(blocks) {
+		b = blocks[i+1]
+	}
+	return b.Kind == "th" || len(b.GridRows) > 0
+}
+
+func (t *typer) writeTable(rows []doc.Block, caption string) {
 	b := &t.b
 	n := 0
 	for _, r := range rows {
@@ -159,10 +187,10 @@ func (t *typer) writeTable(rows []doc.Block) {
 	if n == 0 {
 		return
 	}
-	b.WriteString("#table(\n  columns: ")
-	b.WriteString(itoa(n))
-	b.WriteString(",\n")
+	t.tables++
+	fmt.Fprintf(b, "(id: %d, caption: [%s], header: %t, rows: (\n", t.tables, caption, rows[0].Kind == "th")
 	for _, r := range rows {
+		b.WriteString("(")
 		for i := 0; i < n; i++ {
 			cell := ""
 			if i < len(r.CellSpans) {
@@ -174,8 +202,9 @@ func (t *typer) writeTable(rows []doc.Block) {
 			b.WriteString(cell)
 			b.WriteString("],\n")
 		}
+		b.WriteString("),\n")
 	}
-	b.WriteString(")\n\n")
+	b.WriteString(")),\n")
 }
 
 func (t *typer) inline(spans []doc.Span, plain string) string {
@@ -763,18 +792,4 @@ func fenceLen(s string) int {
 		run = 0
 	}
 	return n
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var d [8]byte
-	i := len(d)
-	for n > 0 {
-		i--
-		d[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(d[i:])
 }
