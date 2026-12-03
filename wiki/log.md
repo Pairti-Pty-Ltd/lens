@@ -124,3 +124,10 @@ Reviewed 1 closed bead (`lens-ael`).
 Reviewed 1 closed bead (`lens-y89`) and found nothing worth preserving.
 - Skipped: `lens-y89` (verification task for `TestRawWrapFitsDesktopScene` after integration; no recorded notes, design, or matching commits).
 - Git evidence used: none (no matching commits found).
+
+## [2026-12-03T01:25:16.014209+00:00] scan
+Changed: editor-keymap.md
+
+## [2026-12-03T12:26:00+11:00] maintain
+Synced wiki with updated `doc/editor-keymap.md` (directional `:sp`/`:vsp` splits, 4-way `Ctrl-W` + `h`/`j`/`k`/`l` pane focus with or without Control on the second key, `Ctrl-W Ctrl-W` pane cycling, `v` requirement for characterwise selections starting with `h`/`j`/`k`/`l`, and tab-strip drag-to-move / divider resize / `Close Pane` controls).
+Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/topics/ui-layout-and-surfaces.md`, `wiki/index.md`.

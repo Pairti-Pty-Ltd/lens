@@ -1,9 +1,9 @@
 ---
 title: UI Layout and Surfaces
 type: topic
-sources: [doc:///concept.md, doc:///viewer-plan.md, beads]
-related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-01
+sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
+related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
+updated: 2026-12-03
 ---
 
 # UI Layout and Surfaces
@@ -18,7 +18,7 @@ updated: 2026-12-01
   - Supports tagging files and filtering by tag, alongside body search that jumps straight to a matching passage.
 - **Document surfaces**:
   - **Raw & Formatted views**: share one buffer, cursor, selection, and undo history; Formatted renders Markdown blocks (headings shown once, wrapped lines, tables, links, local images, Mermaid fences with fallback) or syntax-highlighted source code; Raw shows Markdown source.
-  - **Tabs & split panes**: opening a second note or splitting the view preserves the first draft and its scroll position; commands affect the focused pane while the other pane keeps its place; closing a dirty note protects unsaved edits.
+  - **Tabs & split panes**: opening a second note or splitting the view (`:sp` down, `:vsp` right) preserves the first draft and its scroll position; commands affect the focused pane while the other pane keeps its place; closing a dirty note protects unsaved edits. Panes can be moved by dragging the grip or empty space in a pane's tab strip to another pane's edge, resized by dragging a divider, focused with `Ctrl-W` + `h`/`j`/`k`/`l` (or cycled with `Ctrl-W Ctrl-W`), and closed without closing their open documents via **View → Close Pane** or a tab's context menu (**Close Pane**).
   - **Outline panel**: right-hand Table of contents panel jumps directly to headings and integrates with back/forward navigation.
 - **Footer, scrolling & resize**:
   - Footer fits on a single row from the first frame.

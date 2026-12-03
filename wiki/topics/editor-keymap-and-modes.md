@@ -3,7 +3,7 @@ title: Editor Keymap and Modes
 type: topic
 sources: [doc:///editor-keymap.md, doc:///viewer-plan.md]
 related: [entities/lens-editor.md, entities/pairti-lens.md, topics/viewer-verification-plan.md]
-updated: 2026-11-28
+updated: 2026-12-03
 ---
 
 # Editor Keymap and Modes
@@ -23,15 +23,15 @@ updated: 2026-11-28
   - Viewport: `H`/`M`/`L`, `zt`/`zz`/`zb`, `Ctrl-F`/`Ctrl-B`, `Ctrl-D`/`Ctrl-U`, `Ctrl-E`/`Ctrl-Y`.
 - **Operators, text objects, Visual mode, and Ex ranges**:
   - Operators (`c`, `d`, `y`) combine with motions (`dt,`, `df,`, `y$`), text objects (`iw`/`aw`/`iW`/`aW`), doubled-line forms (`dd`, `yy`, `cc`, `3dd`), and counts (`d2w`, `2d2w`).
-  - Visual selection: `v` or `Ctrl-W` (characterwise), `V` (linewise), `o` (swap anchor/cursor), mouse drag, then `c`, `d`/`x`, `y`, or `Esc`.
+  - Visual selection: `v` or `Ctrl-W` (characterwise; use `v` when starting with `h`, `j`, `k`, or `l`), `V` (linewise), `o` (swap anchor/cursor), mouse drag, then `c`, `d`/`x`, `y`, or `Esc`.
   - Line addresses: `:12,18d`, `:.,$y`, `:%y`, and visual `:` → `:'<,'>d`/`y`.
 - **Replace, paste, repeat, undo, files, and splits**:
   - `x`/`X`, `D`, `r<char>` (`3r-`), `J`, `~`, `p`/`P` (per-document register), `.` (repeat last View change), `u`/`Ctrl-R` (`Cmd-Z`/`Cmd-Shift-Z` on macOS).
-  - Ex commands: `:w` (`Cmd-S`/`Ctrl-S`), `:q` (return to formatted view if clean), `:wq`/`:x`, `:q!` (discard and reload), `:sp`/`:vsp` (open split).
-  - Pane focus: `Ctrl-W` followed by `Ctrl-H` / `Ctrl-L` / `Ctrl-W` (Control held on second key).
+  - Ex commands: `:w` (`Cmd-S`/`Ctrl-S`), `:q` (return to formatted view if clean), `:wq`/`:x`, `:q!` (discard and reload), `:sp` (split focused pane down), `:vsp` (split focused pane right).
+  - Pane focus and management: `Ctrl-W` followed by `h` / `j` / `k` / `l` (with or without Control held on the second key) focuses the neighboring pane left / down / up / right; `Ctrl-W` followed by `Ctrl-W` cycles through all panes. Panes can also be moved by dragging the grip or empty space in a pane's tab strip to another pane's edge, resized by dragging a divider, and closed while keeping documents open via **View → Close Pane** or right-clicking a tab and choosing **Close Pane**.
 
 ## Decisions & Tradeoffs
-- **`Ctrl-W` deviation from standard Vim**: In View mode, `Ctrl-W` followed by a motion or text object starts a characterwise selection (e.g. `Ctrl-W 2e`), whereas holding Control for the second key (`Ctrl-W Ctrl-H/L/W`) switches split panes. In Edit mode, `Ctrl-W` keeps Vim's word-erase behavior.
+- **`Ctrl-W` deviation from standard Vim**: In View mode, `Ctrl-W` followed by a motion or text object starts a characterwise selection (e.g. `Ctrl-W 2e`, `Ctrl-W iw`), while `Ctrl-W` followed by `h`/`j`/`k`/`l` (with or without Control held) focuses neighboring panes and `Ctrl-W Ctrl-W` cycles panes. Because `Ctrl-W` + `h`/`j`/`k`/`l` is reserved for pane focus, characterwise selections starting with `h`, `j`, `k`, or `l` use `v`. In Edit mode, `Ctrl-W` keeps Vim's word-erase behavior.
 - **Scoped Vim subset**: Search is literal (not regex); Visual Block, named registers, macros, and general Ex scripting are intentionally omitted.
 
 ## See Also
