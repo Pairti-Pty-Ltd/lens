@@ -117,3 +117,10 @@ Reviewed 1 closed bead (`lens-ael`).
 - Wiki-worthy: `lens-ael` (context-aware per-table PDF portrait/landscape selection in `internal/report/tables.typ` and `internal/report/body.go` using Typst `context`/`measure`, pre-`context` metadata anchor to prevent layout oscillation, word-preserving `min`/`ideal` width measurement, row-boundary replay ranking overflow > splits > page count with transition cost > unused space with portrait tie-break, consecutive landscape table batching, plus `pdftoppm -progress` stdout parsing in `internal/report/compile.go` to avoid stale-page globs on shorter recompiles).
 - Git evidence used: working-tree diffs for `internal/report/body.go`, `internal/report/compile.go`, and untracked `internal/report/tables.typ` (no committed `lens-ael` commit yet).
 - Updated: `wiki/topics/single-compile-rendering.md`, `wiki/entities/typst.md`.
+
+
+
+## [2026-12-03T12:04:00+11:00] learn
+Reviewed 1 closed bead (`lens-y89`) and found nothing worth preserving.
+- Skipped: `lens-y89` (verification task for `TestRawWrapFitsDesktopScene` after integration; no recorded notes, design, or matching commits).
+- Git evidence used: none (no matching commits found).
