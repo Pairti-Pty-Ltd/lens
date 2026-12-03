@@ -183,7 +183,7 @@ func (s *shell) browserCommand(c menuCommand) bool {
 	switch c.group {
 	case "File":
 		return c.title == "Save" || c.title == "Close Tab"
-	case "View", "Insert", "Lens":
+	case "View", menuGroup("View", "Reading Theme"), "Insert", "Lens":
 		return true
 	case "Edit":
 		return c.title != "Cut" && c.title != "Copy" && c.title != "Paste"

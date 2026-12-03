@@ -119,7 +119,10 @@ func TestReadingThemeMenuKeepsDraftAndZoom(t *testing.T) {
 	s.look = look
 	commands := s.menuCommands()
 	for _, label := range []string{"Paper", "High Contrast", "Configured"} {
-		item := menuByTitle(t, commands, "Reading Theme · "+label)
+		item := menuByTitle(t, commands, label)
+		if item.group != menuGroup("View", "Reading Theme") {
+			t.Fatalf("%s group = %q", label, item.group)
+		}
 		item.invoke()
 		th := s.readingPreset.Apply(s.look)
 		if !item.checked() || th.Body != look.Body || th.CodeFont != look.CodeFont || s.buf != b || b.Text() != before || !b.Dirty() {

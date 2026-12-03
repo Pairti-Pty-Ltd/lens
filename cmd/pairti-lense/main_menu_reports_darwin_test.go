@@ -49,6 +49,17 @@ func TestInstalledReportMenu(t *testing.T) {
 				s.refreshMenu()
 			}
 			s.refreshMenu()
+			bar := r.send(nsApp, "mainMenu")
+			for i, title := range []string{"File", "Edit", "Insert", "View", "Go", "Reports", "Window", "Help"} {
+				menu := r.send(r.send(bar, "itemAtIndex:", uintptr(i+1)), "submenu")
+				if r.send(r.send(menu, "title"), "isEqualToString:", r.nsString(title))&1 == 0 {
+					t.Errorf("expected %s at menu index %d", title, i+1)
+				}
+			}
+			choose("View", "Reading Theme", "Paper")
+			if r.send(item("View", "Reading Theme", "Paper"), "state") != 1 {
+				t.Error("selected reading theme missing its checkmark")
+			}
 			projectItem := func(title string) uintptr { return item("Reports", "Open Report", "Work", title) }
 			if empty := projectItem("No Reports"); empty == 0 || r.send(empty, "isEnabled")&1 != 0 {
 				t.Error("missing disabled empty-project placeholder")

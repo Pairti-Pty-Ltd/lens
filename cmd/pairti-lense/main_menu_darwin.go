@@ -95,7 +95,17 @@ func bindMenuItems(commands []menuCommand) (func(), error) {
 		return nil, err
 	}
 	app := r.send(r.class("NSApplication"), "sharedApplication")
-	return r.bind(r.send(app, "mainMenu"), r.send(app, "windowsMenu"), commands)
+	bar := r.send(app, "mainMenu")
+	// GoGPU inserts application menus before the system Window menu.
+	// Keep the installed Help item and its actions when moving it to the end.
+	help := r.send(bar, "itemWithTitle:", r.nsString("Help"))
+	if help != 0 && r.send(bar, "indexOfItem:", help)+1 != r.send(bar, "numberOfItems") {
+		r.send(help, "retain")
+		r.send(bar, "removeItem:", help)
+		r.send(bar, "addItem:", help)
+		r.send(help, "release")
+	}
+	return r.bind(bar, r.send(app, "windowsMenu"), commands)
 }
 
 type nativeMenuBinding struct {

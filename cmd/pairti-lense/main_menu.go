@@ -71,14 +71,13 @@ func (s *shell) menuCommands() []menuCommand {
 		{"Go", "Focus Other Pane", "`", menuControl, func() { s.winCmd('w') }, split, nil},
 		{"Go", "Project Files", "", 0, func() { s.goToSidebar(ui.SideFiles) }, nil, nil},
 		{"Go", "History", "", 0, func() { s.goToSidebar(ui.SideHistory) }, nil, nil},
-		{"Help", "Editor Keymap", "", 0, s.openKeymap, nil, nil},
 	}
 	for _, preset := range []theme.ReadingPreset{theme.Configured, theme.Paper, theme.HighContrast} {
 		label := string(preset)
 		if preset == theme.Configured {
 			label = "Configured"
 		}
-		commands = append(commands, menuCommand{group: "View", title: "Reading Theme · " + label,
+		commands = append(commands, menuCommand{group: menuGroup("View", "Reading Theme"), title: label,
 			run: func() {
 				s.readingPreset = preset
 				s.applyType()
@@ -90,6 +89,7 @@ func (s *shell) menuCommands() []menuCommand {
 	files := s.fileMenuCommands()
 	commands = append(files, commands...)
 	commands = append(commands, s.reportMenuCommands()...)
+	commands = append(commands, menuCommand{"Help", "Editor Keymap", "", 0, s.openKeymap, nil, nil})
 	for i := range commands {
 		enabled := commands[i].enabled
 		commands[i].enabled = func() bool { return !s.menuModal() && (enabled == nil || enabled()) }
