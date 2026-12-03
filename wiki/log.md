@@ -131,3 +131,11 @@ Changed: editor-keymap.md
 ## [2026-12-03T12:26:00+11:00] maintain
 Synced wiki with updated `doc/editor-keymap.md` (directional `:sp`/`:vsp` splits, 4-way `Ctrl-W` + `h`/`j`/`k`/`l` pane focus with or without Control on the second key, `Ctrl-W Ctrl-W` pane cycling, `v` requirement for characterwise selections starting with `h`/`j`/`k`/`l`, and tab-strip drag-to-move / divider resize / `Close Pane` controls).
 Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/topics/ui-layout-and-surfaces.md`, `wiki/index.md`.
+
+
+## [2026-12-03T12:53:00+11:00] learn
+Reviewed 2 closed beads (`lens-l3h`, `lens-pxl.9`).
+- Wiki-worthy: `lens-pxl.9` (binary-tree nested pane layout and persisted-tree validation in `internal/session/panes.go`, flat leaf-widget ownership in `internal/ui/pair.go` to preserve viewports across drag rearrangement, captured-pointer screen-origin/browser-bridge release handling in `ui.Pair.Event`, and `defer s.syncCommand()` in `shell.applyFocus()`).
+- Skipped: `lens-l3h` (manual Microsoft Word desktop verification task with no recorded notes, design, or matching commits).
+- Git evidence used: commits `d5b5ea9` (`internal/session/panes.go`, `internal/ui/pair.go`, `cmd/pairti-lense/main_panes.go`) and `3c7682b` (`cmd/pairti-lense/main_docs.go`).
+- Updated: `wiki/topics/ui-layout-and-surfaces.md`.
