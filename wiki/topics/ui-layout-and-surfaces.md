@@ -3,7 +3,7 @@ title: UI Layout and Surfaces
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
 related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-03
+updated: 2026-12-04
 ---
 
 # UI Layout and Surfaces
@@ -36,6 +36,10 @@ updated: 2026-12-03
   - `ui.Pair` (`internal/ui/pair.go`) keeps leaf widgets in a flat `panes map[int]widget.Widget` laid out in `Pair`'s own coordinate space rather than nested widget containers, so drag-rearranging a pane (`Remove` + `Divide` onto a 28% edge drop zone) preserves its viewport and scroll state without rebuilding widgets.
   - **Captured-pointer & browser-bridge gotcha**: While resizing a divider or dragging a pane in `ui.Pair.Event`, captured non-`MouseDrag` events report screen coordinates (`m.Position.Sub(p.ScreenOrigin())`), and the browser bridge may omit button flags on captured moves, so capture terminates on `MouseRelease` (including synthetic release) rather than button-flag checks.
   - **Focus-change command-line refresh**: `shell.applyFocus()` (`cmd/pairti-lense/main_docs.go`, `3c7682b`) defers `s.syncCommand()` so changing pane focus updates the command line.
+- **Document-scoped semantic reading themes** (`lens-pxl.12`, `2dcbfa5` on branch `lens-pxl-12-reading-themes`):
+  - `theme.ReadingPreset` (`internal/theme/reading.go`) provides `Configured` (zero value), `Paper` (warm light), and `HighContrast` (pure black/white dark) presets. `preset.Apply(t)` overrides only semantic color tokens (`Canvas`, `Surface`, `CodeFill`, `Ink`, `Muted`, `Rule`, `Accent`, `String`, `Number`, `Selection`) while preserving the writer's configured typography and zoom.
+  - **Pane-only scoping**: `shell.applyType()`, `shell.initPane()`, and `shell.paneWidget()` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_panes.go`) apply `s.readingPreset.Apply(s.look)` only to document panes (`p.page`, `p.editor`, and `p.body` background), keeping workspace chrome (`s.cmdLine`, `s.diff.view`, `p.tabs`, outer pane container) on `s.look`. Switching via **View → Reading Theme · Configured / Paper / High Contrast** (`cmd/pairti-lense/main_menu.go`) updates `s.readingPreset`, calls `s.applyType()`, and redraws.
+  - **Automated contrast verification**: `TestReadingPresetContrast` (`internal/theme/reading_test.go`) enforces WCAG contrast ratios across every `(Ink, Muted, Accent, String, Number)` × `(Canvas, Surface, CodeFill)` pair (`>= 4.5:1` for `Paper`, `>= 7.0:1` for `HighContrast`).
 
 ## See Also
 - [[GoGPU]]

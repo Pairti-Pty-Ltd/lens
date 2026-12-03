@@ -155,3 +155,11 @@ Reviewed 1 closed bead (`lens-x74`).
 - Wiki-worthy: `lens-x74` (duplicate `_cgo_init` link failure on macOS under untagged `CGO_ENABLED=0 go test ./...` caused by `ebitengine/purego/internal/fakecgo` from `fswatch` colliding with `go-webgpu/goffi/internal/fakecgo`; resolved by `-tags nofakecgo` via `Makefile` `GO_TAGS` and directing all builds/tests through `make test`).
 - Git evidence used: commit `2e8d537` (`AGENTS.md`, `CLAUDE.md`, `.poe/templates/personas/specialist/pairti-lens/implement.md`) and working-tree diffs for `Makefile`, `AGENTS.md`, and `go.mod`.
 - Updated: `wiki/topics/macos-native-integration.md`.
+
+
+
+## [2026-12-04T10:53:00+11:00] learn
+Reviewed 1 closed bead (`lens-pxl.12`).
+- Wiki-worthy: `lens-pxl.12` (document-scoped semantic `theme.ReadingPreset` overlay in `internal/theme/reading.go` with `Configured`, `Paper`, and `HighContrast` presets preserving typography/zoom; pane-only scoping in `cmd/pairti-lense/main.go` and `cmd/pairti-lense/main_panes.go`; View menu wiring in `cmd/pairti-lense/main_menu.go`; and WCAG contrast matrix test `TestReadingPresetContrast` in `internal/theme/reading_test.go`).
+- Git evidence used: commit `2dcbfa5` on branch `lens-pxl-12-reading-themes` (`internal/theme/reading.go`, `internal/theme/reading_test.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_menu.go`, `cmd/pairti-lense/main_panes.go`).
+- Updated: `wiki/topics/ui-layout-and-surfaces.md`.
