@@ -378,13 +378,7 @@ func (s *shell) showFile(path string) {
 // reveal expands each folder from the project root down to path.
 // It reports whether the tree has to be rebuilt.
 func (s *shell) reveal(path string) bool {
-	root := ""
-	for _, p := range s.projects {
-		if path == p.Root || strings.HasPrefix(path, p.Root+string(filepath.Separator)) {
-			root = p.Root
-			break
-		}
-	}
+	root, _, _ := s.placeOf(path)
 	if root == "" {
 		return false
 	}
@@ -688,25 +682,16 @@ func (s *shell) undoOpened(path string, before int) {
 
 func (s *shell) placeOf(path string) (root, name, rel string) {
 	rel = filepath.Base(path)
-	best := ""
 	for _, p := range s.projects {
-		if p.Root == "" {
+		if len(p.Root) <= len(root) {
 			continue
 		}
-		if path == p.Root || strings.HasPrefix(path, p.Root+string(filepath.Separator)) {
-			if len(p.Root) > len(best) {
-				best = p.Root
-				name = p.Name
-			}
+		relative, err := filepath.Rel(p.Root, path)
+		if err == nil && filepath.IsLocal(relative) {
+			root, name, rel = p.Root, p.Name, relative
 		}
 	}
-	if best == "" {
-		return "", "", rel
-	}
-	if r, err := filepath.Rel(best, path); err == nil {
-		rel = r
-	}
-	return best, name, rel
+	return root, name, rel
 }
 
 func keptScroll(y float32) float32 {

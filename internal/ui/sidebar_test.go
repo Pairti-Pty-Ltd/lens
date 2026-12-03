@@ -202,3 +202,22 @@ func TestSidebarWheelOnMac(t *testing.T) {
 		}
 	}
 }
+
+func TestRevealSelectedScrollsOwningProjectRowIntoView(t *testing.T) {
+	s := NewSidebar(nil)
+	placeSidebar(s)
+	items := []Item{{Label: "outer copy", Path: "/outer/inner/draft.md", ProjectRoot: "/outer"}}
+	for i := 0; i < 20; i++ {
+		items = append(items, Item{Label: fmt.Sprint(i)})
+	}
+	items = append(items, Item{Label: "inner draft", Path: items[0].Path, ProjectRoot: "/outer/inner"})
+	s.SetItems(items)
+	s.Select(items[0].Path)
+	s.RevealSelected("/outer/inner")
+	for _, row := range glyphs(uitest.DrawWidget(s)) {
+		if row.text == "inner draft" && row.y >= s.Bounds().Min.Y && row.y+sidebarRow <= s.Bounds().Max.Y {
+			return
+		}
+	}
+	t.Fatal("selected draft did not paint fully inside the sidebar")
+}
