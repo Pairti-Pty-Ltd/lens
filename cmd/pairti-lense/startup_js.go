@@ -32,7 +32,7 @@ func main() {
 	s := &shell{
 		lib:  &library.Library{Paths: []string{webRoot}},
 		look: look, base: look, zoomIndex: theme.ZoomIndex("100%"),
-		active: -1, splitAt: -1, histAt: -1,
+		documentPane: documentPane{active: -1}, histAt: -1,
 		idx:        index.New(),
 		expanded:   map[string]bool{webRoot: true},
 		cache:      map[string][]doc.DirEntry{},
@@ -46,7 +46,7 @@ func main() {
 		s.remote.history = &libraryHistory{base: page.Get("location").Get("origin").String(), pending: make(chan func(), 8)}
 	}
 	host := gogpu.NewApp(gogpu.DefaultConfig().WithTitle("Lens"))
-	window := app.New(app.WithWindowProvider(host), app.WithPlatformProvider(host), app.WithEventSource(host.EventSource()), app.WithTheme(material3.NewDark(widget.Hex(look.Accent)).AsTheme()))
+	window := app.New(app.WithWindowProvider(host), app.WithPlatformProvider(host), app.WithEventSource(s.menuEventSource(host.EventSource())), app.WithTheme(material3.NewDark(widget.Hex(look.Accent)).AsTheme()))
 	s.wake = host.RequestRedraw
 	s.menuContext = window.Window().Context()
 	s.clipboard = host

@@ -29,6 +29,9 @@ type menuShortcut struct {
 }
 
 func (s *shell) menuEventSource(source gpucontext.EventSource) gpucontext.EventSource {
+	if runtime.GOOS == "js" {
+		return &menuInput{desktopInput: source.(desktopInput)}
+	}
 	if runtime.GOOS != "darwin" {
 		return source
 	}
@@ -45,7 +48,10 @@ func (in *menuInput) OnKeyPress(fn func(gpucontext.Key, gpucontext.Modifiers)) {
 	in.desktopInput.OnKeyPress(func(key gpucontext.Key, mods gpucontext.Modifiers) {
 		// Command-modified text is never document input, including when the
 		// currently focused target disables the command.
-		in.skipText = mods.HasSuper()
+		// The web backend also emits printable text for a Control chord.
+		// Its physical key already delivered the window command.
+		paneChord := mods.HasControl() && !mods.HasAlt() && (key == gpucontext.KeyW || key == gpucontext.KeyH || key == gpucontext.KeyJ || key == gpucontext.KeyK || key == gpucontext.KeyL)
+		in.skipText = mods.HasSuper() || paneChord
 		if mods.HasSuper() || mods.HasControl() {
 			mask := uintptr(0)
 			if mods.HasSuper() {

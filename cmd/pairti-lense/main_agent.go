@@ -210,6 +210,7 @@ func (s *shell) afterAgentEdit() {
 	text := s.buf.Text()
 	s.bindBuf(s.buf)
 	blocks := doc.Render(s.docPath, []byte(text))
+	s.refreshPeerViews(blocks)
 	title := filepath.Base(s.docPath)
 	if doc.IsMarkdown(s.docPath) {
 		if t := doc.Title([]byte(text)); t != "" {

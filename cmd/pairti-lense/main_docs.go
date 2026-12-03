@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/primitives"
 	"github.com/gogpu/ui/widget"
 
@@ -20,44 +19,26 @@ import (
 )
 
 func (s *shell) focusedIndex() int {
-	if s.focus == 1 && s.splitAt >= 0 && s.splitAt < len(s.docs) {
-		return s.splitAt
-	}
-	if s.active >= 0 && s.active < len(s.docs) {
-		return s.active
+	i := s.paneAt(s.focus).active
+	if i >= 0 && i < len(s.docs) {
+		return i
 	}
 	return -1
 }
 
-func (s *shell) currentPage() *ui.Page {
-	if s.focus == 1 && s.pageB != nil {
-		return s.pageB
-	}
-	return s.page
-}
+func (s *shell) currentPage() *ui.Page { return s.paneAt(s.focus).page }
 
-func (s *shell) currentEditor() *ui.Editor {
-	if s.focus == 1 && s.editorB != nil {
-		return s.editorB
-	}
-	return s.editor
-}
+func (s *shell) currentEditor() *ui.Editor { return s.paneAt(s.focus).editor }
 
-func (s *shell) currentFrame() *ui.Frame {
-	if s.focus == 1 && s.frameB != nil {
-		return s.frameB
-	}
-	return s.frame
-}
+func (s *shell) currentFrame() *ui.Frame { return s.paneAt(s.focus).frame }
 
-func (s *shell) focusEditor() {
-	if s.editorB != nil && s.editorB.IsFocused() {
-		s.focus = 1
-		return
+func (s *shell) sharedTab(i int) bool {
+	for _, id := range s.layoutTree().Leaves() {
+		if id != s.focus && s.paneAt(id).active == i {
+			return true
+		}
 	}
-	if s.editor != nil && s.editor.IsFocused() {
-		s.focus = 0
-	}
+	return false
 }
 
 func (s *shell) bindBuf(b *edit.Buffer) {
@@ -111,6 +92,7 @@ func (s *shell) remember() {
 	d := &s.docs[i]
 	d.buf = s.buf
 	d.editing = s.editing
+	s.paneAt(s.focus).raw = s.editing
 
 	if s.docPath != "" {
 		d.path = s.docPath
@@ -123,14 +105,16 @@ func (s *shell) loadPane(pane int) {
 	if s.diff != nil && s.diff.pane == pane {
 		s.closeDiff()
 	}
-	idx := s.active
-	page, editor, frame := s.page, s.editor, s.frame
-	if pane == 1 {
-		idx = s.splitAt
-		page, editor, frame = s.pageB, s.editorB, s.frameB
-	}
+	p := s.paneAt(pane)
+	idx := p.active
+	page, editor, frame := p.page, p.editor, p.frame
 	if idx < 0 || idx >= len(s.docs) {
+		p.raw = false
+		if editor != nil {
+			editor.UseBuffer(nil)
+		}
 		if page != nil {
+			page.UseBuffer(nil)
 			page.SetBlocks(nil)
 		}
 		if frame != nil {
@@ -139,6 +123,7 @@ func (s *shell) loadPane(pane int) {
 		return
 	}
 	d := s.docs[idx]
+	p.raw = d.editing
 	if editor != nil {
 		editor.UseBuffer(d.buf)
 		editor.SetFile(d.path)
@@ -151,7 +136,9 @@ func (s *shell) loadPane(pane int) {
 		page.UseBuffer(d.buf)
 		page.SetPath(d.path)
 		page.SetSource(filepath.Dir(d.path), doc.Render(d.path, []byte(d.buf.Text())))
-		s.parkCaret(page, 0)
+		if s.buf != nil {
+			page.Reopen(d.buf.CaretLine() + 1)
+		}
 	}
 }
 
@@ -162,16 +149,13 @@ func (s *shell) notePage(pane int) {
 	if pane != s.focus {
 		s.remember()
 		s.focus = pane
-		i := s.active
-		if pane == 1 {
-			i = s.splitAt
-		}
+		i := s.focusedIndex()
 		if i >= 0 && i < len(s.docs) {
 			d := s.docs[i]
 			s.docPath = d.path
 			s.docRel = d.rel
 			s.docProject = d.project
-			s.editing = d.editing
+			s.editing = s.paneAt(s.focus).raw
 
 			s.buf = d.buf
 		}
@@ -242,8 +226,10 @@ func (s *shell) runCmd(cmd string) {
 		s.leaveModal()
 	case "q!":
 		s.discard()
-	case "sp", "split", "vsp", "vsplit":
-		s.ensureSplit()
+	case "sp", "split":
+		s.divide(s.focusedIndex(), true)
+	case "vsp", "vsplit":
+		s.divide(s.focusedIndex(), false)
 	default:
 		trimmed := strings.TrimSpace(cmd)
 		if trimmed == "template" || strings.HasPrefix(trimmed, "template ") {
@@ -311,13 +297,11 @@ func (s *shell) leaveModal() {
 }
 
 func (s *shell) pageOpen() bool {
-	if s.focus == 1 && s.pageB != nil {
-		return s.pageB.Open()
-	}
-	return s.page != nil && s.page.Open()
+	return s.currentPage() != nil && s.currentPage().Open()
 }
 
 func (s *shell) applyFocus() {
+	defer s.syncCommand()
 	s.syncDocuments()
 	s.viewing = ""
 	if s.diff != nil && s.diff.pane != s.focus {
@@ -349,7 +333,7 @@ func (s *shell) applyFocus() {
 	s.docRel = d.rel
 	s.docProject = d.project
 	s.buf = d.buf
-	s.editing = d.editing
+	s.editing = s.paneAt(s.focus).raw
 	text := ""
 	if s.buf != nil {
 		text = s.buf.Text()
@@ -436,25 +420,16 @@ func (s *shell) reveal(path string) bool {
 	return changed
 }
 
-// showPane displays document i in one pane. Pane 0 is the left, pane 1 the right.
+// showPane displays document i in the selected pane.
 func (s *shell) showPane(pane, i int) {
 	if i < 0 || i >= len(s.docs) {
 		return
 	}
 	s.closeDiff()
 	s.remember()
-	if pane == 1 {
-		s.splitAt = i
-		s.focus = 1
-		if s.pair != nil && !s.pair.Split() {
-			s.pair.SetSplit(true)
-		}
-		s.loadPane(1)
-	} else {
-		s.active = i
-		s.focus = 0
-		s.loadPane(0)
-	}
+	s.paneAt(pane).active = i
+	s.focus = pane
+	s.loadPane(pane)
 	s.applyFocus()
 	s.focusDoc()
 	d := s.docs[i]
@@ -471,29 +446,7 @@ func (s *shell) show(i int) {
 		s.syncTabs()
 		return
 	}
-	s.remember()
-	if s.splitAt == i {
-		s.focus = 1
-	} else if s.focus == 1 && s.active == i {
-		s.focus = 0
-	} else if s.focus == 1 && s.splitAt >= 0 {
-		s.splitAt = i
-	} else {
-		s.focus = 0
-		s.active = i
-	}
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
-	}
-	s.applyFocus()
-	s.focusDoc()
-	s.saveSession()
-	s.redraw()
-	if i := s.focusedIndex(); i >= 0 {
-		d := s.docs[i]
-		s.noteHist(ui.Item{Path: d.path, Rel: d.rel, ProjectName: d.project, ProjectRoot: s.projectRoot()})
-	}
+	s.showPane(s.focus, i)
 }
 
 func (s *shell) closeDoc(i int) {
@@ -513,42 +466,14 @@ func (s *shell) closeDoc(i int) {
 
 func (s *shell) dropDoc(i int) {
 	s.docs = append(s.docs[:i], s.docs[i+1:]...)
-	if s.splitAt == i {
-		s.splitAt = -1
-		if s.pair != nil {
-			s.pair.SetSplit(false)
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if p.active == i {
+			p.active = min(max(0, i-1), len(s.docs)-1)
+			s.loadPane(id)
+		} else if p.active > i {
+			p.active--
 		}
-		if s.focus == 1 {
-			s.focus = 0
-		}
-	} else if s.splitAt > i {
-		s.splitAt--
-	}
-	if s.active == i {
-		s.active = i - 1
-		if s.active < 0 && len(s.docs) > 0 {
-			s.active = 0
-		}
-	} else if s.active > i {
-		s.active--
-	}
-	if s.active >= len(s.docs) {
-		s.active = len(s.docs) - 1
-	}
-	if s.splitAt == s.active {
-		s.splitAt = -1
-		if s.pair != nil {
-			s.pair.SetSplit(false)
-		}
-		if s.focus == 1 {
-			s.focus = 0
-		}
-	}
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
-	} else if s.pageB != nil {
-		s.pageB.SetBlocks(nil)
 	}
 	s.applyFocus()
 	s.saveSession()
@@ -572,59 +497,6 @@ func (s *shell) closeWhere(drop func(int) bool) {
 		s.line3.Set("Unsaved")
 		s.writeFooter()
 	}
-}
-
-func (s *shell) ensureSplit() {
-	if len(s.docs) == 0 {
-		return
-	}
-	if s.pair != nil && s.pair.Split() {
-		s.focus = 1
-		s.applyFocus()
-		return
-	}
-	s.toggleSplit()
-}
-
-func (s *shell) winCmd(dir rune) {
-	switch dir {
-	case 'l', 'w':
-		if s.pair == nil || !s.pair.Split() {
-			return
-		}
-		if dir == 'w' {
-			s.focus = 1 - s.focus
-		} else {
-			s.focus = 1
-		}
-		s.applyFocus()
-		s.focusDoc()
-	case 'h':
-		s.focus = 0
-		s.applyFocus()
-		s.focusDoc()
-	}
-}
-
-func (s *shell) toggleSplit() {
-	if len(s.docs) == 0 {
-		return
-	}
-	if s.pair != nil && s.pair.Split() {
-		s.remember()
-		s.pair.SetSplit(false)
-		s.splitAt = -1
-		s.focus = 0
-		s.loadPane(0)
-		s.applyFocus()
-		s.saveSession()
-		return
-	}
-	i := s.focusedIndex()
-	if i < 0 {
-		i = 0
-	}
-	s.splitDoc(i)
 }
 
 func (s *shell) toggleShell() {
@@ -654,28 +526,7 @@ func (s *shell) splitDoc(i int) {
 	if i < 0 || i >= len(s.docs) {
 		return
 	}
-	s.remember()
-	if s.active == i {
-		other := -1
-		for j := range s.docs {
-			if j != i {
-				other = j
-				break
-			}
-		}
-		if other >= 0 {
-			s.active = other
-		}
-	}
-	s.splitAt = i
-	s.focus = 1
-	if s.pair != nil {
-		s.pair.SetSplit(true)
-	}
-	s.loadPane(0)
-	s.loadPane(1)
-	s.applyFocus()
-	s.saveSession()
+	s.divide(i, false)
 }
 
 func (s *shell) saveSession() {
@@ -683,7 +534,7 @@ func (s *shell) saveSession() {
 		return
 	}
 	s.remember()
-	st := session.State{Recent: s.recent, Active: s.active, Split: s.splitAt, Focus: s.focus, HideRawNumbers: s.hideRawNumbers, FormattedNumbers: s.formattedNumbers}
+	st := session.State{Recent: s.recent, Active: s.active, Split: -1, Layout: s.layoutTree(), Views: map[int]session.PaneView{}, Focus: s.focus, HideRawNumbers: s.hideRawNumbers, FormattedNumbers: s.formattedNumbers}
 	for _, d := range s.docs {
 		if d.path == "" {
 			continue
@@ -695,11 +546,16 @@ func (s *shell) saveSession() {
 			st.Expanded = append(st.Expanded, path)
 		}
 	}
-	if s.scroll != nil {
-		st.Scroll = keptScroll(s.scroll.Get())
-	}
-	if s.scrollB != nil {
-		st.ScrollB = keptScroll(s.scrollB.Get())
+	for _, id := range st.Layout.Leaves() {
+		p := s.paneAt(id)
+		v := session.PaneView{Raw: p.raw}
+		if p.active >= 0 && p.active < len(s.docs) {
+			v.Path = s.docs[p.active].path
+		}
+		if p.scroll != nil {
+			v.Scroll = keptScroll(p.scroll.Get())
+		}
+		st.Views[id] = v
 	}
 	if s.split != nil {
 		st.Sidebar = s.split.Width()
@@ -741,26 +597,35 @@ func (s *shell) restoreDocs(st session.State) {
 	} else {
 		s.active = 0
 	}
-	s.splitAt = -1
-	if i := s.indexOf(split); i >= 0 && i != s.active {
-		s.splitAt = i
+	tree := &session.Pane{}
+	views := map[int]session.PaneView{0: {Path: active, Scroll: st.Scroll}}
+	if st.Layout.Valid(st.Views) {
+		tree = st.Layout
+		views = st.Views
+	} else if s.indexOf(split) >= 0 {
+		tree.Divide(1, false, false)
+		views[1] = session.PaneView{Path: split, Scroll: st.ScrollB}
 	}
-	s.focus = 0
-	if st.Focus == 1 && s.splitAt >= 0 {
-		s.focus = 1
+	s.layout = tree
+	s.focus = tree.Leaves()[0]
+	if tree.Find(st.Focus) != nil {
+		s.focus = st.Focus
 	}
-	s.loadPane(0)
-	if s.splitAt >= 0 {
-		s.loadPane(1)
+	for _, id := range tree.Leaves() {
+		s.initPane(id)
+		p := s.paneAt(id)
+		p.active = max(0, s.indexOf(views[id].Path))
+		s.loadPane(id)
+		if st.Layout == tree {
+			p.raw = views[id].Raw
+			if p.frame != nil {
+				p.frame.ShowB(p.raw)
+			}
+		}
+		p.scroll.Set(keptScroll(views[id].Scroll))
 	}
 	s.applyFocus()
 	s.focusDoc()
-	if s.scroll != nil {
-		s.scroll.Set(keptScroll(st.Scroll))
-	}
-	if s.scrollB != nil {
-		s.scrollB.Set(keptScroll(st.ScrollB))
-	}
 }
 
 func (s *shell) openSaved(path string, raw bool) {
@@ -811,9 +676,6 @@ func (s *shell) undoOpened(path string, before int) {
 	} else if s.active >= len(s.docs) {
 		s.active = len(s.docs) - 1
 	}
-	if s.splitAt >= len(s.docs) {
-		s.splitAt = -1
-	}
 	if s.docPath == path {
 		s.docPath = ""
 		s.docRel = ""
@@ -855,7 +717,7 @@ func keptScroll(y float32) float32 {
 }
 
 func (s *shell) syncTabs() {
-	if s.tabs == nil {
+	if s.paneAt(s.focus).tabs == nil {
 		return
 	}
 	focus := s.focusedIndex()
@@ -867,13 +729,12 @@ func (s *shell) syncTabs() {
 		}
 		items[i] = ui.Tab{Label: fileTitle(d.path), Dirty: dirty}
 	}
-	left := s.active
-	if left < 0 || left >= len(items) {
-		left = focus
-	}
-	s.tabs.Set(items, left, -1)
-	if s.tabsB != nil {
-		s.tabsB.Set(items, s.splitAt, -1)
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if p.tabs != nil {
+			p.tabs.ReserveGrip(s.layoutTree().First != nil)
+			p.tabs.Set(items, p.active, -1)
+		}
 	}
 }
 
@@ -929,12 +790,8 @@ func (s *shell) jump(line int) {
 		return
 	}
 	y := page.LineY(line)
-	if s.focus == 1 && s.scrollB != nil {
-		s.scrollB.Set(y)
-		return
-	}
-	if s.scroll != nil {
-		s.scroll.Set(y)
+	if scroll := s.paneAt(s.focus).scroll; scroll != nil {
+		scroll.Set(y)
 	}
 }
 
@@ -1030,34 +887,14 @@ func (s *shell) toggleRail() {
 }
 
 func (s *shell) documentColumn() widget.Widget {
-	s.tabs = ui.NewTabs(func(i int) { s.showPane(0, i) }, s.closeDoc, s.splitDoc)
-	s.tabs.OnMenu(s.showTabMenu)
-	s.tabs.SetTheme(s.look)
-	s.tabsB = ui.NewTabs(func(i int) { s.showPane(1, i) }, s.closeDoc, s.splitDoc)
-	s.tabsB.OnMenu(s.showTabMenu)
-	s.tabsB.SetTheme(s.look)
-	view := scrollview.New(ui.ScrollInset(s.page),
-		scrollview.DirectionOpt(scrollview.Vertical),
-		scrollview.ScrollStep(12),
-		scrollview.ScrollYSignal(s.scroll),
-		scrollview.PainterOpt(ui.ScrollPainter{}),
-	)
-	s.frame = ui.NewFrame(view, s.editor)
-	viewB := scrollview.New(ui.ScrollInset(s.pageB),
-		scrollview.DirectionOpt(scrollview.Vertical),
-		scrollview.ScrollStep(12),
-		scrollview.ScrollYSignal(s.scrollB),
-		scrollview.PainterOpt(ui.ScrollPainter{}),
-	)
-	s.frameB = ui.NewFrame(viewB, s.editorB)
-	pane := func(tabs *ui.Tabs, frame widget.Widget) widget.Widget {
-		body := primitives.Box(primitives.Expanded(frame)).
-			PaddingLeft(28).PaddingTop(28).PaddingBottom(28).
-			Background(widget.Hex(s.look.Canvas))
-		return primitives.Box(tabs, primitives.Expanded(body)).Background(widget.Hex(s.look.Canvas))
-	}
-	s.pair = ui.NewPair(pane(s.tabs, s.frame), pane(s.tabsB, s.frameB))
+	s.pair = ui.NewPair(nil, nil)
+	s.pair.Tree = s.layoutTree()
 	s.pair.SetTheme(s.look)
+	for _, id := range s.layout.Leaves() {
+		s.pair.Attach(id, s.paneWidget(id))
+	}
+	s.pair.OnChange = s.saveSession
+	s.pair.OnFocus = s.activatePane
 	s.cmdLine = ui.NewCommandLine()
 	s.cmdLine.SetTheme(s.look)
 	children := []widget.Widget{primitives.Expanded(s.pair)}
@@ -1129,14 +966,13 @@ func (s *shell) receiveFile(path string, file watch.File) bool {
 		d.pending = nil
 	}
 	// Refresh any other visible copy without transferring keyboard focus.
-	for pane, idx := range []int{s.active, s.splitAt} {
+	for _, pane := range s.layoutTree().Leaves() {
+		p := s.paneAt(pane)
+		idx := p.active
 		if idx != i || pane == s.focus && (focused || s.viewing != "") {
 			continue
 		}
-		page, ed := s.page, s.editor
-		if pane == 1 {
-			page, ed = s.pageB, s.editorB
-		}
+		page, ed := p.page, p.editor
 		if ed != nil && ed.Buffer() != d.buf {
 			ed.UseBuffer(d.buf)
 		}

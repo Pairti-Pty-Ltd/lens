@@ -33,6 +33,7 @@ type Tabs struct {
 	onClose  func(int)
 	onSplit  func(int)
 	onMenu   func(int, geometry.Point)
+	grip     bool
 	widths   []float32
 	press    int
 	pressX   float32
@@ -52,6 +53,8 @@ func NewTabs(onSelect, onClose, onSplit func(int)) *Tabs {
 
 // OnMenu runs for a right click on a tab. The point is in window coordinates.
 func (t *Tabs) OnMenu(fn func(int, geometry.Point)) { t.onMenu = fn }
+
+func (t *Tabs) ReserveGrip(on bool) { t.grip = on }
 
 // SetTheme replaces the semantic theme.
 func (t *Tabs) SetTheme(th theme.Theme) {
@@ -74,7 +77,11 @@ func (t *Tabs) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
 	if w <= 0 || w >= geometry.Infinity {
 		w = 480
 	}
-	t.widths = tabWidths(len(t.items), w)
+	available := w
+	if t.grip {
+		available = max(0, w-20)
+	}
+	t.widths = tabWidths(len(t.items), available)
 	return geometry.Sz(w, tabH)
 }
 
@@ -113,6 +120,9 @@ func (t *Tabs) Draw(_ widget.Context, canvas widget.Canvas) {
 		w := t.widths[i]
 		if t.active == i || t.side == i {
 			canvas.DrawRect(geometry.NewRect(x, b.Min.Y, w, tabH), rgb(t.theme.Surface))
+		}
+		if t.active != i {
+			canvas.StrokeRoundRect(geometry.NewRect(x+0.5, b.Min.Y+1, w-1, tabH-2), rgb(t.theme.Rule), 2, 1)
 		}
 		color := muted
 		if t.active == i {
@@ -207,6 +217,9 @@ func (t *Tabs) rightClick(ctx widget.Context, me *event.MouseEvent, local float3
 		return false
 	}
 	i := t.hit(local)
+	if t.grip && (i < 0 || local >= t.Bounds().Width()-20) {
+		i = t.active
+	}
 	if i < 0 {
 		return true
 	}

@@ -63,10 +63,10 @@ func TestMenuSharesToolbarStateAndHistory(t *testing.T) {
 
 func TestMenuRoutesToFocusedPaneAndProtectsDirtyTab(t *testing.T) {
 	s := testShell()
-	s.pageB = ui.NewPage()
-	s.editorB = ui.NewEditor(s.noteEdit, s.saveDoc)
-	s.frameB = ui.NewFrame(s.pageB, s.editorB)
-	s.pair = ui.NewPair(s.frame, s.frameB)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(s.noteEdit, s.saveDoc)
+	s.paneAt(1).frame = ui.NewFrame(s.paneAt(1).page, s.paneAt(1).editor)
+	s.pair = ui.NewPair(s.frame, s.paneAt(1).frame)
 	dir := t.TempDir()
 	s.lib = &library.Library{Paths: []string{dir}}
 	s.sessionPath = filepath.Join(dir, "session.json")
@@ -76,9 +76,11 @@ func TestMenuRoutesToFocusedPaneAndProtectsDirtyTab(t *testing.T) {
 	s.open(b)
 	commands := s.menuCommands()
 	item := func(title string) menuCommand { return menuByTitle(t, commands, title) }
-	item("Split Pane").invoke()
+	s.show(0)
+	item("Split Right").invoke()
+	s.show(1)
 	item("Raw").invoke()
-	if s.focus != 1 || !s.docs[s.splitAt].editing || s.docs[s.active].editing {
+	if s.focus != 1 || !s.docs[s.paneAt(1).active].editing || s.docs[s.active].editing {
 		t.Fatal("Raw did not target the second pane")
 	}
 	s.buf.InsertText("draft")

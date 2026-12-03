@@ -190,7 +190,7 @@ func (m *Modal) clearPending() {
 func (m *Modal) handle(b *Buffer, k Key) (Result, bool) {
 	if m.Mode == ModeVisual && m.pending == 'W' {
 		m.pending = 0
-		if k.Ctrl && !k.Super && (k.Rune == 'h' || k.Rune == 'l' || k.Rune == 'w') {
+		if !k.Super && (strings.ContainsRune("hjkl", k.Rune) || k.Ctrl && k.Rune == 'w') {
 			m.Mode = ModeView
 			b.Select(0, 0)
 			return Result{Win: k.Rune}, true
