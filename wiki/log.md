@@ -147,3 +147,11 @@ Reviewed 1 closed bead (`lens-pxl.11`).
 - Wiki-worthy: `lens-pxl.11` (multi-window external `.md` open routing on macOS via per-process Unix sockets in `/tmp/lens-open-<uid>-<hash>/`, `routing.lock` `flock` serialization across discovery/delivery/child startup, ownership ranking for open buffers / longest project root / cold-start windows, `--standalone-document` ephemeral configDir + shared theme/router pool, symlink-aware `externalPath`, `includeExternalFile` ancestor injection, and `Sidebar.RevealSelected(root)` with `revealPending` deferral and `selectedRoot` disambiguation).
 - Git evidence used: commit `1ce1338` (`cmd/pairti-lense/main_external_darwin.go`, `cmd/pairti-lense/main_external_open.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`, `internal/ui/sidebar.go`).
 - Updated: `wiki/topics/macos-native-integration.md`.
+
+
+
+## [2026-12-04T09:35:00+11:00] learn
+Reviewed 1 closed bead (`lens-x74`).
+- Wiki-worthy: `lens-x74` (duplicate `_cgo_init` link failure on macOS under untagged `CGO_ENABLED=0 go test ./...` caused by `ebitengine/purego/internal/fakecgo` from `fswatch` colliding with `go-webgpu/goffi/internal/fakecgo`; resolved by `-tags nofakecgo` via `Makefile` `GO_TAGS` and directing all builds/tests through `make test`).
+- Git evidence used: commit `2e8d537` (`AGENTS.md`, `CLAUDE.md`, `.poe/templates/personas/specialist/pairti-lens/implement.md`) and working-tree diffs for `Makefile`, `AGENTS.md`, and `go.mod`.
+- Updated: `wiki/topics/macos-native-integration.md`.
