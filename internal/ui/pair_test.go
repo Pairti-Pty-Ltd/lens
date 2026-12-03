@@ -47,6 +47,9 @@ func TestInactiveTabOutline(t *testing.T) {
 	tabs.ReserveGrip(true)
 	uitest.LayoutWidget(tabs, 210, 28)
 	paint := uitest.DrawWidget(tabs)
+	if len(paint.Rects) < 2 || paint.Rects[0].Bounds != tabs.Bounds() || paint.Rects[0].Color != rgb(tabs.theme.Surface) || paint.Rects[1].Color != rgb(tabs.theme.Canvas) {
+		t.Fatal("expected a full-width toolbar surface and document-colored active tab")
+	}
 	if len(paint.StrokeRoundRects) != 1 {
 		t.Fatal("expected one inactive tab outline")
 	}

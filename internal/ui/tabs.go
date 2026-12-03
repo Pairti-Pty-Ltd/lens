@@ -109,6 +109,7 @@ func (t *Tabs) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 	b := t.Bounds()
+	canvas.DrawRect(b, rgb(t.theme.Surface))
 	ink := rgb(t.theme.Ink)
 	muted := rgb(t.theme.Muted)
 	accent := rgb(t.theme.Accent)
@@ -118,8 +119,8 @@ func (t *Tabs) Draw(_ widget.Context, canvas widget.Canvas) {
 			break
 		}
 		w := t.widths[i]
-		if t.active == i || t.side == i {
-			canvas.DrawRect(geometry.NewRect(x, b.Min.Y, w, tabH), rgb(t.theme.Surface))
+		if t.active == i {
+			canvas.DrawRect(geometry.NewRect(x, b.Min.Y, w, tabH), rgb(t.theme.Canvas))
 		}
 		if t.active != i {
 			canvas.StrokeRoundRect(geometry.NewRect(x+0.5, b.Min.Y+1, w-1, tabH-2), rgb(t.theme.Rule), 2, 1)
