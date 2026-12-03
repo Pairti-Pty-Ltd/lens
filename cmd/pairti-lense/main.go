@@ -1814,6 +1814,9 @@ func (s *shell) fitScale() float32 {
 }
 
 func (s *shell) applyType() {
+	if s.cmdLine != nil {
+		s.cmdLine.SetTheme(s.look)
+	}
 	if s.diff != nil {
 		s.diff.view.SetTheme(s.look)
 	}

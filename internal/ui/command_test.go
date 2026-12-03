@@ -19,11 +19,23 @@ func TestCommandLineIsOneRow(t *testing.T) {
 	}
 	line.Set(true, "w")
 	size = line.Layout(nil, geometry.Constraints{MaxWidth: 400, MaxHeight: 80})
-	if size.Height != 26 {
+	if size.Height <= 26 {
 		t.Fatalf("height %v", size.Height)
 	}
-	line.SetBounds(geometry.NewRect(0, 0, 400, 26))
-	rows := glyphs(uitest.DrawWidget(line))
+	line.SetBounds(geometry.NewRect(0, 0, 400, size.Height))
+	canvas := uitest.DrawWidget(line)
+	if len(canvas.StyledTexts) != 1 {
+		t.Fatal("missing styled prompt")
+	}
+	style := canvas.StyledTexts[0].Style
+	if style.FontFamily != "Go Mono" || style.FontSize <= 16 {
+		t.Fatalf("prompt style %+v", style)
+	}
+	line.SetTheme(line.theme.Scale(1.5))
+	if enlarged := line.Layout(nil, geometry.Constraints{MaxWidth: 400, MaxHeight: 80}); enlarged.Height <= size.Height {
+		t.Fatalf("zoom kept row height at %v", enlarged.Height)
+	}
+	rows := glyphs(canvas)
 	if !hasGlyph(rows, ":w") {
 		t.Fatalf("rows %+v", rows)
 	}
