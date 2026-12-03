@@ -21,9 +21,9 @@ make wasm-serve
 
 Open `http://127.0.0.1:8081/library/`. `make wasm` builds without serving.
 
-```sh
-CGO_ENABLED=0 go test ./...
-```
+All agents must run Go tests through the repository Makefile. Use `make test` for
+the full suite and `make test GOFLAGS=-run=TestName` for a focused test.
+The target sets `CGO_ENABLED=0` and the `nofakecgo` build tag required for linking.
 
 Some export tests need `typst`, `pdftoppm` or `pandoc` on `PATH`. They skip when the tool is missing.
 
