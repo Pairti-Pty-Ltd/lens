@@ -126,13 +126,6 @@ func (s *shell) canCloseWindow() bool {
 // GoGPU runs OnUpdate on the platform event thread, before OnDraw dispatches
 // the UI frame to the render thread. All AppKit menu work belongs here.
 func (s *shell) updateNativeCommands(_ float64) {
-	if !s.menuModal() && len(s.finderOpens) > 0 {
-		paths := s.finderOpens
-		s.finderOpens = nil
-		for _, path := range paths {
-			s.openPath(path)
-		}
-	}
 	if s.quitAsked.Swap(false) && s.quit != nil {
 		s.quit()
 	}

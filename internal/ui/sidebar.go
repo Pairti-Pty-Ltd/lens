@@ -36,17 +36,19 @@ type Item struct {
 // It does not use the toolkit tree, whose click position and row bounds disagree.
 type Sidebar struct {
 	widget.WidgetBase
-	items     []Item
-	selected  string
-	scroll    float32
-	onPick    func(Item)
-	onTab     func(Item)
-	onMenu    func(Item, geometry.Point)
-	onOrder   func(Item, int)
-	onChevron func(Item)
-	lastPath  string
-	lastAt    time.Time
-	theme     theme.Theme
+	items         []Item
+	selected      string
+	selectedRoot  string
+	revealPending bool
+	scroll        float32
+	onPick        func(Item)
+	onTab         func(Item)
+	onMenu        func(Item, geometry.Point)
+	onOrder       func(Item, int)
+	onChevron     func(Item)
+	lastPath      string
+	lastAt        time.Time
+	theme         theme.Theme
 }
 
 // NewSidebar returns an empty sidebar. onPick runs for a directory toggle or a file.
@@ -82,7 +84,7 @@ func (s *Sidebar) SetItems(items []Item) {
 
 // Select marks the open file.
 func (s *Sidebar) Select(path string) {
-	s.selected = path
+	s.selected, s.selectedRoot, s.revealPending = path, "", false
 	s.SetNeedsRedraw(true)
 }
 
@@ -104,13 +106,16 @@ func (s *Sidebar) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 	canvas.PushClip(b)
+	if s.revealPending {
+		s.RevealSelected(s.selectedRoot)
+	}
 	s.clampScroll()
 	ink := rgb(s.theme.Ink)
 	muted := rgb(s.theme.Muted)
 	y := b.Min.Y - s.scroll
 	for i, it := range s.items {
 		if y+sidebarRow >= b.Min.Y && y <= b.Max.Y {
-			if it.Path != "" && it.Path == s.selected {
+			if it.Path != "" && it.Path == s.selected && (s.selectedRoot == "" || it.ProjectRoot == s.selectedRoot) {
 				canvas.DrawRect(geometry.NewRect(b.Min.X, y, b.Width(), sidebarRow), rgba(s.theme.Selection))
 			}
 			x := b.Min.X + 4 + float32(it.Depth)*16
@@ -218,7 +223,7 @@ func (s *Sidebar) activate(ctx widget.Context, me *event.MouseEvent, tab bool) b
 		return true
 	}
 	if !it.Dir && it.Path != "" {
-		s.selected = it.Path
+		s.selected, s.selectedRoot, s.revealPending = it.Path, it.ProjectRoot, false
 	}
 	if !it.Dir && it.Path != "" {
 		now := time.Now()
@@ -260,7 +265,7 @@ func (s *Sidebar) rightClick(ctx widget.Context, me *event.MouseEvent) bool {
 		return true
 	}
 	if it.Path != "" {
-		s.selected = it.Path
+		s.selected, s.selectedRoot, s.revealPending = it.Path, it.ProjectRoot, false
 	}
 	if s.onMenu != nil {
 		origin := screenOrigin(s)
@@ -362,5 +367,25 @@ func (s *Sidebar) clampScroll() {
 	}
 	if s.scroll > maxScroll {
 		s.scroll = maxScroll
+	}
+}
+
+// RevealSelected scrolls the owning project's row into view. Nested projects
+// can list the same file twice.
+func (s *Sidebar) RevealSelected(root string) {
+	s.selectedRoot = root
+	height := s.Bounds().Height()
+	s.revealPending = height <= 0
+	if s.revealPending {
+		return
+	}
+	for i, item := range s.items {
+		if item.Path == s.selected && item.ProjectRoot == root {
+			top := float32(i) * sidebarRow
+			s.scroll = max(top+sidebarRow-height, min(s.scroll, top))
+			s.clampScroll()
+			s.SetNeedsRedraw(true)
+			return
+		}
 	}
 }

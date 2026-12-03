@@ -9,7 +9,7 @@ import (
 	"pairti-lense/internal/doc"
 )
 
-func (s *shell) listenMCP(path string) error {
+func (s *shell) listenMCP(path string, ephemeralPort bool) error {
 	ep, err := agent.LoadEndpoint(path)
 	if err != nil {
 		log.Printf("mcp: %v", err)
@@ -23,6 +23,9 @@ func (s *shell) listenMCP(path string) error {
 		}
 	}
 	addr := agent.PreferredAddr(ep.URL)
+	if ephemeralPort {
+		addr = "127.0.0.1:0"
+	}
 	srv, listenURL, err := agent.Serve(s.agent, ep.Token, addr)
 	if err != nil {
 		return err

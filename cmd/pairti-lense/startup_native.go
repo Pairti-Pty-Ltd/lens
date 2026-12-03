@@ -40,6 +40,21 @@ func main() {
 		log.Printf("config dir: %v", err)
 		configDir = os.TempDir()
 	}
+	standalone := len(os.Args) == 4 && os.Args[1] == "--standalone-document"
+	windowID := ""
+	if standalone {
+		windowID = os.Args[3]
+	}
+	windowGroup := configDir
+	if standalone {
+		// Give this window its own library, session and MCP endpoint.
+		dir, err := os.MkdirTemp("", "lens-document-*")
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer os.RemoveAll(dir)
+		configDir = dir
+	}
 	libPath := filepath.Join(configDir, "pairti-lense", "library.json")
 	lib, err := library.Load(libPath)
 	if err != nil {
@@ -47,7 +62,7 @@ func main() {
 		quarantine(libPath, err)
 		lib = &library.Library{}
 	}
-	themePath := filepath.Join(configDir, "pairti-lense", "theme.json")
+	themePath := filepath.Join(windowGroup, "pairti-lense", "theme.json")
 	loaded, err := theme.Load(themePath)
 	if err != nil {
 		log.Printf("theme: %v", err)
@@ -124,7 +139,7 @@ func main() {
 		}
 	}()
 	s.agent = agent.NewHub(gogpuApp.RequestRedraw)
-	if err := s.listenMCP(filepath.Join(configDir, "pairti-lense", "mcp.json")); err != nil {
+	if err := s.listenMCP(filepath.Join(configDir, "pairti-lense", "mcp.json"), standalone); err != nil {
 		log.Printf("mcp: %v", err)
 		s.mcpErr = err.Error()
 	}
@@ -140,6 +155,16 @@ func main() {
 	uiApp.SetRoot(ui.NewPulse(s.build(), s.tick))
 
 	s.files = fileActions{pick: gogpuApp.ShowOpenFileDialog, newPath: gogpuApp.ShowSaveFileDialog, reveal: revealPath, confirmClose: confirmFileClose}
+	if standalone {
+		s.openExternalHere(os.Args[2])
+	}
+	router, err := newDocumentRouter(windowGroup, windowID, gogpuApp.RequestRedraw)
+	if err != nil {
+		log.Printf("document routing: %v", err)
+	}
+	if router != nil {
+		defer router.close()
+	}
 	if err := installFinderOpen(func(path string) {
 		s.finderOpens = append(s.finderOpens, path)
 		s.redraw()
@@ -147,7 +172,18 @@ func main() {
 		log.Printf("Finder open: %v", err)
 	}
 	s.installMenus(gogpuApp)
-	gogpuApp.OnUpdate(s.updateNativeCommands)
+	gogpuApp.OnUpdate(func(dt float64) {
+		if router != nil {
+			router.update(s)
+		} else if !s.menuModal() && len(s.finderOpens) > 0 {
+			paths := s.finderOpens
+			s.finderOpens = nil
+			for _, path := range paths {
+				s.openExternalHere(path)
+			}
+		}
+		s.updateNativeCommands(dt)
+	})
 	tray := startTray(gogpuApp, func() {
 		s.mcpAsk.Store(true)
 		if s.wake != nil {

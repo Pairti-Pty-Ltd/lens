@@ -114,6 +114,8 @@ type shell struct {
 	cache            map[string][]doc.DirEntry
 	expanded         map[string]bool
 	searchSaved      map[string]bool
+	externalFile     string
+	filterField      *textfield.Widget
 	filter           string
 	chosen           string
 	editing          bool
@@ -1222,6 +1224,9 @@ func disambiguateDirs(items []ui.Item) {
 
 func (s *shell) walk(dir string, p doc.Project, depth int, q string) []ui.Item {
 	entries := s.ensureListed(dir, p.Root)
+	if q == "" && s.externalFile != "" && s.externalFile == s.docPath && p.Root == s.chosen {
+		entries = includeExternalFile(entries, dir, p.Root, s.externalFile)
+	}
 	var out []ui.Item
 	shown := 0
 	for _, e := range entries {
@@ -1675,10 +1680,8 @@ func markup(kind string) string {
 
 func (s *shell) projectRoot() string {
 	if s.docPath != "" {
-		for _, p := range s.libPaths() {
-			if s.docPath == p || strings.HasPrefix(s.docPath, p+string(os.PathSeparator)) {
-				return p
-			}
+		if root, _, _ := s.placeOf(s.docPath); root != "" {
+			return root
 		}
 		return filepath.Dir(s.docPath)
 	}
@@ -2170,14 +2173,14 @@ func comma(n int) string {
 
 func (s *shell) build() widget.Widget {
 	field := ui.FieldPainter(s.look)
-	filter := ui.NewNarrow(textfield.New(
+	s.filterField = textfield.New(
 		textfield.Placeholder("Search"),
 		textfield.PainterOpt(field),
 		textfield.OnChange(func(v string) {
 			s.setFilter(v)
 		}),
-	))
-	left := ui.NewSidePane(filter, s.actions, s.side)
+	)
+	left := ui.NewSidePane(ui.NewNarrow(s.filterField), s.actions, s.side)
 	s.pane = left
 	bar := ui.NewModeBar(s.setSide)
 	if s.remote != nil {
