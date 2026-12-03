@@ -230,7 +230,7 @@ func raster(pdf, dir string) ([]string, error) {
 	prefix := filepath.Join(dir, "page")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "-png", "-r", "144", pdf, prefix)
+	cmd := exec.CommandContext(ctx, bin, "-progress", "-png", "-r", "144", pdf, prefix)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
@@ -239,11 +239,15 @@ func raster(pdf, dir string) ([]string, error) {
 		}
 		return nil, fmt.Errorf("%s", firstLine(msg))
 	}
-	matches, err := filepath.Glob(prefix + "-*.png")
-	if err != nil {
-		return nil, err
+	// Poppler reports each written image in page order. A directory glob
+	// would also return old pages after recompiling a shorter report.
+	var matches []string
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.SplitN(line, " ", 3)
+		if len(fields) == 3 && strings.HasPrefix(fields[2], prefix+"-") {
+			matches = append(matches, strings.TrimSuffix(fields[2], "\r"))
+		}
 	}
-	sort.Strings(matches)
 	if len(matches) == 0 {
 		return nil, fmt.Errorf("no pages")
 	}

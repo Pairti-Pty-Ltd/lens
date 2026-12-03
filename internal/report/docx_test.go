@@ -3,21 +3,39 @@ package report
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/xml"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// Test doubles capture Pandoc inputs and return a valid Word package.
+func mockWordOutput(t *testing.T) string {
+	t.Helper()
+	reference, err := filepath.Abs("../../testdata/brands/cedar/reference.docx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "pandoc.log")
+	t.Setenv("TEST_WORD_REFERENCE", reference)
+	t.Setenv("TEST_WORD_LOG", log)
+	return log
+}
 
 func TestDocxExportRecordsTheBrand(t *testing.T) {
 	installExample(t, emptyBrands(t))
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "pandoc")
+	log := mockWordOutput(t)
 	script := `#!/bin/sh
 out=
 filter=
@@ -35,7 +53,8 @@ done
   cat note.md
   echo '---filter---'
   cat "$filter"
-} > "$out"
+} > "$TEST_WORD_LOG"
+cp "$TEST_WORD_REFERENCE" "$out"
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -53,7 +72,7 @@ done
 	if res.PDF != filepath.Join(dir, "orchard-survey-coverage.docx") {
 		t.Fatalf("path %s", res.PDF)
 	}
-	b, err := os.ReadFile(res.PDF)
+	b, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +110,7 @@ func TestPandocIsFoundOutsideTheAppPath(t *testing.T) {
 func TestDocxStagesAMermaidDiagram(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "pandoc")
+	log := mockWordOutput(t)
 	script := `#!/bin/sh
 out=
 for a in "$@"; do
@@ -99,12 +119,13 @@ for a in "$@"; do
     *) if [ "$out" = next ]; then out=$a; fi ;;
   esac
 done
-cat note.md > "$out"
+cat note.md > "$TEST_WORD_LOG"
+cp "$TEST_WORD_REFERENCE" "$out"
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Export(ExportRequest{
+	_, err := Export(ExportRequest{
 		Src:    []byte("# Note\n\n```mermaid\ngraph TD\nA-->B\n```\n\nAfter.\n"),
 		Name:   "coverage",
 		Brand:  "default.docx",
@@ -114,7 +135,7 @@ cat note.md > "$out"
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(res.PDF)
+	got, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,5 +331,128 @@ func TestDocxPreservesMarkedPassages(t *testing.T) {
 				t.Errorf("marked %q, bold lantern %v, bold linked amber %v", marked.String(), boldLantern, linkedAmber)
 			}
 		})
+	}
+}
+
+func TestDocxTableSections(t *testing.T) {
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	soffice, err := exec.LookPath("soffice")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, tool := range []string{"pdftotext", "pdftohtml"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(err)
+		}
+	}
+	installExample(t, emptyBrands(t))
+	note, err := os.ReadFile("../../testdata/lantern-survey.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wide := func(name string, rows int) string {
+		var b strings.Builder
+		b.WriteString("| Station | Baseline | Followup |\n|---|---|---|\n")
+		for i := 0; i < rows; i++ {
+			fmt.Fprintf(&b, "| %s%03dWWWWWWWWWWW | B%03dWWWWWWWWWWWWWW | F%03dWWWWWWWWWWWWWW |\n", name, i, i, i)
+		}
+		return b.String() + "\n: " + name + " observations\n\n"
+	}
+	compact := "|A|B|C|D|E|F|G|H|\n|-|-|-|-|-|-|-|-|\n|1|2|3|4|5|6|7|8|\n\n"
+	border := "| Station | Morning | Evening |\n|---|---|---|\n" + strings.Repeat("| Ridge | clear | clear |\n", 12)
+	mixed := string(note) + "\n" + compact + wide("Alpha", 2) + wide("Delta", 2) + "Closing prose."
+	for _, tc := range []struct{ name, brand, src string }{
+		{"mixed-default", "default", mixed}, {"mixed-cedar", "cedar", mixed},
+		{"top", "default", "Weather observation.\n\n" + border},
+		{"bottom", "default", strings.Repeat("Weather observation.\n\n", 20) + border},
+		{"long", "default", "Opening prose.\n\n" + wide("Ridge", 65) + "Closing prose."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			r, err := Export(ExportRequest{Src: []byte(tc.src), Dir: dir, Name: "inspection", Brand: tc.brand + ".docx", Pandoc: bin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			profile := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(dir, "profile"))}
+			ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, soffice, "-env:UserInstallation="+profile.String(), "--headless", "--convert-to", "pdf", "--outdir", dir, r.PDF)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			pages := readLayout(t, filepath.Join(dir, "inspection.pdf"))
+			last := len(pages) - 1
+			switch tc.name {
+			case "top", "bottom":
+				want := 1
+				if tc.name == "bottom" {
+					want = 2
+				}
+				if len(pages) != want || (pages[last].Width > pages[last].Height) != (want == 2) || strings.Count(pages[last].text, "Ridge") != 12 {
+					t.Fatalf("unexpected placement on %d pages: %s", len(pages), pages[last].text)
+				}
+			case "long":
+				if len(pages) < 4 || !strings.Contains(pages[1].text, "Ridge observations") || !strings.Contains(pages[1].text, "Ridge000") {
+					t.Fatal("missing first table page")
+				}
+				all := ""
+				for _, p := range pages[1:last] {
+					if p.Width <= p.Height || strings.Count(p.text, "Station") != 1 {
+						t.Fatalf("missing header: %s", p.text)
+					}
+					all += p.text
+					for i := 0; i < 65; i++ {
+						if strings.Contains(p.text, fmt.Sprintf("Ridge%03d", i)) && !(strings.Contains(p.text, fmt.Sprintf("B%03d", i)) && strings.Contains(p.text, fmt.Sprintf("F%03d", i))) {
+							t.Fatalf("split row %d", i)
+						}
+					}
+				}
+				for i := 0; i < 65; i++ {
+					if strings.Count(all, fmt.Sprintf("Ridge%03d", i)) != 1 {
+						t.Fatalf("bad row count %d", i)
+					}
+				}
+			default:
+				if len(pages) < 3 || (tc.brand == "default" && len(pages) != 3) {
+					t.Fatalf("%d pages", len(pages))
+				}
+				for i, p := range pages {
+					if (p.Width > p.Height) != (i == last-1) || strings.TrimSpace(p.text) == "" {
+						t.Fatalf("page %d orientation or empty page", i+1)
+					}
+					if tc.brand == "cedar" && !strings.Contains(p.text, "Cedar field notes") {
+						t.Fatalf("page %d header missing", i+1)
+					}
+				}
+				for i, labels := range [][]string{{"Pier", "8"}, {"Alpha observations", "Alpha000", "Delta observations", "Delta001"}, {"Closing prose"}} {
+					for _, label := range labels {
+						if !strings.Contains(pages[last-2+i].text, label) {
+							t.Fatalf("missing %q on page %d", label, last-1+i)
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestDocxTableRetainsReferenceSection(t *testing.T) {
+	const section = `<w:sectPr><w:headerReference w:type="default" r:id="rId4"/><w:footerReference w:type="default" r:id="rId6"/><w:pgSz w:w="10000" w:h="17000"/><w:pgMar w:left="900" w:right="1100"/><w:pgNumType w:fmt="roman" w:start="7"/><w:titlePg/></w:sectPr>`
+	tree, err := wordTree(section)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := tree.child("sectPr")
+	wide := wordSection(section, s, wordGeometry(s), true, true)
+	for _, want := range []string{`w:w="17000" w:h="10000" w:orient="landscape"`, `r:id="rId4"`, `r:id="rId6"`, `w:left="900" w:right="1100"`, `w:fmt="roman"`} {
+		if !strings.Contains(wide, want) {
+			t.Fatalf("lost %s: %s", want, wide)
+		}
+	}
+	if strings.Contains(wide, `w:start=`) || strings.Contains(wide, "titlePg") {
+		t.Fatal("continuation restarted first-page settings")
 	}
 }

@@ -131,3 +131,11 @@ func TestBodyPreservesMarkedPassages(t *testing.T) {
 		t.Errorf("grid rows lost mark:\n%s", got)
 	}
 }
+
+func TestBodyKeepsAdjacentTablesDistinct(t *testing.T) {
+	got := Body([]byte("Table: *Readings*\n\n|A|B|\n|-|-|\n|1|2|\n\n|X|Y|Z|\n|-|-|-|\n|3|4|5|\n"))
+	if strings.Count(got, "#lens-tables((") != 1 || strings.Count(got, "header: true, rows:") != 2 ||
+		!strings.Contains(got, "caption: [Table: _Readings_]") {
+		t.Fatalf("table sequence lost its caption or boundary:\n%s", got)
+	}
+}
