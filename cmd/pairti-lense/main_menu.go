@@ -73,6 +73,20 @@ func (s *shell) menuCommands() []menuCommand {
 		{"Go", "History", "", 0, func() { s.goToSidebar(ui.SideHistory) }, nil, nil},
 		{"Help", "Editor Keymap", "", 0, s.openKeymap, nil, nil},
 	}
+	for _, preset := range []theme.ReadingPreset{theme.Configured, theme.Paper, theme.HighContrast} {
+		label := string(preset)
+		if preset == theme.Configured {
+			label = "Configured"
+		}
+		commands = append(commands, menuCommand{group: "View", title: "Reading Theme · " + label,
+			run: func() {
+				s.readingPreset = preset
+				s.applyType()
+				s.redraw()
+			},
+			checked: func() bool { return s.readingPreset == preset },
+		})
+	}
 	files := s.fileMenuCommands()
 	commands = append(files, commands...)
 	commands = append(commands, s.reportMenuCommands()...)

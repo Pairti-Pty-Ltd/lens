@@ -91,6 +91,7 @@ type consolePanel interface {
 }
 
 type shell struct {
+	readingPreset theme.ReadingPreset
 	diagramWorker *ui.DiagramWorker
 	documentPane
 	panes  map[int]*documentPane
@@ -1831,13 +1832,18 @@ func (s *shell) applyType() {
 	if s.diff != nil {
 		s.diff.view.SetTheme(s.look)
 	}
+	look := s.readingPreset.Apply(s.look)
 	for _, id := range s.layoutTree().Leaves() {
 		p := s.paneAt(id)
 		if p.page != nil {
-			p.page.SetTheme(s.look)
+			p.page.SetTheme(look)
 		}
 		if p.editor != nil {
-			p.editor.SetTheme(s.look)
+			p.editor.SetTheme(look)
+		}
+		if p.body != nil {
+			p.body.Background(widget.Hex(look.Canvas))
+			p.body.SetNeedsRedraw(true)
 		}
 	}
 }

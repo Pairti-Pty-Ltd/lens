@@ -108,3 +108,25 @@ func TestMenuRoutesToFocusedPaneAndProtectsDirtyTab(t *testing.T) {
 		t.Fatal("clean window should close")
 	}
 }
+
+func TestReadingThemeMenuKeepsDraftAndZoom(t *testing.T) {
+	s := testShell()
+	openNote(t, s, "# Night log\n")
+	b := s.buf
+	b.InsertText("draft ")
+	before := b.Text()
+	look := s.look.Scale(1.5)
+	s.look = look
+	commands := s.menuCommands()
+	for _, label := range []string{"Paper", "High Contrast", "Configured"} {
+		item := menuByTitle(t, commands, "Reading Theme · "+label)
+		item.invoke()
+		th := s.readingPreset.Apply(s.look)
+		if !item.checked() || th.Body != look.Body || th.CodeFont != look.CodeFont || s.buf != b || b.Text() != before || !b.Dirty() {
+			t.Fatalf("theme switch changed draft or type: %s", label)
+		}
+	}
+	if s.readingPreset.Apply(s.look) != look {
+		t.Fatal("configured theme was not restored")
+	}
+}

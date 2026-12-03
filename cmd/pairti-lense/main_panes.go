@@ -20,6 +20,7 @@ type documentPane struct {
 	page   *ui.Page
 	editor *ui.Editor
 	frame  *ui.Frame
+	body   *primitives.BoxWidget
 	tabs   *ui.Tabs
 	scroll state.Signal[float32]
 }
@@ -56,8 +57,9 @@ func (s *shell) initPane(id int) {
 		p.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
 	}
 	p.page.SetDiagramWorker(s.diagramWorker)
-	p.page.SetTheme(s.look)
-	p.editor.SetTheme(s.look)
+	look := s.readingPreset.Apply(s.look)
+	p.page.SetTheme(look)
+	p.editor.SetTheme(look)
 	p.page.SetLineNumbers(s.formattedNumbers)
 	p.editor.SetLineNumbers(!s.hideRawNumbers)
 	p.page.SetFollow(func(raw string) { s.activatePane(id); s.follow(raw) })
@@ -80,8 +82,8 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)
 	}
-	body := primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.look.Canvas))
-	return primitives.Box(p.tabs, primitives.Expanded(body)).Background(widget.Hex(s.look.Canvas))
+	p.body = primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
+	return primitives.Box(p.tabs, primitives.Expanded(p.body)).Background(widget.Hex(s.look.Canvas))
 }
 
 func (s *shell) activatePane(id int) {
