@@ -139,3 +139,11 @@ Reviewed 2 closed beads (`lens-l3h`, `lens-pxl.9`).
 - Skipped: `lens-l3h` (manual Microsoft Word desktop verification task with no recorded notes, design, or matching commits).
 - Git evidence used: commits `d5b5ea9` (`internal/session/panes.go`, `internal/ui/pair.go`, `cmd/pairti-lense/main_panes.go`) and `3c7682b` (`cmd/pairti-lense/main_docs.go`).
 - Updated: `wiki/topics/ui-layout-and-surfaces.md`.
+
+
+
+## [2026-12-04T09:05:00+11:00] learn
+Reviewed 1 closed bead (`lens-pxl.11`).
+- Wiki-worthy: `lens-pxl.11` (multi-window external `.md` open routing on macOS via per-process Unix sockets in `/tmp/lens-open-<uid>-<hash>/`, `routing.lock` `flock` serialization across discovery/delivery/child startup, ownership ranking for open buffers / longest project root / cold-start windows, `--standalone-document` ephemeral configDir + shared theme/router pool, symlink-aware `externalPath`, `includeExternalFile` ancestor injection, and `Sidebar.RevealSelected(root)` with `revealPending` deferral and `selectedRoot` disambiguation).
+- Git evidence used: commit `1ce1338` (`cmd/pairti-lense/main_external_darwin.go`, `cmd/pairti-lense/main_external_open.go`, `cmd/pairti-lense/startup_native.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`, `internal/ui/sidebar.go`).
+- Updated: `wiki/topics/macos-native-integration.md`.
