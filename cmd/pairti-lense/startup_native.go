@@ -115,6 +115,8 @@ func main() {
 	defer s.watch.Close()
 	s.syncWatch()
 	s.wake = gogpuApp.RequestRedraw
+	s.diagramWorker = ui.NewDiagramWorker(s.wake)
+	defer s.diagramWorker.Close()
 	report.WatchTransfer(s.wake)
 	go func() {
 		if _, err := report.Bin(); err != nil {

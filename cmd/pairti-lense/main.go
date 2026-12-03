@@ -91,6 +91,7 @@ type consolePanel interface {
 }
 
 type shell struct {
+	diagramWorker *ui.DiagramWorker
 	documentPane
 	panes  map[int]*documentPane
 	layout *session.Pane
@@ -852,6 +853,13 @@ func (s *shell) syncAction() {
 }
 
 func (s *shell) tick(ctx widget.Context) {
+	if s.diagramWorker != nil && s.diagramWorker.Changed() {
+		for _, id := range s.layoutTree().Leaves() {
+			if page := s.paneAt(id).page; page != nil {
+				page.RefreshPendingDiagrams()
+			}
+		}
+	}
 	if msg, changed := report.Transfer(); changed {
 		s.transfer = msg
 		s.writeFooter()

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -40,20 +41,23 @@ const (
 type Page struct {
 	anchor Passage
 	widget.WidgetBase
-	wrapWidth   float32
-	lineNumbers bool
-	blocks      []doc.Block
-	lines       []rendered
-	theme       theme.Theme
-	dir         string
-	path        string
-	pics        map[string]*cachedPic
-	remoteLeft  int
-	diagrams    map[string]diagramHit
-	hits        []linkHit
+	wrapWidth       float32
+	lineNumbers     bool
+	blocks          []doc.Block
+	lines           []rendered
+	theme           theme.Theme
+	dir             string
+	path            string
+	pics            map[string]*cachedPic
+	remoteLeft      int
+	diagramWorker   *DiagramWorker
+	waitingDiagrams bool
+	diagrams        map[string]diagramHit
+	hits            []linkHit
 	// measure is the width of a run in the face that draws it. Layout before
 	// the first draw uses a stand-in. A short stand-in lets the line run
 	// under the scrollbar.
+	widths   map[runWidthKey]float32
 	measure  func(text string, size float32, bold bool, family string) float32
 	follow   func(string)
 	buf      *edit.Buffer
@@ -75,8 +79,10 @@ type linkHit struct {
 }
 
 type diagramHit struct {
-	img image.Image
-	err error
+	job    *diagramJob
+	fitted image.Image
+	img    image.Image
+	err    error
 }
 
 type piece struct {
@@ -269,6 +275,7 @@ func (p *Page) SetSource(dir string, blocks []doc.Block) {
 		p.frontExpanded = false
 	}
 	p.dir = dir
+	p.widths = nil
 	p.pics = nil
 	p.diagrams = nil
 	p.remoteLeft = maxRemote
@@ -764,6 +771,7 @@ func (p *Page) toggleDetails() {
 func (p *Page) Children() []widget.Widget { return nil }
 
 func (p *Page) layoutBlocks(width float32) []rendered {
+	p.waitingDiagrams = false
 	th := p.theme
 	var lines []rendered
 	last := 0
@@ -1116,9 +1124,9 @@ func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered 
 	}
 	diagramNote := ""
 	if b.Kind == "code" {
-		img, note, ok := p.diagramOf(b)
+		img, note, ok := p.diagramOf(b, width)
 		if ok && img != nil {
-			return p.diagramFigure(b, img, width, before)
+			return []rendered{{img: img, imgW: float32(img.Bounds().Dx()), imgH: float32(img.Bounds().Dy()), before: before, num: b.Line}}
 		}
 		diagramNote = note
 	}
@@ -1238,7 +1246,14 @@ func (p *Page) layoutFront(b doc.Block, th theme.Theme, width float32) []rendere
 	return out
 }
 
-func (p *Page) diagramOf(b doc.Block) (image.Image, string, bool) {
+// CopyDiagramCache reuses immutable bitmaps when splitting the same draft.
+func (p *Page) CopyDiagramCache(source *Page) {
+	if source != nil && p.buf != nil && p.buf == source.buf {
+		p.diagrams = maps.Clone(source.diagrams)
+	}
+}
+
+func (p *Page) diagramOf(b doc.Block, width float32) (image.Image, string, bool) {
 	if !diagram.Known(b.Marker) || strings.TrimSpace(b.Text) == "" {
 		return nil, "", false
 	}
@@ -1247,16 +1262,43 @@ func (p *Page) diagramOf(b doc.Block) (image.Image, string, bool) {
 		p.diagrams = map[string]diagramHit{}
 	}
 	hit, ok := p.diagrams[key]
-	if !ok {
+	if !ok && p.diagramWorker != nil {
+		hit.job = p.diagramWorker.submit(b.Marker, b.Text)
+		if hit.job == nil {
+			p.waitingDiagrams = true
+			return nil, "", true
+		}
+		p.diagrams[key] = hit
+	} else if !ok {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		hit.img, hit.err = diagram.Render(ctx, b.Marker, b.Text)
 		cancel()
 		p.diagrams[key] = hit
 	}
+	if hit.job != nil {
+		select {
+		case <-hit.job.ready:
+			hit.img, hit.err = hit.job.img, hit.job.err
+			hit.job = nil
+			p.diagrams[key] = hit
+		default:
+			p.waitingDiagrams = true
+			return nil, "", true
+		}
+	}
 	if hit.err != nil || hit.img == nil {
 		return nil, diagramNote(hit.err), true
 	}
-	return hit.img, "", true
+	bounds := hit.img.Bounds()
+	w, h := fitPicture(bounds.Dx(), bounds.Dy(), max(48, width), diagramMaxH)
+	if w == bounds.Dx() && h == bounds.Dy() {
+		return hit.img, "", true
+	}
+	if hit.fitted == nil || hit.fitted.Bounds().Dx() != w || hit.fitted.Bounds().Dy() != h {
+		hit.fitted = scalePicture(hit.img, w, h)
+		p.diagrams[key] = hit
+	}
+	return hit.fitted, "", true
 }
 
 func (p *Page) codeRows(b doc.Block) [][]doc.Span {
@@ -1357,23 +1399,6 @@ func diagramNote(err error) string {
 		return missing.Error()
 	}
 	return "diagram failed"
-}
-
-func (p *Page) diagramFigure(b doc.Block, img image.Image, width, before float32) []rendered {
-	maxW := width
-	if maxW < 48 {
-		maxW = 48
-	}
-	// Fit the width only. A height cap crushes a wide diagram and the labels go soft.
-	fw, fh := fitPicture(img.Bounds().Dx(), img.Bounds().Dy(), maxW, diagramMaxH)
-	fitted := scalePicture(img, fw, fh)
-	return []rendered{{
-		img:    fitted,
-		imgW:   float32(fitted.Bounds().Dx()),
-		imgH:   float32(fitted.Bounds().Dy()),
-		before: before,
-		num:    b.Line,
-	}}
 }
 
 func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before float32, color widget.Color, forceBold bool, fill widget.Color, face string) []rendered {
@@ -1562,9 +1587,28 @@ func (p *Page) pieceWidth(pc piece) float32 {
 	return p.advText(pc.text, pc.size, pc.bold, pc.family)
 }
 
+type runWidthKey struct {
+	text, family string
+	size         float32
+	bold         bool
+}
+
 func (p *Page) advText(text string, size float32, bold bool, family string) float32 {
 	if p.measure != nil {
-		return p.measure(text, size, bold, family)
+		key := runWidthKey{text, family, size, bold}
+		if w, ok := p.widths[key]; ok {
+			return w
+		}
+		w := p.measure(text, size, bold, family)
+		if len(text) <= 256 {
+			if p.widths == nil || len(p.widths) >= 8192 {
+				p.widths = make(map[runWidthKey]float32)
+			}
+			// A cached word should not retain the entire old paragraph after an edit.
+			key.text = strings.Clone(text)
+			p.widths[key] = w
+		}
+		return w
 	}
 	// Courier runs wider than Inter. A half-em stand-in puts the end of a
 	// code chip under the scrollbar.

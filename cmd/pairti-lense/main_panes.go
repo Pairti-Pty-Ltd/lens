@@ -55,6 +55,7 @@ func (s *shell) initPane(id int) {
 	if p.editor == nil {
 		p.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
 	}
+	p.page.SetDiagramWorker(s.diagramWorker)
 	p.page.SetTheme(s.look)
 	p.editor.SetTheme(s.look)
 	p.page.SetLineNumbers(s.formattedNumbers)
@@ -122,6 +123,9 @@ func (s *shell) divide(i int, down bool) {
 	}
 	s.focus = id
 	s.loadPane(id)
+	if same && p.page != nil {
+		p.page.CopyDiagramCache(source.page)
+	}
 	if same && anchor.Line > 0 {
 		if s.docs[i].editing {
 			p.editor.RestorePassage(anchor)
