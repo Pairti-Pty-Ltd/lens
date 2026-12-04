@@ -35,12 +35,12 @@ type File struct {
 
 type Watch struct{}
 
-func New(func()) *Watch                      { return &Watch{} }
-func (*Watch) Close()                        {}
-func (*Watch) Stats() Stats                  { return Stats{} }
-func (*Watch) Reconcile()                    {}
-func (*Watch) SimulateDroppedEvents()        {}
-func (*Watch) Documents(map[string]string)   {}
-func (*Watch) Observed(string, File)         {}
-func (*Watch) Tree([]string)                 {}
-func (*Watch) Take() Changes                 { return Changes{} }
+func New(func()) *Watch                    { return &Watch{} }
+func (*Watch) Close()                      {}
+func (*Watch) Stats() Stats                { return Stats{} }
+func (*Watch) Reconcile()                  {}
+func (*Watch) SimulateDroppedEvents()      {}
+func (*Watch) Documents(map[string]string) {}
+func (*Watch) Observed(string, File)       {}
+func (*Watch) Tree([]string)               {}
+func (*Watch) Take() Changes               { return Changes{} }
