@@ -32,8 +32,9 @@ type ToolBar struct {
 }
 
 type toolSpan struct {
-	name string
-	x    float32
+	name     string
+	x        float32
+	disabled bool
 }
 
 // NewToolBar returns the icon row.
@@ -73,6 +74,19 @@ func (b *ToolBar) Layout(widget.Context, geometry.Constraints) geometry.Size {
 	return geometry.Sz(w, toolSlot)
 }
 
+// TickAnimation checks shell-owned command state before the compositor decides
+// whether it can reuse the toolbar texture.
+func (b *ToolBar) TickAnimation(widget.Context) {
+	for i := range b.spans {
+		sp := &b.spans[i]
+		disabled := b.available != nil && !b.available(sp.name)
+		if disabled != sp.disabled {
+			sp.disabled = disabled
+			b.SetNeedsRedraw(true)
+		}
+	}
+}
+
 // Draw paints a 16px icon, or the short mark, in each slot.
 func (b *ToolBar) Draw(_ widget.Context, canvas widget.Canvas) {
 	if !b.IsVisible() {
@@ -84,7 +98,7 @@ func (b *ToolBar) Draw(_ widget.Context, canvas widget.Canvas) {
 		if sp.name == b.active {
 			muted = rgb(b.theme.Accent)
 		}
-		if b.available != nil && !b.available(sp.name) {
+		if sp.disabled {
 			muted.A *= 0.35
 		}
 		t := b.tools[i]
@@ -170,7 +184,7 @@ func (b *ToolBar) measure() []toolSpan {
 		if t.Gap && len(spans) > 0 {
 			x += 10
 		}
-		spans = append(spans, toolSpan{name: t.Name, x: x})
+		spans = append(spans, toolSpan{name: t.Name, x: x, disabled: b.available != nil && !b.available(t.Name)})
 		x += toolSlot
 	}
 	return spans

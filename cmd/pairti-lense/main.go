@@ -162,6 +162,7 @@ type shell struct {
 	railSplit *ui.Split
 	cmdLine   *ui.CommandLine
 	console   consolePanel
+	toolbar   *primitives.BoxWidget
 	tools     *ui.ToolBar
 	exportBtn *ui.ToolBar
 	sheet     *ui.ExportSheet
@@ -932,9 +933,28 @@ func (s *shell) tick(ctx widget.Context) {
 	if s.console != nil && s.console.Pump() {
 		edited = true
 	}
+	if s.syncChromeLayers() {
+		edited = true
+	}
 	if edited {
 		ctx.Invalidate()
 	}
+}
+
+// The native compositor places child textures above the root texture. Paint
+// chrome into the root while a Lens overlay is drawn there, to keep its z-order.
+func (s *shell) syncChromeLayers() bool {
+	if runtime.GOOS != "darwin" || s.toolbar == nil {
+		return false
+	}
+	cache := !s.menuModal() && !ui.TooltipVisible()
+	side := cache && s.split.Shown()
+	if s.toolbar.IsRepaintBoundary() == cache && s.pane.IsRepaintBoundary() == side {
+		return false
+	}
+	s.toolbar.SetRepaintBoundary(cache)
+	s.pane.SetRepaintBoundary(side)
+	return true
 }
 
 func (s *shell) onDisk(text string) bool {
@@ -2243,8 +2263,7 @@ func (s *shell) build() widget.Widget {
 		railBtn,
 	).SetDirection(primitives.DirectionHorizontal).Padding(4).Gap(12).Background(widget.Hex(s.look.Surface))
 
-	// The toolkit default step is 40. Trackpad deltas are already in points,
-	// so 40 makes the page jump. 12 matches the file list and the editor.
+	s.toolbar = toolbar
 	sideW := float32(280)
 	if s.boot.Sidebar >= 120 && s.boot.Sidebar <= 2000 {
 		sideW = s.boot.Sidebar

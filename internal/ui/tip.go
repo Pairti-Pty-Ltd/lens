@@ -38,6 +38,9 @@ func clearTip() bool {
 	return true
 }
 
+// TooltipVisible reports whether the window root is painting a hover label.
+func TooltipVisible() bool { return live.on }
+
 func tipText() string {
 	if !live.on {
 		return ""
