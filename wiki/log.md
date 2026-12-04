@@ -172,3 +172,10 @@ New: mcp-setup.md
 Synced wiki with new `doc/mcp-setup.md` (macOS menu-bar **MCP connection** address/bearer token capture, loopback streamable HTTP `/mcp` setup for Codex CLI, Claude Code, Grok Build CLI, local bots, and cloud/containerized client boundaries for Claude.ai, ChatGPT Secure MCP Tunnel, and hosted bots).
 Created: `wiki/topics/mcp-client-setup.md`.
 Updated: `wiki/entities/local-agent-mcp.md`, `wiki/overview.md`, `wiki/index.md`.
+
+## [2026-12-04T03:51:05.665456+00:00] scan
+Changed: mcp-setup.md
+
+## [2026-12-04T14:52:00+11:00] maintain
+Synced wiki with updated `doc/mcp-setup.md` (added Anthropic Claude.ai remote MCP and OpenAI ChatGPT custom MCP documentation URLs, plus local bot MCP-client process check and tool-listing verification).
+Updated: `wiki/topics/mcp-client-setup.md`.

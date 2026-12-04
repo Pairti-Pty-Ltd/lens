@@ -34,13 +34,13 @@ How to connect local CLI agents, bots, and cloud-hosted MCP clients to [[Local A
   - Register: `grok mcp add --scope user --transport http lens "$LENS_URL" --header "Authorization: Bearer $LENS_TOKEN"`
   - Verify tools (`document`, `apply_edit`) with `grok mcp list-tools lens`. The `Authorization` header is persisted in user configuration.
 - **Local bots & other MCP-capable hosts**:
-  - If a Grok bot runs Grok Build on the same Mac under the user's account, use the Grok Build CLI steps.
-  - For other local MCP-capable hosts, select **streamable HTTP**, paste the Lens URL, and set `Authorization: Bearer <token>`.
+  - Check which process runs the bot's MCP client. If it runs Grok Build on the same Mac under the user's account, use the Grok Build CLI steps.
+  - For other local MCP-capable hosts, select **streamable HTTP**, paste the Lens URL, set `Authorization: Bearer <token>`, and ask the bot to list its Lens tools.
 
 ### Cloud, Hosted, and Containerized Clients
 Lens exposes only a local loopback endpoint on the Mac; remote or isolated hosts cannot reach it directly:
-- **Claude.ai custom connectors**: Connect from Anthropic's cloud and require a reachable HTTPS endpoint.
-- **ChatGPT web**: Connects from OpenAI's cloud; eligible workspaces require an administrator to configure OpenAI's Secure MCP Tunnel supplying Lens's bearer header, then add the tunneled server as a custom MCP connection.
+- **Claude.ai custom connectors**: Connect from Anthropic's cloud and require a reachable HTTPS service (see Anthropic's guide: `https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp`).
+- **ChatGPT web**: Connects from OpenAI's cloud; eligible workspaces require an administrator to configure OpenAI's Secure MCP Tunnel supplying Lens's bearer header, then add the tunneled server as a custom MCP connection (see OpenAI's guide: `https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt`).
 - **Hosted or containerized bots**: Containers and remote hosts have their own loopback interface and require an operator-managed private connection back to the Mac; configuration format depends on the bot host.
 
 ## Decisions & Tradeoffs
