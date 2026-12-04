@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/gogpu/gpucontext"
+
+	"pairti-lense/internal/ui"
 )
 
 // GoGPU's Darwin event loop queues a physical key and printable text before
@@ -42,6 +44,19 @@ func (s *shell) menuEventSource(source gpucontext.EventSource) gpucontext.EventS
 		}
 	}
 	return input
+}
+
+// The UI bridge drops DeltaMode and treats every delta as wheel ticks.
+// Convert precise gestures before that boundary so one point moves one point.
+func (in *menuInput) OnScrollEvent(fn func(gpucontext.ScrollEvent)) {
+	in.desktopInput.OnScrollEvent(func(ev gpucontext.ScrollEvent) {
+		if ev.DeltaMode == gpucontext.ScrollDeltaPixel {
+			ev.DeltaX /= ui.WheelStep
+			ev.DeltaY /= ui.WheelStep
+			ev.DeltaMode = gpucontext.ScrollDeltaLine
+		}
+		fn(ev)
+	})
 }
 
 func (in *menuInput) OnKeyPress(fn func(gpucontext.Key, gpucontext.Modifiers)) {

@@ -77,7 +77,7 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	p.tabs = ui.NewTabs(func(i int) { s.showPane(id, i) }, s.closeDoc, func(i int) { s.activatePane(id); s.splitDoc(i) })
 	p.tabs.OnMenu(func(i int, at geometry.Point) { s.activatePane(id); s.showTabMenu(i, at) })
 	p.tabs.SetTheme(s.look)
-	view := scrollview.New(ui.ScrollInset(p.page), scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(12), scrollview.ScrollYSignal(p.scroll), scrollview.PainterOpt(ui.ScrollPainter{}))
+	view := scrollview.New(ui.ScrollInset(p.page), scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(ui.WheelStep), scrollview.ScrollYSignal(p.scroll), scrollview.PainterOpt(ui.ScrollPainter{}))
 	p.frame = ui.NewFrame(view, p.editor)
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)

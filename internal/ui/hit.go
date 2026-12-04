@@ -1,14 +1,16 @@
 package ui
 
+// WheelStep is the distance in logical pixels for one wheel tick.
+const WheelStep = 8
+
 // WheelScroll turns a wheel delta into a sidebar scroll change.
 // natural is macOS natural scrolling: the list moves with the gesture.
 // A positive result reveals rows below.
 func WheelScroll(deltaY float32, natural bool) float32 {
-	const speed = 12
 	if natural {
-		return deltaY * speed
+		return deltaY * WheelStep
 	}
-	return -deltaY * speed
+	return -deltaY * WheelStep
 }
 
 // RowIndex is the row under localY. top is the list's top in the same

@@ -219,7 +219,7 @@ func (s *shell) showDiff(hash, rel string) {
 	view.SetTheme(s.look)
 	view.SetMessage("Loading changes…")
 	scroll := scrollview.New(ui.ScrollInset(view),
-		scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(12),
+		scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(ui.WheelStep),
 		scrollview.PainterOpt(ui.ScrollPainter{}))
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan comparisonResult, 1)
