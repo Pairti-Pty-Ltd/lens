@@ -1,9 +1,9 @@
 ---
 title: Local Agent MCP
 type: entity
-sources: [doc:///concept.md, doc:///viewer-plan.md]
-related: [entities/pairti-lens.md, entities/lens-editor.md, topics/viewer-verification-plan.md]
-updated: 2026-11-28
+sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///mcp-setup.md]
+related: [entities/pairti-lens.md, entities/lens-editor.md, topics/mcp-client-setup.md, topics/viewer-verification-plan.md]
+updated: 2026-12-04
 ---
 
 # Local Agent MCP
@@ -16,6 +16,8 @@ On desktop, [[Pairti Lens]] exposes a local MCP server (`internal/agent`) so cod
   - `apply_edit` — applies an edit given the target path and expected text.
 - **Stale-edit protection**: If the writer has switched documents or revised the target passage since `document` was read, `apply_edit` refuses the stale edit.
 - **Draft-first integration**: A successful `apply_edit` appears in the open focused buffer as a single undoable step. Disk contents stay untouched until the writer explicitly saves.
+- **Transport and auth**: Exposes a loopback-only streamable HTTP endpoint at `/mcp` on the running Lens window's port, authenticated with an `Authorization: Bearer <token>` header. On macOS, the address and bearer token are copied from the menu-bar icon → **MCP connection** popover (**Copy address** / **Copy bearer token**).
+- **Active-tab targeting**: Switching tabs in Lens immediately changes which note `document` and `apply_edit` target.
 - **Coexistence with direct disk writes**: Agents or external editors may also write directly to disk. Clean buffers reload after the write settles; dirty buffers preserve the writer's draft and surface the external change for reconciliation.
 
 ## How It Works
@@ -24,4 +26,5 @@ An agent revising a paragraph reads the focused buffer via `document`, then call
 ## Relationships
 - Mutates the in-memory buffer of [[Lens Editor]] as a single undo step.
 - Part of the desktop [[Pairti Lens]] workflow in a shared Git checkout.
+- Client registration and local/cloud connectivity workflows are documented in [[MCP Client Setup]].
 - Verified under **Agent edits on desktop** and **External changes** in [[Viewer Verification Plan]].

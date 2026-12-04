@@ -163,3 +163,12 @@ Reviewed 1 closed bead (`lens-pxl.12`).
 - Wiki-worthy: `lens-pxl.12` (document-scoped semantic `theme.ReadingPreset` overlay in `internal/theme/reading.go` with `Configured`, `Paper`, and `HighContrast` presets preserving typography/zoom; pane-only scoping in `cmd/pairti-lense/main.go` and `cmd/pairti-lense/main_panes.go`; View menu wiring in `cmd/pairti-lense/main_menu.go`; and WCAG contrast matrix test `TestReadingPresetContrast` in `internal/theme/reading_test.go`).
 - Git evidence used: commit `2dcbfa5` on branch `lens-pxl-12-reading-themes` (`internal/theme/reading.go`, `internal/theme/reading_test.go`, `cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_menu.go`, `cmd/pairti-lense/main_panes.go`).
 - Updated: `wiki/topics/ui-layout-and-surfaces.md`.
+
+## [2026-12-04T03:45:47.783742+00:00] scan
+New: mcp-setup.md
+
+
+## [2026-12-04T14:47:00+11:00] maintain
+Synced wiki with new `doc/mcp-setup.md` (macOS menu-bar **MCP connection** address/bearer token capture, loopback streamable HTTP `/mcp` setup for Codex CLI, Claude Code, Grok Build CLI, local bots, and cloud/containerized client boundaries for Claude.ai, ChatGPT Secure MCP Tunnel, and hosted bots).
+Created: `wiki/topics/mcp-client-setup.md`.
+Updated: `wiki/entities/local-agent-mcp.md`, `wiki/overview.md`, `wiki/index.md`.

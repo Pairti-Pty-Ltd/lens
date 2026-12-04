@@ -1,9 +1,9 @@
 ---
 title: Pairti Lens Wiki Overview
 type: overview
-sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///export-plan.md, doc:///editor-keymap.md]
-related: [entities/pairti-lens.md, entities/gogpu.md, entities/typst.md, entities/lens-editor.md, entities/local-agent-mcp.md, topics/single-compile-rendering.md, topics/viewer-verification-plan.md, topics/macos-native-integration.md, topics/browser-wasm-editor.md, topics/report-brand-packs.md]
-updated: 2026-11-28
+sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///export-plan.md, doc:///editor-keymap.md, doc:///mcp-setup.md]
+related: [entities/pairti-lens.md, entities/gogpu.md, entities/typst.md, entities/lens-editor.md, entities/local-agent-mcp.md, topics/single-compile-rendering.md, topics/viewer-verification-plan.md, topics/macos-native-integration.md, topics/mcp-client-setup.md, topics/browser-wasm-editor.md, topics/report-brand-packs.md]
+updated: 2026-12-04
 ---
 
 # Pairti Lens — Project Overview
@@ -19,4 +19,4 @@ updated: 2026-11-28
 
 ## Key Starting Points
 - **Entities**: [[Pairti Lens]], [[GoGPU]], [[Typst]], [[lens.toml]], [[Library and Projects]], [[Goldmark and Markdown]], [[Lens Editor]], [[Local Agent MCP]], [[Embedded Shell]]
-- **Topics**: [[Single-Compile Rendering]], [[Viewer Verification Plan]], [[Editor Keymap and Modes]], [[UI Layout and Surfaces]], [[macOS Native Integration]], [[Browser WASM Editor]], [[Report Brand Packs]]
+- **Topics**: [[Single-Compile Rendering]], [[Viewer Verification Plan]], [[Editor Keymap and Modes]], [[UI Layout and Surfaces]], [[macOS Native Integration]], [[MCP Client Setup]], [[Browser WASM Editor]], [[Report Brand Packs]]
