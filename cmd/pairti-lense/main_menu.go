@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -64,6 +66,8 @@ func (s *shell) menuCommands() []menuCommand {
 		tool("View", "Show Shell", "Shell", "", 0, func() bool { return s.console != nil && s.console.Open() }),
 		{"View", "Zoom In", "=", menuCommandKey, func() { s.zoom(1) }, func() bool { return s.zoomIndex < theme.ZoomCount()-1 }, nil},
 		{"View", "Zoom Out", "-", menuCommandKey, func() { s.zoom(-1) }, func() bool { return s.zoomIndex > 0 }, nil},
+		{"View", "Larger Images", "", 0, func() { s.scaleImages(1) }, func() bool { return s.imgScaleIndex < theme.ImageScaleCount()-1 }, nil},
+		{"View", "Smaller Images", "", 0, func() { s.scaleImages(-1) }, func() bool { return s.imgScaleIndex > 0 }, nil},
 		tool("Go", "Back", "Back", "[", menuCommandKey, nil),
 		tool("Go", "Forward", "Forward", "]", menuCommandKey, nil),
 		{"Go", "Previous Tab", "\t", menuControl | menuShift, func() { s.cycleTab(-1) }, tabs, nil},
@@ -72,7 +76,7 @@ func (s *shell) menuCommands() []menuCommand {
 		{"Go", "Project Files", "", 0, func() { s.goToSidebar(ui.SideFiles) }, nil, nil},
 		{"Go", "History", "", 0, func() { s.goToSidebar(ui.SideHistory) }, nil, nil},
 	}
-	for _, preset := range []theme.ReadingPreset{theme.Configured, theme.Paper, theme.HighContrast} {
+	for _, preset := range []theme.ReadingPreset{theme.Configured, theme.Graphite, theme.Paper, theme.HighContrast} {
 		label := string(preset)
 		if preset == theme.Configured {
 			label = "Configured"
@@ -80,7 +84,15 @@ func (s *shell) menuCommands() []menuCommand {
 		commands = append(commands, menuCommand{group: menuGroup("View", "Reading Theme"), title: label,
 			run: func() {
 				s.readingPreset = preset
+				if s.applyChrome != nil {
+					s.applyChrome(s.workspaceTheme())
+				}
 				s.applyType()
+				if s.saveReadingTheme != nil {
+					if err := s.saveReadingTheme(label); err != nil {
+						s.showMessage("Could not save reading theme: " + err.Error())
+					}
+				}
 				s.redraw()
 			},
 			checked: func() bool { return s.readingPreset == preset },
@@ -118,18 +130,76 @@ func (s *shell) cycleTab(step int) {
 }
 
 func (s *shell) openKeymap() {
-	exe, err := os.Executable()
-	if err == nil {
-		path := filepath.Join(filepath.Dir(exe), "..", "Resources", "editor-keymap.md")
-		if !isFile(path) {
-			path = filepath.Join("doc", "editor-keymap.md") // go run from the checkout
-		}
-		err = exec.Command("open", "-a", "TextEdit", path).Run()
-	}
+	err := openHelpFile("editor-keymap.md")
 	if err != nil {
 		s.line3.Set("Editor keymap: " + err.Error())
 		s.writeFooter()
 	}
+}
+
+func openHelpFile(name string) error {
+	path, err := helpFilePath(name)
+	if err != nil {
+		return err
+	}
+	return exec.Command("open", "-a", "TextEdit", path).Run()
+}
+
+func helpFilePath(name string) (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(filepath.Dir(exe), "..", "Resources", name)
+	if !isFile(path) {
+		path = filepath.Join("doc", name)
+	}
+	return filepath.Abs(path)
+}
+
+func (s *shell) openMCPGuide() error {
+	source, err := helpFilePath("mcp-setup.md")
+	if err != nil {
+		return err
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	return s.openGuideTab(source, filepath.Join(cache, "pairti-lense", "guides"))
+}
+
+// Keep edits outside the signed bundle. A new edition gets its own working copy.
+func (s *shell) openGuideTab(source, cache string) error {
+	body, err := os.ReadFile(source)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(cache, fmt.Sprintf("%x", sha256.Sum256(body)))
+	name := filepath.Base(source)
+	path := filepath.Join(dir, name)
+	if !isFile(path) {
+		if err := os.MkdirAll(cache, 0700); err != nil {
+			return err
+		}
+		tmp, err := os.MkdirTemp(cache, ".guide-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		if err := os.WriteFile(filepath.Join(tmp, name), body, 0600); err != nil {
+			return err
+		}
+		if err := os.Rename(tmp, dir); err != nil && !isFile(path) {
+			return err
+		}
+	}
+	s.openPath(path)
+	if s.docPath != path {
+		return fmt.Errorf("could not open %s", name)
+	}
+	s.focusDoc()
+	return nil
 }
 
 // Keep all tabs open when a writer cancels closing an unsaved document.
@@ -179,7 +249,7 @@ func (s *shell) installMenus(app *gogpu.App) {
 		if refresh == nil {
 			app.PrimaryWindow().SetOnClose(s.canCloseWindow)
 			var err error
-			refresh, err = bindMenuItems(commands)
+			refresh, err = bindMenuItems(commands, func() bool { return s.workspaceTheme().Light() })
 			if err != nil {
 				log.Printf("menu state: %v", err)
 				return

@@ -2,4 +2,4 @@
 
 package main
 
-func bindMenuItems([]menuCommand) (func(), error) { return func() {}, nil }
+func bindMenuItems([]menuCommand, func() bool) (func(), error) { return func() {}, nil }

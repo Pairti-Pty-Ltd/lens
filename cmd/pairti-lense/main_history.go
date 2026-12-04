@@ -216,7 +216,7 @@ func (s *shell) showDiff(hash, rel string) {
 	}
 	s.closeDiff()
 	view := ui.NewDiffView()
-	view.SetTheme(s.look)
+	view.SetTheme(s.workspaceTheme())
 	view.SetMessage("Loading changes…")
 	scroll := scrollview.New(ui.ScrollInset(view),
 		scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(ui.WheelStep),

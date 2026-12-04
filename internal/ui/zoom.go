@@ -3,28 +3,68 @@ package ui
 import (
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/widget"
 
 	"pairti-lense/internal/theme"
 )
 
-const zoomMid = float32(88)
+const (
+	zoomMid     = float32(88)
+	imgScaleMid = float32(72)
+)
 
-// Zoom is the reading-size control: smaller, the current stop, larger.
+// Zoom is a stepped scale control: smaller, the current stop, larger.
 // It uses the same track as Formatted / Raw. on receives -1 or 1.
 type Zoom struct {
 	widget.WidgetBase
-	theme theme.Theme
-	label string
-	on    func(int)
+	theme  theme.Theme
+	label  string
+	on     func(int)
+	midW   float32
+	glyph  icon.IconData
+	outTip string
+	inTip  string
+	midTip string
 }
 
-// NewZoom returns a control showing 100%.
+// NewZoom returns a page reading-size control showing 100%.
 func NewZoom(on func(int)) *Zoom {
-	z := &Zoom{theme: theme.Pairti(), label: "100%", on: on}
+	z := &Zoom{
+		theme:  theme.Pairti(),
+		label:  "100%",
+		on:     on,
+		midW:   zoomMid,
+		outTip: "Zoom out",
+		inTip:  "Zoom in",
+	}
 	z.SetVisible(true)
 	z.SetEnabled(true)
 	return z
+}
+
+// NewImageScale returns an image scale control showing 100% with an image icon.
+func NewImageScale(on func(int)) *Zoom {
+	z := &Zoom{
+		theme:  theme.Pairti(),
+		label:  "100%",
+		on:     on,
+		midW:   imgScaleMid,
+		glyph:  iconImage,
+		outTip: "Smaller images",
+		inTip:  "Larger images",
+		midTip: "Image scale",
+	}
+	z.SetVisible(true)
+	z.SetEnabled(true)
+	return z
+}
+
+func (z *Zoom) midWidth() float32 {
+	if z.midW > 0 {
+		return z.midW
+	}
+	return zoomMid
 }
 
 // SetTheme replaces the colours. The label stays at 13pt so the control does not grow.
@@ -47,7 +87,7 @@ func (z *Zoom) Label() string { return z.label }
 
 // Layout is minus, the label, and plus.
 func (z *Zoom) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
-	return c.Constrain(geometry.Sz(toolSlot*2+zoomMid, toolSlot))
+	return c.Constrain(geometry.Sz(toolSlot*2+z.midWidth(), toolSlot))
 }
 
 // Draw paints the track, the current stop, and the two steps.
@@ -59,8 +99,9 @@ func (z *Zoom) Draw(_ widget.Context, canvas widget.Canvas) {
 	if b.Width() < 2 || b.Height() < 2 {
 		return
 	}
+	mw := z.midWidth()
 	canvas.DrawRoundRect(b, rgb(z.theme.CodeFill), 6)
-	mid := geometry.NewRect(b.Min.X+toolSlot, b.Min.Y, zoomMid, b.Height())
+	mid := geometry.NewRect(b.Min.X+toolSlot, b.Min.Y, mw, b.Height())
 	canvas.DrawRoundRect(mid, rgba(z.theme.Selection), 6)
 	canvas.StrokeRoundRect(b, rgb(z.theme.Rule), 6, 1)
 	rule := rgb(z.theme.Rule)
@@ -70,6 +111,16 @@ func (z *Zoom) Draw(_ widget.Context, canvas widget.Canvas) {
 	z.mark(canvas, mid.Max.X, "+")
 	ink := rgb(z.theme.Ink)
 	tw := textWidth(canvas, z.label, 13, ink, false, z.theme.UIFont)
+	if len(z.glyph.Ops) > 0 {
+		const iconW, iconGap = float32(14), float32(4)
+		x := mid.Min.X + (mid.Width()-(iconW+iconGap+tw))/2
+		if x < mid.Min.X+4 {
+			x = mid.Min.X + 4
+		}
+		icon.Draw(canvas, z.glyph, geometry.NewRect(x, b.Min.Y+(b.Height()-iconW)/2, iconW, iconW), rgb(z.theme.Muted))
+		drawFace(canvas, z.label, geometry.NewRect(x+iconW+iconGap, b.Min.Y+4, tw+2, b.Height()-8), 13, ink, false, z.theme.UIFont)
+		return
+	}
 	x := mid.Min.X + (mid.Width()-tw)/2
 	if x < mid.Min.X+2 {
 		x = mid.Min.X + 2
@@ -99,11 +150,12 @@ func (z *Zoom) Event(ctx widget.Context, e event.Event) bool {
 		return false
 	}
 	local := me.Position.X - z.Bounds().Min.X
+	mw := z.midWidth()
 	dir := 0
 	switch {
 	case local < toolSlot:
 		dir = -1
-	case local >= toolSlot+zoomMid:
+	case local >= toolSlot+mw:
 		dir = 1
 	}
 	if dir != 0 && z.on != nil {
@@ -128,14 +180,18 @@ func (z *Zoom) hover(ctx widget.Context, e event.Event) bool {
 	if !over {
 		return false
 	}
+	mw := z.midWidth()
 	label := z.label
+	if z.midTip != "" {
+		label = z.midTip + " " + z.label
+	}
 	x := toolSlot
-	w := zoomMid
+	w := mw
 	switch {
 	case local.X < toolSlot:
-		label, x, w = "Zoom out", 0, toolSlot
-	case local.X >= toolSlot+zoomMid:
-		label, x, w = "Zoom in", toolSlot+zoomMid, toolSlot
+		label, x, w = z.outTip, 0, toolSlot
+	case local.X >= toolSlot+mw:
+		label, x, w = z.inTip, toolSlot+mw, toolSlot
 	}
 	origin := screenOrigin(z)
 	offerTip(ctx, z.theme, label, geometry.NewRect(origin.X+x, origin.Y, w, toolSlot))

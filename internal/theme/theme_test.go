@@ -70,6 +70,34 @@ func TestWriteZoomKeepsInk(t *testing.T) {
 	}
 }
 
+func TestWriteImageScaleKeepsZoomAndInk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pairti-lense", "theme.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{\"ink\":\"#112233\",\"zoom\":\"125%\"}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteImageScale(path, "50%"); err != nil {
+		t.Fatal(err)
+	}
+	scale, err := ReadImageScale(path)
+	if err != nil || scale != "50%" {
+		t.Fatalf("imageScale %q %v", scale, err)
+	}
+	zoom, err := ReadZoom(path)
+	if err != nil || zoom != "125%" {
+		t.Fatalf("zoom %q %v", zoom, err)
+	}
+	loaded, err := Load(path)
+	if err != nil || loaded.Ink != 0x112233 {
+		t.Fatalf("ink %06x %v", loaded.Ink, err)
+	}
+	if ImageScaleValue(ImageScaleIndex("50%")) != 0.5 || ImageScaleLabel(ImageScaleIndex("bad")) != "100%" {
+		t.Fatalf("stops %v %q", ImageScaleValue(ImageScaleIndex("50%")), ImageScaleLabel(ImageScaleIndex("bad")))
+	}
+}
+
 func TestLoadKeepsPairtiSizesWhenTheFileIsAbsurd(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "theme.json")
 	body := []byte("{\"body\":1e20,\"line\":80,\"ink\":\"#abcdef\"}\n")

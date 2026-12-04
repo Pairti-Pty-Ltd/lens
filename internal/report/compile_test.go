@@ -375,3 +375,24 @@ func TestPDFTableContinuation(t *testing.T) {
 		}
 	}
 }
+
+func TestCommentExcludedFromPDF(t *testing.T) {
+	src := []byte("<!--\nEDITORIALSECRET\n--> PUBLICSUFFIX\n\n# Public title\n\nVisible <!-- HIDDENINLINE -->words.\n\n`<!-- literal -->`")
+	body := writeBody("", "", src)
+	if strings.Contains(body, "EDITORIALSECRET") || strings.Contains(body, "HIDDENINLINE") || !strings.Contains(body, "literal") || !strings.Contains(body, "PUBLICSUFFIX") {
+		t.Fatalf("unexpected Typst body %q", body)
+	}
+	bin := pinnedLayoutCompiler(t)
+	res, err := Compile(t.TempDir(), src, bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := exec.Command("pdftotext", res.PDF, "-").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := string(data)
+	if !strings.Contains(content, "Visible") || !strings.Contains(content, "words") || strings.Contains(content, "EDITORIALSECRET") || strings.Contains(content, "HIDDENINLINE") {
+		t.Fatalf("unexpected PDF text %q", content)
+	}
+}

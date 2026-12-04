@@ -211,3 +211,37 @@ func TestRemoteImage(t *testing.T) {
 		t.Fatalf("images %d glyphs %+v", len(canvas.Images), glyphs(canvas))
 	}
 }
+
+func TestPageImageScaleScalesInlineAndWideImages(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "small.png"), 200, 100)
+	writePNG(t, filepath.Join(dir, "wide.png"), 1200, 600)
+	p := NewPage()
+	p.SetSource(dir, doc.Blocks([]byte("![s](small.png)\n\n![w](wide.png)\n")))
+
+	p.SetImageScale(0.5)
+	canvas := drawPage(p, 400, 1000)
+	if len(canvas.Images) != 2 {
+		t.Fatalf("images = %d", len(canvas.Images))
+	}
+	small := canvas.Images[0].Image.Bounds()
+	if small.Dx() != 100 || small.Dy() != 50 {
+		t.Fatalf("small at 50%% = %dx%d, want 100x50", small.Dx(), small.Dy())
+	}
+	content := 400 - int(p.gutterWidth())
+	wide := canvas.Images[1].Image.Bounds()
+	if wide.Dx() != content/2 || wide.Dy() != content/4 {
+		t.Fatalf("wide at 50%% = %dx%d, want %dx%d", wide.Dx(), wide.Dy(), content/2, content/4)
+	}
+
+	p.SetImageScale(1.5)
+	canvas = drawPage(p, 400, 1000)
+	small = canvas.Images[0].Image.Bounds()
+	if small.Dx() != 300 || small.Dy() != 150 {
+		t.Fatalf("small at 150%% = %dx%d, want 300x150", small.Dx(), small.Dy())
+	}
+	wide = canvas.Images[1].Image.Bounds()
+	if wide.Dx() != content {
+		t.Fatalf("wide at 150%% = %d, want clamped to %d", wide.Dx(), content)
+	}
+}

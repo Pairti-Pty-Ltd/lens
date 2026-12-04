@@ -4,7 +4,9 @@ import (
 	"math"
 	"sync"
 
+	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/gg/text"
+	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/plugin"
 	"github.com/gogpu/ui/widget"
 	"golang.org/x/image/font/gofont/gomono"
@@ -62,14 +64,28 @@ func measuredSourceFont(canvas widget.Canvas, custom string, size float32) (stri
 		return "", 0
 	}
 	base := widget.TextStyle{FontFamily: custom, FontSize: size}
-	if custom != "" {
-		width := styled.MeasureStyledText("MMMMMMMM", base)
-		if width > 0 && fixedPitch(styled, base, width) {
-			return custom, width / 8
+	width := styled.MeasureStyledText("MMMMMMMM", base)
+	if custom == "" || width <= 0 || !fixedPitch(styled, base, width) {
+		custom = ""
+		base.FontFamily = sourceFamily("", false, false)
+		width = styled.MeasureStyledText("MMMMMMMM", base)
+	}
+	// SceneCanvas measures hinted glyphs but paints shaped runs. Sample two
+	// painted cells once per face/size, including for registered custom faces.
+	if recorder, ok := canvas.(widget.BoundaryRecorder); ok && recorder.IsBoundaryRecording() {
+		sc := scene.NewScene()
+		probe, closeRecorder := widget.GetSceneRecorderFactory()(sc, 256, 256)
+		defer closeRecorder()
+		probe.(widget.StyledTextDrawer).DrawStyledText("MM", geometry.NewRect(0, 0, 256, 256), base)
+		dec := scene.NewDecoder(sc.Encoding())
+		if dec.Next() && dec.Tag() == scene.TagText {
+			_, glyphs, _, _ := dec.Text()
+			if len(glyphs) == 2 && glyphs[1].X > glyphs[0].X {
+				return custom, glyphs[1].X - glyphs[0].X
+			}
 		}
 	}
-	base.FontFamily = sourceFamily("", false, false)
-	return "", styled.MeasureStyledText("MMMMMMMM", base) / 8
+	return custom, width / 8
 }
 
 func fixedPitch(styled widget.StyledTextDrawer, base widget.TextStyle, width float32) bool {

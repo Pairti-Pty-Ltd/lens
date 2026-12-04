@@ -90,7 +90,7 @@ func (m *ModeBar) Draw(_ widget.Context, canvas widget.Canvas) {
 	for i, label := range m.labels {
 		box := geometry.NewRect(b.Min.X+float32(i)*width, b.Min.Y, width, b.Height())
 		if i == m.mode {
-			canvas.DrawRoundRect(box, rgb(exportWell), 6)
+			canvas.DrawRoundRect(box, mixHex(m.theme.Surface, m.theme.Ink, 0.12), 6)
 		}
 		m.label(canvas, box, label, i)
 	}

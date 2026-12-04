@@ -101,7 +101,7 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 	card := p.card()
-	canvas.DrawRoundRect(card, rgb(exportCard), 12)
+	canvas.DrawRoundRect(card, rgb(p.theme.Surface), 12)
 	canvas.StrokeRoundRect(card, rgb(p.theme.Rule), 12, 1)
 	q := p.query
 	col := rgb(p.theme.Ink)
@@ -127,7 +127,7 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 		titleY := row.y
 		iconY := row.y + (palTitle-palIcon)/2
 		if row.i == p.at {
-			canvas.DrawRoundRect(geometry.NewRect(card.Min.X+8, row.y, card.Width()-16, row.h), rgb(exportWell), 8)
+			canvas.DrawRoundRect(geometry.NewRect(card.Min.X+8, row.y, card.Width()-16, row.h), mixHex(p.theme.Surface, p.theme.Ink, 0.12), 8)
 			titleY = row.y + 6
 			iconY = titleY + (palTitle-palIcon)/2
 		}

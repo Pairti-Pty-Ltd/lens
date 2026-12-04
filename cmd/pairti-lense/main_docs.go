@@ -719,6 +719,14 @@ func (s *shell) syncTabs() {
 		if p.tabs != nil {
 			p.tabs.ReserveGrip(s.layoutTree().First != nil)
 			p.tabs.Set(items, p.active, -1)
+			if p.crumbs != nil {
+				root, path := "", ""
+				if p.active >= 0 && p.active < len(s.docs) {
+					path = s.docs[p.active].path
+					root, _, _ = s.placeOf(path)
+				}
+				p.crumbs.Set(root, path)
+			}
 		}
 	}
 }
@@ -874,24 +882,24 @@ func (s *shell) toggleRail() {
 func (s *shell) documentColumn() widget.Widget {
 	s.pair = ui.NewPair(nil, nil)
 	s.pair.Tree = s.layoutTree()
-	s.pair.SetTheme(s.look)
+	s.pair.SetTheme(s.workspaceTheme())
 	for _, id := range s.layout.Leaves() {
 		s.pair.Attach(id, s.paneWidget(id))
 	}
 	s.pair.OnChange = s.saveSession
 	s.pair.OnFocus = s.activatePane
 	s.cmdLine = ui.NewCommandLine()
-	s.cmdLine.SetTheme(s.look)
+	s.cmdLine.SetTheme(s.workspaceTheme())
 	children := []widget.Widget{primitives.Expanded(s.pair)}
 	if s.console != nil {
-		s.console.SetTheme(s.look)
+		s.console.SetTheme(s.workspaceTheme())
 		children = append(children, s.console)
 	}
-	column := primitives.Box(append(children, s.cmdLine)...).Background(widget.Hex(s.look.Canvas))
+	column := primitives.Box(append(children, s.cmdLine)...)
 	s.rail = ui.NewRail(s.jump, s.follow)
-	s.rail.SetTheme(s.look)
+	s.rail.SetTheme(s.workspaceTheme())
 	s.railSplit = ui.NewSplit(s.rail, column, 300)
-	s.railSplit.SetTheme(s.look)
+	s.railSplit.SetTheme(s.workspaceTheme())
 	s.railSplit.SetRight(true)
 	s.railSplit.Toggle()
 	s.syncTabs()

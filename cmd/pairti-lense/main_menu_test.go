@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -118,7 +119,7 @@ func TestReadingThemeMenuKeepsDraftAndZoom(t *testing.T) {
 	look := s.look.Scale(1.5)
 	s.look = look
 	commands := s.menuCommands()
-	for _, label := range []string{"Paper", "High Contrast", "Configured"} {
+	for _, label := range []string{"Graphite", "Paper", "High Contrast", "Configured"} {
 		item := menuByTitle(t, commands, label)
 		if item.group != menuGroup("View", "Reading Theme") {
 			t.Fatalf("%s group = %q", label, item.group)
@@ -131,5 +132,44 @@ func TestReadingThemeMenuKeepsDraftAndZoom(t *testing.T) {
 	}
 	if s.readingPreset.Apply(s.look) != look {
 		t.Fatal("configured theme was not restored")
+	}
+}
+
+func TestMCPGuideTabKeepsDraft(t *testing.T) {
+	s := testShell()
+	draft := openNote(t, s, "# Draft")
+	buf := s.buf
+	buf.InsertText("unsaved ")
+	source := filepath.Join("..", "..", "doc", "mcp-setup.md")
+	body, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache := t.TempDir()
+	if err := s.openGuideTab(source, cache); err != nil {
+		t.Fatal(err)
+	}
+	guide := s.docPath
+	if len(s.docs) != 2 || s.editing || s.buf.Text() != string(body) || filepath.Dir(filepath.Dir(guide)) != cache {
+		t.Fatal("guide did not open as a separate formatted working copy")
+	}
+	s.buf.InsertText("test edit ")
+	s.saveDoc()
+	s.openPath(draft)
+	if s.buf != buf || !buf.Dirty() || buf.Text() != "unsaved # Draft" {
+		t.Fatal("draft was replaced")
+	}
+	if err := s.openGuideTab(source, cache); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.docs) != 2 || s.docPath != guide {
+		t.Fatal("guide tab was duplicated")
+	}
+	s.dropDoc(s.focusedIndex())
+	if err := s.openGuideTab(source, cache); err != nil {
+		t.Fatal(err)
+	}
+	if s.buf.Text() != "test edit "+string(body) {
+		t.Fatal("saved local guide edit was lost")
 	}
 }

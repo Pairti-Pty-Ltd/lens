@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"pairti-lense/internal/diagram"
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/edit"
+	"pairti-lense/internal/theme"
 )
 
 func TestPageUsesTheOfferedWidth(t *testing.T) {
@@ -135,6 +137,30 @@ func TestDiagramKeepsItsHeight(t *testing.T) {
 	h := canvas.Images[0].Image.Bounds().Dy()
 	if h < 800 {
 		t.Fatalf("diagram height %d was crushed", h)
+	}
+}
+
+func TestPageImageScaleScalesMermaidDiagram(t *testing.T) {
+	diagram.Reset()
+	t.Cleanup(diagram.Reset)
+	diagram.Register(&fakeDiagram{img: image.NewNRGBA(image.Rect(0, 0, 1200, 800))})
+	p := NewPage()
+	p.SetBlocks(doc.Blocks([]byte("```mermaid\ngraph TD\nA-->B\n```\n")))
+	full := drawPage(p, 600, 1200)
+	if len(full.Images) != 1 {
+		t.Fatalf("full images = %d", len(full.Images))
+	}
+	fullB := full.Images[0].Image.Bounds()
+	p.SetImageScale(0.5)
+	half := drawPage(p, 600, 1200)
+	if len(half.Images) != 1 {
+		t.Fatalf("half images = %d", len(half.Images))
+	}
+	halfB := half.Images[0].Image.Bounds()
+	wantW := int(float32(fullB.Dx())*0.5 + 0.5)
+	wantH := int(float32(fullB.Dy())*0.5 + 0.5)
+	if halfB.Dx() != wantW || halfB.Dy() != wantH {
+		t.Fatalf("half %dx%d, want %dx%d (full %dx%d)", halfB.Dx(), halfB.Dy(), wantW, wantH, fullB.Dx(), fullB.Dy())
 	}
 }
 
@@ -276,7 +302,7 @@ func TestFrontMatterDrawsTheCard(t *testing.T) {
 			if tx.Style.Color != accent {
 				t.Fatalf("key colour %v", tx.Style.Color)
 			}
-		case " Fern":
+		case "Fern":
 			value++
 			if tx.Style.Color != muted {
 				t.Fatalf("value colour %v", tx.Style.Color)
@@ -287,6 +313,9 @@ func TestFrontMatterDrawsTheCard(t *testing.T) {
 	}
 	if label != 1 || key != 1 || value != 1 || title != 1 {
 		t.Fatalf("label %d key %d value %d title %d", label, key, value, title)
+	}
+	if wordX(canvas, "Fern") != wordX(canvas, "Alpha") {
+		t.Fatal("property values do not share a column")
 	}
 	var card bool
 	for _, r := range canvas.RoundRects {
@@ -637,10 +666,10 @@ func TestFootnoteAndDocLinkRender(t *testing.T) {
 		if tx.Text != uri {
 			continue
 		}
-		if tx.Style.FontFamily == "Courier New" {
+		if tx.Style.FontFamily == sourceFamily("", false, false) {
 			coded = tx.Style.Color != widget.Hex(0x2979FF)
 		}
-		if tx.Style.Color == widget.Hex(0x2979FF) && tx.Style.FontFamily != "Courier New" {
+		if tx.Style.Color == widget.Hex(0x2979FF) && tx.Style.FontFamily != sourceFamily("", false, false) {
 			linked = true
 		}
 	}
@@ -856,16 +885,23 @@ func TestInlineCodeSpacing(t *testing.T) {
 						displayed = append(displayed, row)
 						row = ""
 					}
-					if row != "" && tx.Bounds.Min.X != end {
+					code := tx.Style.FontFamily == sourceFamily("", false, false)
+					if code {
+						end += inlineInset
+					}
+					if row != "" && math.Abs(float64(tx.Bounds.Min.X-end)) > 0.001 {
 						t.Fatalf("unexpected gap or overlap at %q, %v != %v", tx.Text, tx.Bounds.Min.X, end)
 					}
 					row += tx.Text
 					lastY = tx.Bounds.Min.Y
 					end = tx.Bounds.Min.X + c.MeasureStyledText(tx.Text, tx.Style)
+					if code {
+						end += inlineInset
+					}
 					if end > width+.01 {
 						t.Fatalf("%q clips at width %v, scale %v", row, width, scale)
 					}
-					if tx.Text == "example-id" && tx.Style.FontFamily != p.theme.CodeFont {
+					if tx.Text == "example-id" && (!code || tx.Style.FontSize != p.theme.Body*inlineCodeScale) {
 						t.Fatalf("wrong code face: %+v", tx.Style)
 					}
 				}
@@ -914,7 +950,7 @@ func TestQuotePanelSpansThePassage(t *testing.T) {
 				if l.From.X != l.To.X {
 					continue
 				}
-				if rules >= len(panels) || l.From.Y != panels[rules].Min.Y || l.To.Y != panels[rules].Max.Y {
+				if l.Color != rgb(p.theme.Accent) || rules >= len(panels) || l.From.Y != panels[rules].Min.Y || l.To.Y != panels[rules].Max.Y {
 					t.Fatalf("discontinuous rule %+v", l)
 				}
 				rules++
@@ -1073,5 +1109,31 @@ func TestFormattedAssessmentUsesShapedAdvance(t *testing.T) {
 			}
 		}
 		closeRecorder()
+	}
+}
+
+func TestReadingLinksUnderlinedAcrossThemes(t *testing.T) {
+	src := []byte("A [passage](p.md).\n\n> A [quotation](q.md).\n\n| Entry |\n| --- |\n| A [cell](t.md) |\n")
+	for _, preset := range []theme.ReadingPreset{theme.Configured, theme.Paper, theme.Graphite, theme.HighContrast} {
+		p := NewPage()
+		p.SetTheme(preset.Apply(p.theme))
+		p.SetBlocks(doc.Blocks(src))
+		c := drawPage(p, 600, 400)
+		for _, word := range []string{"passage", "quotation", "cell"} {
+			matched := false
+			for _, tx := range c.StyledTexts {
+				if tx.Text != word {
+					continue
+				}
+				for _, l := range c.Lines {
+					if l.Color == rgb(p.theme.Accent) && l.From.X == tx.Bounds.Min.X && l.To.X == tx.Bounds.Max.X-1 && l.From.Y == l.To.Y && l.To.Y > tx.Bounds.Center().Y && l.To.Y < tx.Bounds.Max.Y {
+						matched = true
+					}
+				}
+			}
+			if !matched {
+				t.Errorf("%s: no underline under %s", preset, word)
+			}
+		}
 	}
 }

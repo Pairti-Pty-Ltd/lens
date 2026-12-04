@@ -12,16 +12,29 @@ import (
 )
 
 func (s *shell) loadReadingWidth(widthPath string) {
-	if data, err := os.ReadFile(widthPath); err == nil {
-		s.readingWidth = theme.ParseReadingWidth(strings.TrimSpace(string(data)))
+	var label string
+	label, s.saveReadingWidth = readingPreference(widthPath)
+	s.readingWidth = theme.ParseReadingWidth(label)
+}
+
+func (s *shell) loadReadingTheme(path string) {
+	var label string
+	label, s.saveReadingTheme = readingPreference(path)
+	s.readingPreset = theme.ParseReadingPreset(label)
+}
+
+func readingPreference(path string) (string, func(string) error) {
+	var label string
+	if data, err := os.ReadFile(path); err == nil {
+		label = strings.TrimSpace(string(data))
 	} else if !os.IsNotExist(err) {
-		log.Printf("reading width: %v", err)
+		log.Printf("reading preference: %v", err)
 	}
-	s.saveReadingWidth = func(label string) error {
-		if err := os.MkdirAll(filepath.Dir(widthPath), 0o755); err != nil {
+	return label, func(label string) error {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
-		f, err := os.CreateTemp(filepath.Dir(widthPath), ".reading-width-*")
+		f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 		if err != nil {
 			return err
 		}
@@ -34,6 +47,6 @@ func (s *shell) loadReadingWidth(widthPath string) {
 		if closeErr != nil {
 			return closeErr
 		}
-		return os.Rename(f.Name(), widthPath)
+		return os.Rename(f.Name(), path)
 	}
 }

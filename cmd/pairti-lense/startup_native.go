@@ -74,6 +74,12 @@ func main() {
 		log.Printf("zoom: %v", err)
 		savedZoom = ""
 	}
+	savedImgScale, err := theme.ReadImageScale(themePath)
+	if err != nil {
+		log.Printf("imageScale: %v", err)
+		savedImgScale = ""
+	}
+	imgScaleIndex := theme.ImageScaleIndex(savedImgScale)
 	base := loaded
 	zoomIndex := theme.ZoomIndex("100%")
 	if savedZoom != "" {
@@ -90,19 +96,21 @@ func main() {
 	look := base.Scale(k)
 
 	s := &shell{
-		lib:          lib,
-		libPath:      libPath,
-		look:         look,
-		base:         base,
-		zoomIndex:    zoomIndex,
-		themePath:    themePath,
-		cache:        map[string][]doc.DirEntry{},
-		expanded:     map[string]bool{},
-		documentPane: documentPane{active: -1},
-		histAt:       -1,
-		sessionPath:  filepath.Join(configDir, "pairti-lense", "session.json"),
-		idx:          index.New(),
+		lib:           lib,
+		libPath:       libPath,
+		look:          look,
+		base:          base,
+		zoomIndex:     zoomIndex,
+		themePath:     themePath,
+		cache:         map[string][]doc.DirEntry{},
+		expanded:      map[string]bool{},
+		documentPane:  documentPane{active: -1},
+		histAt:        -1,
+		sessionPath:   filepath.Join(configDir, "pairti-lense", "session.json"),
+		idx:           index.New(),
+		imgScaleIndex: imgScaleIndex,
 	}
+	s.loadReadingTheme(filepath.Join(windowGroup, "pairti-lense", "reading-theme"))
 	s.loadReadingWidth(filepath.Join(windowGroup, "pairti-lense", "reading-width"))
 	s.rescan()
 	if st, err := session.Load(s.sessionPath); err != nil {
@@ -129,6 +137,9 @@ func main() {
 		WithSize(1200, 800))
 	s.watch = watch.New(gogpuApp.RequestRedraw)
 	defer s.watch.Close()
+	if err := installWakeReconcile(s.watch.Reconcile); err != nil {
+		log.Printf("wake observer: %v", err)
+	}
 	s.syncWatch()
 	s.wake = gogpuApp.RequestRedraw
 	s.diagramWorker = ui.NewDiagramWorker(s.wake)

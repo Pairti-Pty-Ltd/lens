@@ -37,7 +37,7 @@ import (
 )
 
 func (s *shell) initWidgets() {
-	look := s.look
+	look := s.workspaceTheme()
 	s.side = ui.NewSidebar(s.onItem)
 	s.side.OnChevron(s.onChevron)
 	s.side.OnTab(s.openTab)
@@ -91,8 +91,12 @@ type consolePanel interface {
 }
 
 type shell struct {
+	revealedFolder   string
+	applyChrome      func(theme.Theme)
+	platformChrome   func(theme.Theme)
 	readingPreset    theme.ReadingPreset
 	readingWidth     theme.ReadingWidth
+	saveReadingTheme func(string) error
 	saveReadingWidth func(string) error
 	diagramWorker    *ui.DiagramWorker
 	documentPane
@@ -128,6 +132,8 @@ type shell struct {
 	formattedNumbers bool
 	zoomIndex        int
 	zoomCtl          *ui.Zoom
+	imgScaleIndex    int
+	imgScaleCtl      *ui.Zoom
 	themePath        string
 	docPath          string
 	docRel           string
@@ -217,6 +223,9 @@ type shell struct {
 	boot          session.State
 	holdSave      bool
 	openSavedHook func(path string) // tests: runs after a restored note opens
+	filterScan    *filterScan
+	paletteAsync  paletteSearch
+	readDirHook   func(dir, root string, opt doc.List) ([]doc.DirEntry, error)
 }
 
 // replacedDoc is the tab a tree click displaced. A double click puts it back.
@@ -237,6 +246,7 @@ type openDoc struct {
 }
 
 func (s *shell) rescan() {
+	s.cancelFilterScan()
 	s.invalidateMenus()
 	s.projects = s.projects[:0]
 	s.cache = map[string][]doc.DirEntry{}
@@ -286,6 +296,7 @@ func (s *shell) setFilter(v string) {
 		s.searchSaved = copyExpanded(s.expanded)
 	}
 	if next == "" {
+		s.cancelFilterScan()
 		if s.searchSaved != nil {
 			s.expanded = s.searchSaved
 			s.searchSaved = nil
@@ -297,7 +308,13 @@ func (s *shell) setFilter(v string) {
 	if s.searchSaved != nil {
 		s.expanded = copyExpanded(s.searchSaved)
 	}
-	s.openMatches(strings.ToLower(next))
+	q := strings.ToLower(next)
+	if s.wake != nil {
+		s.openMatchesCached(q)
+		s.startFilterScan()
+	} else {
+		s.openMatches(q)
+	}
 	s.refresh()
 	s.syncWatch()
 }
@@ -444,8 +461,12 @@ func (s *shell) removeChosen() {
 	if s.words != nil {
 		s.words.Set("")
 	}
-	if page := s.currentPage(); page != nil {
-		page.SetBlocks(nil)
+	if s.page != nil {
+		s.page.UseBuffer(nil)
+		s.page.SetBlocks(nil)
+	}
+	if s.editor != nil {
+		s.editor.UseBuffer(nil)
 	}
 	s.syncAction()
 }
@@ -458,25 +479,11 @@ func (s *shell) idleLine() string {
 }
 
 func (s *shell) showMessage(msg string) {
-	if s.line2 != nil {
-		s.line2.Set("")
-	}
 	if s.line3 != nil {
 		s.line3.Set(msg)
 	}
-	if s.words != nil {
-		s.words.Set("")
-	}
-	if s.chars != nil {
-		s.chars.Set("")
-	}
-	if s.caret != nil {
-		s.caret.Set("")
-	}
 	s.writeFooter()
-	if page := s.currentPage(); page != nil {
-		page.SetBlocks(nil)
-	}
+	s.redraw()
 }
 
 func (s *shell) onItem(it ui.Item) {
@@ -888,6 +895,12 @@ func (s *shell) tick(ctx widget.Context) {
 		}
 	}
 	edited := s.receiveDiff()
+	if s.receiveFilterScan() {
+		edited = true
+	}
+	if s.receivePaletteHits() {
+		edited = true
+	}
 	if s.remote != nil && s.remote.history != nil && s.remote.history.receive() {
 		edited = true
 	}
@@ -901,12 +914,22 @@ func (s *shell) tick(ctx widget.Context) {
 				edited = true
 			}
 		}
-		if len(changes.Dirs) > 0 {
-			for dir := range changes.Dirs {
-				delete(s.cache, dir)
+		if changes.Rescan || len(changes.Dirs) > 0 {
+			if changes.Rescan {
+				clear(s.cache)
+			} else {
+				for dir := range changes.Dirs {
+					delete(s.cache, dir)
+					prefix := dir + string(filepath.Separator)
+					for cached := range s.cache {
+						if strings.HasPrefix(cached, prefix) {
+							delete(s.cache, cached)
+						}
+					}
+				}
 			}
 			for i, p := range s.projects {
-				if changes.Dirs[p.Root] {
+				if changes.Rescan || changes.Dirs[p.Root] {
 					s.projects[i].Absent = library.Absent(p.Root)
 				}
 			}
@@ -916,7 +939,7 @@ func (s *shell) tick(ctx widget.Context) {
 		}
 	}
 	if s.mcpAsk.Swap(false) && s.mcpHelp != nil {
-		s.mcpHelp.SetTheme(s.look)
+		s.mcpHelp.SetTheme(s.workspaceTheme())
 		s.mcpHelp.Show(s.mcpURL, s.mcpToken, s.mcpErr)
 		edited = true
 	}
@@ -925,7 +948,7 @@ func (s *shell) tick(ctx widget.Context) {
 		if r := s.bookReport(s.renameID); r != nil {
 			name = r.Name
 		}
-		s.rename.SetTheme(s.look)
+		s.rename.SetTheme(s.workspaceTheme())
 		s.rename.Show(name)
 		if ctx != nil {
 			ctx.RequestFocus(s.rename.Field())
@@ -1189,6 +1212,10 @@ func (s *shell) items() []ui.Item {
 		return s.historyItems()
 	}
 	q := strings.ToLower(strings.TrimSpace(s.filter))
+	var hits map[string]bool
+	if q != "" {
+		hits = map[string]bool{}
+	}
 	var out []ui.Item
 	hasProject := false
 	for _, p := range s.projects {
@@ -1196,7 +1223,7 @@ func (s *shell) items() []ui.Item {
 			continue
 		}
 		hasProject = true
-		if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !s.branchHit(p.Root, q) {
+		if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !s.branchHitMemo(p.Root, q, hits) {
 			continue
 		}
 		out = append(out, ui.Item{
@@ -1210,7 +1237,7 @@ func (s *shell) items() []ui.Item {
 		if !s.expanded[p.Root] {
 			continue
 		}
-		out = append(out, s.walk(p.Root, p, 1, q)...)
+		out = append(out, s.walk(p.Root, p, 1, q, hits)...)
 	}
 	if !hasProject {
 		return []ui.Item{{Label: "Open a project folder"}}
@@ -1245,10 +1272,18 @@ func disambiguateDirs(items []ui.Item) {
 	}
 }
 
-func (s *shell) walk(dir string, p doc.Project, depth int, q string) []ui.Item {
-	entries := s.ensureListed(dir, p.Root)
+func (s *shell) walk(dir string, p doc.Project, depth int, q string, hits map[string]bool) []ui.Item {
+	var entries []doc.DirEntry
+	if q != "" && s.wake != nil {
+		entries = s.cache[dir]
+	} else {
+		entries = s.ensureListed(dir, p.Root)
+	}
 	if q == "" && s.externalFile != "" && s.externalFile == s.docPath && p.Root == s.chosen {
-		entries = includeExternalFile(entries, dir, p.Root, s.externalFile)
+		entries = includeTreePath(entries, dir, p.Root, s.externalFile, false)
+	}
+	if q == "" && s.revealedFolder != "" && s.side != nil && s.side.Selected() == s.revealedFolder && p.Root == s.chosen {
+		entries = includeTreePath(entries, dir, p.Root, s.revealedFolder, true)
 	}
 	var out []ui.Item
 	shown := 0
@@ -1258,7 +1293,7 @@ func (s *shell) walk(dir string, p doc.Project, depth int, q string) []ui.Item {
 			continue
 		}
 		if e.IsDir {
-			if q != "" && !strings.Contains(strings.ToLower(e.Name), q) && !s.branchHit(e.Abs, q) {
+			if q != "" && !strings.Contains(strings.ToLower(e.Name), q) && !s.branchHitMemo(e.Abs, q, hits) {
 				continue
 			}
 			out = append(out, ui.Item{
@@ -1268,7 +1303,7 @@ func (s *shell) walk(dir string, p doc.Project, depth int, q string) []ui.Item {
 			})
 			shown++
 			if s.expanded[e.Abs] {
-				out = append(out, s.walk(e.Abs, p, depth+1, q)...)
+				out = append(out, s.walk(e.Abs, p, depth+1, q, hits)...)
 			}
 			continue
 		}
@@ -1370,28 +1405,41 @@ func (s *shell) tagged(path, tag string) bool {
 	return false
 }
 
-func (s *shell) branchHit(dir, q string) bool {
+func (s *shell) branchHitMemo(dir, q string, memo map[string]bool) bool {
+	if memo != nil {
+		if hit, ok := memo[dir]; ok {
+			return hit
+		}
+	}
+	hit := false
 	if strings.HasPrefix(q, "#") {
 		tag := strings.TrimPrefix(q, "#")
 		for _, e := range s.cache[dir] {
 			if !e.IsDir && s.tagged(e.Abs, tag) {
-				return true
+				hit = true
+				break
 			}
-			if e.IsDir && s.branchHit(e.Abs, q) {
-				return true
+			if e.IsDir && s.branchHitMemo(e.Abs, q, memo) {
+				hit = true
+				break
 			}
 		}
-		return false
-	}
-	for _, e := range s.cache[dir] {
-		if strings.Contains(strings.ToLower(e.Name), q) || strings.Contains(strings.ToLower(e.Title), q) || strings.Contains(strings.ToLower(e.Rel), q) {
-			return true
+	} else {
+		for _, e := range s.cache[dir] {
+			if strings.Contains(strings.ToLower(e.Name), q) || strings.Contains(strings.ToLower(e.Title), q) || strings.Contains(strings.ToLower(e.Rel), q) {
+				hit = true
+				break
+			}
+			if e.IsDir && s.expanded[e.Abs] && s.branchHitMemo(e.Abs, q, memo) {
+				hit = true
+				break
+			}
 		}
-		if e.IsDir && s.expanded[e.Abs] && s.branchHit(e.Abs, q) {
-			return true
-		}
 	}
-	return false
+	if memo != nil {
+		memo[dir] = hit
+	}
+	return hit
 }
 
 func (s *shell) modeLine() string {
@@ -1616,8 +1664,8 @@ func (s *shell) newDocIn(dir string) {
 	delete(s.cache, dir)
 	s.rescan()
 	s.refresh()
-	rel, _ := filepath.Rel(dir, path)
-	s.open(ui.Item{Path: path, Rel: rel, ProjectRoot: dir, ProjectName: filepath.Base(dir)})
+	s.openPath(path)
+	s.showFile(path)
 }
 
 func (s *shell) tagCurrent() {
@@ -1828,6 +1876,44 @@ func (s *shell) zoom(dir int) {
 	}
 }
 
+func (s *shell) scaleImages(dir int) {
+	i := s.imgScaleIndex + dir
+	if i < 0 {
+		i = 0
+	}
+	if i >= theme.ImageScaleCount() {
+		i = theme.ImageScaleCount() - 1
+	}
+	s.imgScaleIndex = i
+	s.applyImageScale()
+	label := theme.ImageScaleLabel(i)
+	if s.imgScaleCtl != nil {
+		s.imgScaleCtl.SetLabel(label)
+	}
+	if s.themePath != "" {
+		if err := theme.WriteImageScale(s.themePath, label); err != nil {
+			if s.line3 != nil {
+				s.line3.Set(err.Error())
+				s.writeFooter()
+			}
+			return
+		}
+	}
+	if s.line3 != nil {
+		s.line3.Set("Images " + label)
+		s.writeFooter()
+	}
+}
+
+func (s *shell) applyImageScale() {
+	k := theme.ImageScaleValue(s.imgScaleIndex)
+	for _, id := range s.layoutTree().Leaves() {
+		if page := s.paneAt(id).page; page != nil {
+			page.SetImageScale(k)
+		}
+	}
+}
+
 func (s *shell) fitScale() float32 {
 	w := float32(720)
 	if page := s.currentPage(); page != nil && page.Bounds().Width() > 280 {
@@ -1847,16 +1933,24 @@ func (s *shell) fitScale() float32 {
 	return body / base
 }
 
+func (s *shell) workspaceTheme() theme.Theme { return s.readingPreset.Apply(s.look) }
+
 func (s *shell) applyType() {
 	if s.cmdLine != nil {
-		s.cmdLine.SetTheme(s.look)
+		s.cmdLine.SetTheme(s.workspaceTheme())
 	}
 	if s.diff != nil {
-		s.diff.view.SetTheme(s.look)
+		s.diff.view.SetTheme(s.workspaceTheme())
 	}
 	look := s.readingPreset.Apply(s.look)
 	for _, id := range s.layoutTree().Leaves() {
 		p := s.paneAt(id)
+		if p.tabs != nil {
+			p.tabs.SetTheme(look)
+		}
+		if p.crumbs != nil {
+			p.crumbs.SetTheme(look)
+		}
 		if p.page != nil {
 			p.page.SetTheme(look)
 		}
@@ -1900,11 +1994,13 @@ func (s *shell) toolAvailable(name string) bool {
 		case "Export":
 			rep, ok := s.book.Current()
 			return s.reportMode && s.remote.export != nil && ok && len(rep.Files) > 0
-		case "Shell", "New", "Open", "Remove", "Tag":
+		case "Shell", "New Folder", "New Note", "New", "Open", "Remove", "Tag":
 			return false
 		}
 	}
 	switch name {
+	case "New Folder", "New Note":
+		return s.chosenProject() != ""
 	case "Back":
 		return s.histAt > 0
 	case "Forward":
@@ -1941,6 +2037,17 @@ func (s *shell) onTool(name string) {
 		s.findInDoc()
 	case "New":
 		s.newDoc()
+	case "New Note":
+		s.newDocIn(s.fileActionDir())
+	case "New Folder":
+		dir := s.fileActionDir()
+		if dir != "" && s.rename != nil {
+			s.rename.Prompt("New Folder", "", func(name string) { s.createFolder(dir, name) })
+			if s.menuContext != nil {
+				s.menuContext.RequestFocus(s.rename.Field())
+			}
+			s.redraw()
+		}
 	case "Tag":
 		s.tagCurrent()
 	case "Settings":
@@ -2200,7 +2307,8 @@ func comma(n int) string {
 }
 
 func (s *shell) build() widget.Widget {
-	field := ui.FieldPainter(s.look)
+	fieldLook := s.workspaceTheme()
+	field := ui.BoundFieldPainter(&fieldLook)
 	s.filterField = textfield.New(
 		textfield.Placeholder("Search"),
 		textfield.PainterOpt(field),
@@ -2214,43 +2322,50 @@ func (s *shell) build() widget.Widget {
 	if s.remote != nil {
 		bar.SetAvailable(s.browserSideAvailable)
 	}
-	bar.SetTheme(s.look)
+	bar.SetTheme(s.workspaceTheme())
 	left.SetBar(bar)
+	fileTools := ui.NewToolBar(ui.FileTools(), s.onTool)
+	fileTools.SetAvailable(s.toolAvailable)
+	fileTools.SetTheme(s.workspaceTheme())
+	left.SetFileTools(fileTools)
 	s.histScopeBar = ui.NewHistoryScopeBar(func(mode int) {
 		s.histRepo = mode == 1
 		s.loadHistory()
 		s.refresh()
 	})
-	s.histScopeBar.SetTheme(s.look)
+	s.histScopeBar.SetTheme(s.workspaceTheme())
 	left.SetHistoryBar(s.histScopeBar)
 	addReport := s.newReport
 	if s.remote != nil {
 		addReport = nil
 	}
 	plus := ui.NewReportBar(addReport, s.pickReportProject)
-	plus.SetTheme(s.look)
+	plus.SetTheme(s.workspaceTheme())
 	s.reports = plus
 	left.SetReportBar(plus)
-	left.SetTheme(s.look)
+	left.SetTheme(s.workspaceTheme())
 
 	tools := ui.NewToolBar(ui.DocumentTools(), s.onTool)
 	tools.SetAvailable(s.toolAvailable)
-	tools.SetTheme(s.look)
+	tools.SetTheme(s.workspaceTheme())
 	s.tools = tools
 	s.syncNumberButton()
 	railBtn := ui.NewToolBar([]ui.Tool{ui.RailTool()}, s.onTool)
 	railBtn.SetAvailable(s.toolAvailable)
-	railBtn.SetTheme(s.look)
+	railBtn.SetTheme(s.workspaceTheme())
 	exportBtn := ui.NewToolBar([]ui.Tool{ui.ExportTool()}, s.onTool)
 	exportBtn.SetAvailable(s.toolAvailable)
-	exportBtn.SetTheme(s.look)
+	exportBtn.SetTheme(s.workspaceTheme())
 	s.exportBtn = exportBtn
+	s.imgScaleCtl = ui.NewImageScale(s.scaleImages)
+	s.imgScaleCtl.SetTheme(s.workspaceTheme())
+	s.imgScaleCtl.SetLabel(theme.ImageScaleLabel(s.imgScaleIndex))
 	s.zoomCtl = ui.NewZoom(s.zoom)
-	s.zoomCtl.SetTheme(s.look)
+	s.zoomCtl.SetTheme(s.workspaceTheme())
 	s.zoomCtl.SetLabel(theme.ZoomLabel(s.zoomIndex))
 	if s.mode == nil {
 		s.mode = ui.NewViewSegment(s.pick)
-		s.mode.SetTheme(s.look)
+		s.mode.SetTheme(s.workspaceTheme())
 	}
 	if s.docPath == "" {
 		s.mode.SetShown(false)
@@ -2258,6 +2373,7 @@ func (s *shell) build() widget.Widget {
 	toolbar := primitives.Box(
 		tools,
 		primitives.Expanded(primitives.Box()),
+		s.imgScaleCtl,
 		s.zoomCtl,
 		s.mode,
 		s.act,
@@ -2271,7 +2387,7 @@ func (s *shell) build() widget.Widget {
 		sideW = s.boot.Sidebar
 	}
 	split := ui.NewSplit(left, s.documentColumn(), sideW)
-	split.SetTheme(s.look)
+	split.SetTheme(s.workspaceTheme())
 	s.split = split
 
 	// An empty string measures as no height, and the text signal only redraws.
@@ -2287,36 +2403,72 @@ func (s *shell) build() widget.Widget {
 	if s.sheet == nil {
 		s.sheet = ui.NewExportSheet(s.commitExport)
 	}
-	s.sheet.SetTheme(s.look)
+	s.sheet.SetTheme(s.workspaceTheme())
 	if s.boot.HideSide && s.split != nil {
 		s.split.SetShown(false)
 	}
 	if s.boot.Rail && s.railSplit != nil {
 		s.railSplit.SetShown(true)
 	}
-	cover := ui.NewCover(primitives.Box(
+	rootBox := primitives.Box(
 		toolbar,
 		primitives.Expanded(split),
 		footer,
-	).Background(widget.Hex(s.look.Canvas)), s.sheet)
+	).Background(widget.Hex(s.look.Canvas))
+	cover := ui.NewCover(rootBox, s.sheet)
 	if s.menu != nil {
-		s.menu.SetTheme(s.look)
+		s.menu.SetTheme(s.workspaceTheme())
 		cover.SetMenu(s.menu)
 	}
 	if s.tabMenu != nil {
-		s.tabMenu.SetTheme(s.look)
+		s.tabMenu.SetTheme(s.workspaceTheme())
 		cover.SetTabMenu(s.tabMenu)
 	}
 	if s.palette != nil {
-		s.palette.SetTheme(s.look)
+		s.palette.SetTheme(s.workspaceTheme())
 		cover.SetPalette(s.palette)
 	}
-	s.mcpHelp = ui.NewMCPHelp()
-	s.mcpHelp.SetTheme(s.look)
+	s.mcpHelp = ui.NewMCPHelp(copyText, s.openMCPGuide)
+	s.mcpHelp.SetTheme(s.workspaceTheme())
 	cover.SetHelp(s.mcpHelp)
 	s.rename = ui.NewRename(s.renameReport)
-	s.rename.SetTheme(s.look)
+	s.rename.SetTheme(s.workspaceTheme())
 	cover.SetRename(s.rename)
+	s.applyChrome = func(t theme.Theme) {
+		fieldLook = t
+		for _, w := range []interface{ SetTheme(theme.Theme) }{
+			s.side, s.actions, bar, fileTools, left, plus, s.histScopeBar,
+			s.act, s.mode, tools, railBtn, exportBtn, s.imgScaleCtl, s.zoomCtl,
+			split, s.pair, s.rail, s.railSplit, s.sheet, s.rename, s.mcpHelp,
+		} {
+			w.SetTheme(t)
+		}
+		if s.palette != nil {
+			s.palette.SetTheme(t)
+		}
+		if s.tabMenu != nil {
+			s.tabMenu.SetTheme(t)
+		}
+		if s.menu != nil {
+			s.menu.SetTheme(t)
+		}
+		if s.console != nil {
+			s.console.SetTheme(t)
+		}
+		toolbar.Background(widget.Hex(t.Surface))
+		toolbar.SetNeedsRedraw(true)
+		footer.Background(widget.Hex(t.Surface))
+		footer.SetNeedsRedraw(true)
+		foot.Color(widget.Hex(t.Muted))
+		foot.SetNeedsRedraw(true)
+		rootBox.Background(widget.Hex(t.Canvas))
+		rootBox.SetNeedsRedraw(true)
+		s.filterField.SetNeedsRedraw(true)
+		if s.platformChrome != nil {
+			s.platformChrome(t)
+		}
+	}
+	s.applyChrome(s.workspaceTheme())
 	cover.OnChord(s.chord)
 	return cover
 }
@@ -2339,6 +2491,10 @@ func (s *shell) chord(ke *event.KeyEvent) bool {
 
 func (s *shell) askIndex(q string) {
 	if s.palette == nil || s.idx == nil {
+		return
+	}
+	if s.wake != nil {
+		s.askIndexAsync(q)
 		return
 	}
 	found := s.idx.Search(q, 8)
@@ -2401,7 +2557,7 @@ func (s *shell) showTreeMenu(it ui.Item, at geometry.Point) {
 	if s.tabMenu != nil {
 		s.tabMenu.Hide()
 	}
-	s.menu.SetTheme(s.look)
+	s.menu.SetTheme(s.workspaceTheme())
 	s.menu.Show(it, at)
 	s.redraw()
 }
@@ -2413,7 +2569,7 @@ func (s *shell) showTabMenu(i int, at geometry.Point) {
 	if s.menu != nil {
 		s.menu.Hide()
 	}
-	s.tabMenu.SetTheme(s.look)
+	s.tabMenu.SetTheme(s.workspaceTheme())
 	s.tabMenu.AllowClosePane(s.layoutTree().First != nil)
 	s.tabMenu.Show(fileTitle(s.docs[i].path), i, len(s.docs), at)
 	s.redraw()
@@ -2932,7 +3088,7 @@ func (s *shell) openExportScope(reportScope bool) {
 	if !reportScope {
 		s.loadProject(s.sheet)
 	}
-	s.sheet.SetTheme(s.look)
+	s.sheet.SetTheme(s.workspaceTheme())
 	title := filepath.Base(s.docPath)
 	if reportScope {
 		if rep, ok := s.book.Current(); ok {

@@ -11,7 +11,7 @@ make binary
 ./build/pairti-lense
 ```
 
-Run from source with `CGO_ENABLED=0 go run ./cmd/pairti-lense`. Install the app bundle in `~/Applications/Lens.app` with `make app`.
+Run from source with `CGO_ENABLED=0 go run -tags nofakecgo ./cmd/pairti-lense`. Install the app bundle in `~/Applications/Lens.app` with `make app`.
 
 Serve the shared browser workspace with
 

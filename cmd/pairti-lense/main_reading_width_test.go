@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -31,5 +32,32 @@ func TestReadingWidthMenuAndRelaunch(t *testing.T) {
 		if !cmd(width.String()).checked() || reopened.readingWidth != width || s.buf != b || b.Text() != before || b.Cursor() != cursor || !b.Dirty() {
 			t.Fatalf("selecting %v lost preference or edit state", width)
 		}
+	}
+}
+
+func TestReadingThemeMenuAndRelaunch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings", "reading-theme")
+	start := func() *shell {
+		s := testShell()
+		s.loadReadingTheme(path)
+		return s
+	}
+	s := start()
+	group := menuGroup("View", "Reading Theme")
+	if !reportCommand(t, s, group, "Configured").checked() {
+		t.Fatal("fresh installation must use Configured")
+	}
+	for _, preset := range []string{"Graphite", "Paper", "High Contrast", "Configured"} {
+		reportCommand(t, s, group, preset).invoke()
+		s = start()
+		if !reportCommand(t, s, group, preset).checked() {
+			t.Fatalf("%s was not restored", preset)
+		}
+	}
+	if err := os.WriteFile(path, []byte("retired preset"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !reportCommand(t, start(), group, "Configured").checked() {
+		t.Fatal("unknown preset must fall back to Configured")
 	}
 }

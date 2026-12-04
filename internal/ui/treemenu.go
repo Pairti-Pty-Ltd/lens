@@ -97,7 +97,7 @@ func (m *TreeMenu) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 	card, hits := m.place()
-	canvas.DrawRoundRect(card, rgb(exportCard), 8)
+	canvas.DrawRoundRect(card, rgb(m.theme.Surface), 8)
 	canvas.StrokeRoundRect(card, rgb(m.theme.Rule), 8, 1)
 	title := m.fitted(canvas, m.item.Label, menuW-menuPad*2)
 	drawFace(canvas, title, geometry.NewRect(card.Min.X+menuPad, card.Min.Y+menuPad, menuW-menuPad*2, 20), 13, rgb(m.theme.Muted), false, m.theme.UIFont)

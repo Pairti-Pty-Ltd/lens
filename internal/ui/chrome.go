@@ -10,14 +10,16 @@ import (
 )
 
 // FieldPainter draws a flat dark field. The toolkit default is a white box.
-func FieldPainter(t theme.Theme) textfield.Painter { return fieldPainter{t} }
+func FieldPainter(t theme.Theme) textfield.Painter { return BoundFieldPainter(&t) }
 
 // QuietButton draws a text button. emphasis is the header action (Edit, Save, Done).
 func QuietButton(t theme.Theme, emphasis bool) button.Painter {
 	return quietButton{theme: t, emphasis: emphasis}
 }
 
-type fieldPainter struct{ theme theme.Theme }
+func BoundFieldPainter(t *theme.Theme) textfield.Painter { return fieldPainter{t} }
+
+type fieldPainter struct{ theme *theme.Theme }
 
 func (fieldPainter) ContentPadding() (float32, float32) { return 8, 3 }
 func (p fieldPainter) TextFieldFontSize() float32       { return p.theme.Meta }

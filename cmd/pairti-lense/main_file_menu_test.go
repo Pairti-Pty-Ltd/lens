@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/gogpu/gogpu"
+	"github.com/gogpu/ui/core/textfield"
+	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/uitest"
 
@@ -152,5 +154,64 @@ func TestNewStandaloneFilePreservesExistingFile(t *testing.T) {
 	got, err := os.ReadFile(path)
 	if err != nil || string(got) != "existing" {
 		t.Fatalf("existing document changed: %q %v", got, err)
+	}
+}
+
+func TestFilesHeaderCreatesInSelectedFolder(t *testing.T) {
+	s := testShell()
+	project := t.TempDir()
+	draft := treeNote(t, project, "draft.md", "# Draft")
+	s.lib = &library.Library{Paths: []string{project}}
+	s.rescan()
+	s.initWidgets()
+	root := s.build()
+	s.open(draft)
+	buf := s.buf
+	buf.InsertText("unsaved ")
+	uitest.LayoutWidget(root, 1120, 720)
+	root.(interface{ SetBounds(geometry.Rect) }).SetBounds(geometry.NewRect(0, 0, 1120, 720))
+	uitest.DrawWidget(root)
+	var fileBar *ui.ToolBar
+	for _, child := range s.pane.Children() {
+		if bar, ok := child.(*ui.ToolBar); ok {
+			fileBar = bar
+		}
+	}
+	if fileBar == nil {
+		t.Fatal("missing Files toolbar")
+	}
+	click := func(name string) {
+		t.Helper()
+		r := fileBar.Slot(name)
+		if r.IsEmpty() || !s.tools.Slot(name).IsEmpty() || !uitest.SimulateClick(root, r.Center().X, r.Center().Y) {
+			t.Fatalf("unreachable Files action %s at %v", name, r)
+		}
+	}
+	click("New Folder")
+	if !s.rename.Shown() {
+		t.Fatal("folder prompt did not open")
+	}
+	field := s.rename.Field().(*textfield.Widget)
+	field.SetFocused(true)
+	field.SetText("Interviews")
+	s.rename.Event(uitest.NewMockContext(), event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
+	dir := filepath.Join(project, "Interviews")
+	if s.side.Selected() != dir || s.buf != buf || !buf.Dirty() {
+		t.Fatal("folder creation changed the draft or failed to select the folder")
+	}
+	if !slices.ContainsFunc(s.items(), func(it ui.Item) bool { return it.Dir && it.Path == dir }) {
+		t.Fatal("new empty folder hidden")
+	}
+	click("New Note")
+	if s.docPath != filepath.Join(dir, "untitled.md") || s.docRel != filepath.Join("Interviews", "untitled.md") {
+		t.Fatalf("new note = %s (%s)", s.docPath, s.docRel)
+	}
+	s.buf.InsertText("Interview notes")
+	want := s.buf.Text()
+	s.saveDoc()
+	s.dropDoc(s.focusedIndex())
+	s.openPath(filepath.Join(dir, "untitled.md"))
+	if s.buf.Text() != want || !buf.Dirty() {
+		t.Fatal("saved note or original draft lost")
 	}
 }

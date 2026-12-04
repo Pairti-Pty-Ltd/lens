@@ -87,9 +87,9 @@ func (s *shell) openExternalHere(path string) {
 	}
 }
 
-// A focused file can be absent from a cached, filtered or truncated listing.
+// A focused note or newly created folder can be absent from the visible listing.
 // Expose only its ancestor chain without changing the project's view settings.
-func includeExternalFile(entries []doc.DirEntry, dir, root, path string) []doc.DirEntry {
+func includeTreePath(entries []doc.DirEntry, dir, root, path string, folder bool) []doc.DirEntry {
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || !filepath.IsLocal(rel) || rel == "." {
 		return entries
@@ -100,7 +100,12 @@ func includeExternalFile(entries []doc.DirEntry, dir, root, path string) []doc.D
 			return entries
 		}
 	}
+	if folder {
+		if info, err := os.Stat(path); err != nil || !info.IsDir() {
+			return entries
+		}
+	}
 	abs := filepath.Join(dir, name)
 	projectRel, _ := filepath.Rel(root, abs)
-	return append(slices.Clip(entries), doc.DirEntry{Name: name, Abs: abs, Rel: projectRel, IsDir: directory})
+	return append(slices.Clip(entries), doc.DirEntry{Name: name, Abs: abs, Rel: projectRel, IsDir: directory || folder})
 }

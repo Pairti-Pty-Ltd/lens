@@ -17,7 +17,7 @@ func luminance(rgb uint32) float64 {
 }
 
 func TestReadingPresetContrast(t *testing.T) {
-	for _, preset := range []ReadingPreset{Paper, HighContrast} {
+	for _, preset := range []ReadingPreset{Graphite, Paper, HighContrast} {
 		th := preset.Apply(Pairti())
 		minimum := 4.5
 		if preset == HighContrast {

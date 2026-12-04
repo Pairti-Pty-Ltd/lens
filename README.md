@@ -57,11 +57,34 @@ make binary
 ./build/pairti-lense
 ```
 
-To run directly from source, use `CGO_ENABLED=0 go run ./cmd/pairti-lense`.
+Use `make binary` for native builds and `make test` for Go tests. These targets use Python 3 and patch to prepare a private copy of the pinned renderer with the multi-page glyph fix.
 
 Add a project folder to the library, then select a Markdown file to start reading or editing.
 
 To install the application bundle in `~/Applications/Lens.app`, run `make app`. You can then launch **Lens** from Spotlight.
+
+## Open Markdown files from Finder or Terminal
+
+To make Lens the default app for `.md` files on macOS, install Lens, then follow these steps.
+
+1. In Finder, select any `.md` file.
+2. Hold **Command** and press the letter **i** to open **Get Info**. You can also choose **File → Get Info**.
+3. Expand **Open with** and choose **Lens**.
+4. Click **Change All…** and confirm.
+
+Double-click a Markdown file in Finder or run `open draft.md` in Terminal. To use Lens for a single file with any default app, run `open -a Lens draft.md`.
+
+| File you open | What Lens does |
+| --- | --- |
+| Already open in Lens | Brings its window and tab forward. Your unsaved edits, cursor position, selection, and undo history are preserved. |
+| Inside an open project | Opens a new tab in the project window, expands the folders, selects the file in the sidebar, and focuses the editor. If open project folders are nested, the deepest matching project wins. |
+| Outside every open project | Opens a standalone window with no project selected. Its parent folder stays out of the library until you add it. |
+
+## Add a project folder from Terminal
+
+On macOS, run `open -a Lens .` to add the current folder as a project, or use a path such as `open -a Lens ~/writing`. Lens launches if needed. In a running window, the folder appears selected in the Files sidebar and your document tabs stay open.
+
+If a standalone document window receives the request, it adds the folder to its temporary library. To keep the project across launches, choose **File → Open Project Folder** in the main project window.
 
 ## Serve Lens in a browser
 

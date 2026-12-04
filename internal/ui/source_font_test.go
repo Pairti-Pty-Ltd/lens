@@ -1,9 +1,12 @@
 package ui
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/gogpu/gg"
+	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/plugin"
 	"github.com/gogpu/ui/render"
@@ -47,5 +50,50 @@ func TestSourceFontUsesActualGlyphAdvances(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRawWrappedLinkSceneSpacing(t *testing.T) {
+	const src = "I'm experimenting with how far engineering and AI can go together. As I wrote in [Start With Done](/blog/start-with-done.html), you start by writing down what done means."
+	ed := NewEditor(nil, nil)
+	ed.SetFile("note.md")
+	ed.SetBuffer(src)
+	ed.SetBounds(geometry.NewRect(0, 0, 830, 100))
+	sc := scene.NewScene()
+	canvas, closeRecorder := widget.GetSceneRecorderFactory()(sc, 830, 100)
+	defer closeRecorder()
+	ed.Draw(nil, canvas)
+	dec := scene.NewDecoder(sc.Encoding())
+	var prevEnd, prevY float32
+	var rows int
+	var drawn strings.Builder
+	for dec.Next() {
+		if dec.Tag() != scene.TagText {
+			continue
+		}
+		run, glyphs, str, _ := dec.Text()
+		if str == "1" {
+			continue
+		}
+		if run.OriginY != prevY {
+			rows++
+		} else if math.Abs(float64(run.OriginX-prevEnd)) > 1 {
+			t.Errorf("%q starts at %.2f, preceding run ends at %.2f", str, run.OriginX, prevEnd)
+		}
+		if len(glyphs) > 1 {
+			// The fixture is ASCII in a fixed-pitch face.
+			cell := glyphs[1].X - glyphs[0].X
+			prevEnd = run.OriginX + glyphs[len(glyphs)-1].X + cell
+		} else {
+			prevEnd = run.OriginX + ed.charW()
+		}
+		if prevEnd > ed.Bounds().Max.X {
+			t.Errorf("%q clipped at %.2f", str, prevEnd)
+		}
+		drawn.WriteString(str)
+		prevY = run.OriginY
+	}
+	if rows < 2 || drawn.String() != src {
+		t.Fatalf("%d rows, painted %q", rows, drawn.String())
 	}
 }

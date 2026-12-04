@@ -89,7 +89,7 @@ func (r *menuRuntime) nsString(s string) uintptr {
 	})
 }
 
-func bindMenuItems(commands []menuCommand) (func(), error) {
+func bindMenuItems(commands []menuCommand, light func() bool) (func(), error) {
 	r, err := newMenuRuntime()
 	if err != nil {
 		return nil, err
@@ -105,7 +105,23 @@ func bindMenuItems(commands []menuCommand) (func(), error) {
 		r.send(bar, "addItem:", help)
 		r.send(help, "release")
 	}
-	return r.bind(bar, r.send(app, "windowsMenu"), commands)
+	refresh, err := r.bind(bar, r.send(app, "windowsMenu"), commands)
+	if err != nil {
+		return nil, err
+	}
+	last := ""
+	return func() {
+		name := "NSAppearanceNameDarkAqua"
+		if light() {
+			name = "NSAppearanceNameAqua"
+		}
+		if name != last {
+			appearance := r.send(r.class("NSAppearance"), "appearanceNamed:", r.nsString(name))
+			r.send(app, "setAppearance:", appearance)
+			last = name
+		}
+		refresh()
+	}, nil
 }
 
 type nativeMenuBinding struct {

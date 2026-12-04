@@ -15,6 +15,8 @@ type Rename struct {
 	theme  theme.Theme
 	field  *textfield.Widget
 	on     bool
+	title  string
+	submit func(string)
 	commit func(string)
 }
 
@@ -22,11 +24,11 @@ type Rename struct {
 func NewRename(commit func(string)) *Rename {
 	r := &Rename{theme: theme.Pairti(), commit: commit}
 	r.field = textfield.New(
-		textfield.PainterOpt(FieldPainter(theme.Pairti())),
+		textfield.PainterOpt(BoundFieldPainter(&r.theme)),
 		textfield.OnSubmit(func(v string) {
 			r.Hide()
-			if r.commit != nil {
-				r.commit(v)
+			if r.submit != nil {
+				r.submit(v)
 			}
 		}),
 	)
@@ -47,6 +49,11 @@ func (r *Rename) Field() widget.Widget { return r.field }
 
 // Show opens the card with the current name.
 func (r *Rename) Show(name string) {
+	r.Prompt("Rename", name, r.commit)
+}
+
+func (r *Rename) Prompt(title, name string, submit func(string)) {
+	r.title, r.submit = title, submit
 	r.on = true
 	r.field.SetText(name)
 	r.SetNeedsRedraw(true)
@@ -77,9 +84,9 @@ func (r *Rename) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 	card := r.card()
-	canvas.DrawRoundRect(card, rgb(exportCard), 12)
+	canvas.DrawRoundRect(card, rgb(r.theme.Surface), 12)
 	canvas.StrokeRoundRect(card, rgb(r.theme.Rule), 12, 1)
-	drawFace(canvas, "Rename", geometry.NewRect(card.Min.X+20, card.Min.Y+16, card.Width()-40, 22), 16, rgb(r.theme.Ink), false, r.theme.UIFont)
+	drawFace(canvas, r.title, geometry.NewRect(card.Min.X+20, card.Min.Y+16, card.Width()-40, 22), 16, rgb(r.theme.Ink), false, r.theme.UIFont)
 	r.placeField(ctx)
 	if r.field != nil {
 		r.field.Draw(ctx, canvas)

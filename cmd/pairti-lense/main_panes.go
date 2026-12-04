@@ -11,6 +11,7 @@ import (
 
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/session"
+	"pairti-lense/internal/theme"
 	"pairti-lense/internal/ui"
 )
 
@@ -21,6 +22,7 @@ type documentPane struct {
 	editor *ui.Editor
 	frame  *ui.Frame
 	body   *primitives.BoxWidget
+	crumbs *ui.Breadcrumbs
 	tabs   *ui.Tabs
 	scroll state.Signal[float32]
 }
@@ -60,6 +62,7 @@ func (s *shell) initPane(id int) {
 	look := s.readingPreset.Apply(s.look)
 	p.page.SetTheme(look)
 	p.page.SetReadingWidth(s.readingWidth)
+	p.page.SetImageScale(theme.ImageScaleValue(s.imgScaleIndex))
 	p.editor.SetTheme(look)
 	p.page.SetLineNumbers(s.formattedNumbers)
 	p.editor.SetLineNumbers(!s.hideRawNumbers)
@@ -77,14 +80,15 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	p := s.paneAt(id)
 	p.tabs = ui.NewTabs(func(i int) { s.showPane(id, i) }, s.closeDoc, func(i int) { s.activatePane(id); s.splitDoc(i) })
 	p.tabs.OnMenu(func(i int, at geometry.Point) { s.activatePane(id); s.showTabMenu(i, at) })
-	p.tabs.SetTheme(s.look)
+	p.tabs.SetTheme(s.workspaceTheme())
 	view := scrollview.New(ui.ScrollInset(p.page), scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollStep(ui.WheelStep), scrollview.ScrollYSignal(p.scroll), scrollview.PainterOpt(ui.ScrollPainter{}))
 	p.frame = ui.NewFrame(view, p.editor)
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)
 	}
 	p.body = primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
-	return primitives.Box(p.tabs, primitives.Expanded(p.body)).Background(widget.Hex(s.look.Canvas))
+	p.crumbs = ui.NewBreadcrumbs(s.workspaceTheme(), func(dir string) { s.activatePane(id); s.revealFolder(dir) })
+	return primitives.Box(p.tabs, p.crumbs, primitives.Expanded(p.body))
 }
 
 func (s *shell) activatePane(id int) {

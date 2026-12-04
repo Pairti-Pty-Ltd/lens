@@ -32,7 +32,7 @@ func main() {
 	look := theme.Pairti()
 	s := &shell{
 		lib:  &library.Library{Paths: []string{webRoot}},
-		look: look, base: look, zoomIndex: theme.ZoomIndex("100%"),
+		look: look, base: look, zoomIndex: theme.ZoomIndex("100%"), imgScaleIndex: theme.ImageScaleIndex("100%"),
 		documentPane: documentPane{active: -1}, histAt: -1,
 		idx:        index.New(),
 		expanded:   map[string]bool{webRoot: true},
@@ -41,13 +41,29 @@ func main() {
 		reportRoot: webRoot,
 		remote:     &browserFiles{},
 	}
-	s.readingWidth = theme.ParseReadingWidth(page.Call("loadReadingWidth").String())
-	s.saveReadingWidth = func(label string) error {
-		if msg := page.Call("saveReadingWidth", label).String(); msg != "" {
-			return fmt.Errorf("%s", msg)
+	s.platformChrome = func(t theme.Theme) {
+		style := page.Get("document").Get("documentElement").Get("style")
+		for name, color := range map[string]uint32{"canvas": t.Canvas, "surface": t.Surface, "ink": t.Ink, "muted": t.Muted, "rule": t.Rule, "accent": t.Accent, "well": t.CodeFill} {
+			style.Call("setProperty", "--"+name, fmt.Sprintf("#%06x", color))
 		}
-		return nil
+		scheme := "dark"
+		if t.Light() {
+			scheme = "light"
+		}
+		style.Set("colorScheme", scheme)
 	}
+	savePreference := func(key string) func(string) error {
+		return func(label string) error {
+			if msg := page.Call("saveReadingPreference", key, label).String(); msg != "" {
+				return fmt.Errorf("%s", msg)
+			}
+			return nil
+		}
+	}
+	s.readingPreset = theme.ParseReadingPreset(page.Call("loadReadingPreference", "lens.readingTheme").String())
+	s.saveReadingTheme = savePreference("lens.readingTheme")
+	s.readingWidth = theme.ParseReadingWidth(page.Call("loadReadingPreference", "lens.readingWidth").String())
+	s.saveReadingWidth = savePreference("lens.readingWidth")
 	libraryMode := page.Get("libraryMode").Bool()
 	s.lib.OpenRaw = !libraryMode
 	if libraryMode {

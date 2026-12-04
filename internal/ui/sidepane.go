@@ -15,6 +15,7 @@ const sideGap = float32(6)
 // so the same inset sits on its left and its right.
 type SidePane struct {
 	widget.WidgetBase
+	files   *ToolBar
 	search  widget.Widget
 	actions widget.Widget
 	bar     widget.Widget
@@ -41,6 +42,8 @@ func NewSidePane(search, actions, tree widget.Widget) *SidePane {
 	}
 	return p
 }
+
+func (p *SidePane) SetFileTools(bar *ToolBar) { p.files = bar; bar.SetParent(p) }
 
 // SetBar puts the Files | Reports switch at the top of the column.
 func (p *SidePane) SetBar(bar widget.Widget) {
@@ -113,6 +116,11 @@ func (p *SidePane) Layout(ctx widget.Context, c geometry.Constraints) geometry.S
 		})
 		setBounds(p.bar, geometry.NewRect(sidePad, y, inner, h))
 		y += h + sideGap
+	}
+	if p.mode == SideFiles && p.files != nil {
+		got := widget.LayoutChild(p.files, ctx, geometry.Constraints{MaxWidth: inner, MaxHeight: toolSlot})
+		setBounds(p.files, geometry.NewRect(sidePad, y, min(got.Width, inner), got.Height))
+		y += got.Height + sideGap
 	}
 	if p.mode == SideHistory && p.history != nil {
 		widget.LayoutChild(p.history, ctx, geometry.Constraints{MinWidth: inner, MaxWidth: inner, MinHeight: 26, MaxHeight: 26})
@@ -255,6 +263,9 @@ func (p *SidePane) shown() []widget.Widget {
 			add(p.history)
 		}
 	default:
+		if p.files != nil {
+			add(p.files)
+		}
 		add(p.search)
 		add(p.actions)
 	}

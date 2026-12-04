@@ -1,0 +1,81 @@
+--- a/internal/gpu/glyph_mask_engine.go
++++ b/internal/gpu/glyph_mask_engine.go
+@@ -363,6 +363,8 @@
+ ) GlyphMaskBatch {
+ 	var quads []GlyphMaskQuad
+ 	var batchIsLCD bool
++	var firstPage, currentPage int
++	var pageChanges []glyphPageChange
+ 
+ 	// ADR-054: compute variation hash for cache key differentiation.
+ 	varHash := text.VariationHash(variations)
+@@ -449,6 +451,13 @@
+ 			batchIsLCD = true
+ 		}
+ 
++		if len(quads) == 0 {
++			firstPage = region.AtlasIndex
++		} else if currentPage != region.AtlasIndex {
++			pageChanges = append(pageChanges, glyphPageChange{len(quads), region.AtlasIndex})
++		}
++		currentPage = region.AtlasIndex
++
+ 		quads = append(quads, GlyphMaskQuad{
+ 			X0: qx0, Y0: qy0,
+ 			X1: qx1, Y1: qy1,
+@@ -476,7 +485,8 @@
+ 		IsLCD:          batchIsLCD,
+ 		AtlasWidth:     atlasSize,
+ 		AtlasHeight:    atlasSize,
+-		AtlasPageIndex: 0, // Currently single page support (first page).
++		AtlasPageIndex: firstPage,
++		pageChanges:    pageChanges,
+ 	}
+ }
+ 
+--- a/internal/gpu/glyph_mask_pipeline.go
++++ b/internal/gpu/glyph_mask_pipeline.go
+@@ -607,6 +607,11 @@
+ 	U0, V0, U1, V1 float32
+ }
+ 
++type glyphPageChange struct {
++	quadIndex int
++	page      int
++}
++
+ // GlyphMaskBatch represents a batch of glyph mask quads with shared
+ // rendering parameters. Multiple batches may use different atlas pages,
+ // transforms, or colors.
+@@ -634,6 +639,7 @@
+ 
+ 	// AtlasPageIndex identifies which atlas page (R8 texture) to use.
+ 	AtlasPageIndex int
++	pageChanges    []glyphPageChange
+ }
+ 
+ // CanMerge reports whether other can be merged into this batch.
+--- a/internal/gpu/gpu_render_context.go
++++ b/internal/gpu/gpu_render_context.go
+@@ -499,6 +499,21 @@
+ // properties (transform, color, LCD mode, atlas page) are coalesced into a
+ // single batch to minimize GPU draw calls (ADR-031).
+ func (rc *GPURenderContext) QueueGlyphMask(target gg.GPURenderTarget, batch GlyphMaskBatch) {
++	// Submit contiguous runs in paint order. Each draw binds one R8 texture.
++	quads, changes := batch.Quads, batch.pageChanges
++	batch.pageChanges = nil
++	start := 0
++	for _, change := range changes {
++		// Coalescing may append to this slice. Protect the following run.
++		batch.Quads = quads[start:change.quadIndex:change.quadIndex]
++		rc.queueGlyphMaskPage(target, batch)
++		start, batch.AtlasPageIndex = change.quadIndex, change.page
++	}
++	batch.Quads = quads[start:]
++	rc.queueGlyphMaskPage(target, batch)
++}
++
++func (rc *GPURenderContext) queueGlyphMaskPage(target gg.GPURenderTarget, batch GlyphMaskBatch) {
+ 	if rc.hasPendingTarget && !sameTarget(&rc.pendingTarget, &target) {
+ 		if fErr := rc.Flush(rc.pendingTarget); fErr != nil {
+ 			slogger().Warn("auto-flush failed", "err", fErr)

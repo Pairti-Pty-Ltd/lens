@@ -7,7 +7,8 @@ func stroke(name string, ops ...icon.PathOp) icon.IconData {
 }
 
 var (
-	iconSide = stroke("side",
+	iconFolderPlus = stroke("new-folder", icon.Move(3, 6), icon.Line(10, 6), icon.Line(12, 9), icon.Line(21, 9), icon.Line(21, 20), icon.Line(3, 20), icon.ClosePath(), icon.Move(12, 11), icon.Line(12, 17), icon.Move(9, 14), icon.Line(15, 14))
+	iconSide       = stroke("side",
 		icon.Move(4, 4), icon.Line(20, 4), icon.Line(20, 20), icon.Line(4, 20), icon.ClosePath(),
 		icon.Move(9, 4), icon.Line(9, 20),
 	)
@@ -101,14 +102,17 @@ var (
 
 // DocumentTools is the Zettlr-shaped toolbar. Files, Open, and Remove do
 // something. The rest are named placeholders.
+func FileTools() []Tool {
+	return []Tool{
+		{Name: "New Note", Icon: iconDoc}, {Name: "New Folder", Icon: iconFolderPlus},
+		{Name: "Open", Icon: icon.FolderClosed}, {Name: "Remove", Icon: icon.Minus}, {Name: "Tag", Icon: iconTag},
+	}
+}
+
 func DocumentTools() []Tool {
 	return []Tool{
 		{Name: "Files", Icon: iconSide},
 		{Name: "Search", Icon: icon.Search},
-		{Name: "Open", Icon: icon.FolderClosed, Gap: true},
-		{Name: "Remove", Icon: icon.Minus},
-		{Name: "New", Icon: icon.Plus, Gap: true},
-		{Name: "Tag", Icon: iconTag},
 		{Name: "Settings", Icon: icon.Gear},
 		{Name: "Line numbers", Mark: "1‒3"},
 		{Name: "Back", Icon: icon.ArrowBack, Gap: true},

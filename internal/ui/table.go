@@ -15,14 +15,16 @@ func (p *Page) tableRuns(spans []doc.Span, header bool) []piece {
 		pc := piece{text: sp.Text, size: p.theme.Body, family: p.theme.UIFont, color: rgb(p.theme.Ink),
 			bold: header || sp.Bold, italic: sp.Italic, strike: sp.Strike, marked: sp.Marked, code: sp.Code, link: sp.Link}
 		if pc.code {
-			pc.family = p.theme.CodeFont
+			pc.family = p.inlineFamily(pc)
+			pc.size *= inlineCodeScale
+			pc.leftInset, pc.rightInset = inlineInset, inlineInset
 		}
 		if sp.Link != "" {
 			pc.color = rgb(p.theme.Accent)
 		}
 		if len(runs) == 0 {
 			if dot, rest := splitBullet(pc.text); dot {
-				runs = append(runs, piece{bullet: true})
+				runs = append(runs, piece{bullet: true, size: p.theme.Body})
 				pc.text = rest
 			}
 		}
@@ -64,7 +66,7 @@ func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
 				if len(text) == 0 {
 					break
 				}
-				end := p.tablePrefix(run, text, width-used)
+				end := p.tablePrefix(run, text, width-used-run.leftInset-run.rightInset)
 				if end < len(text) && (end == 0 || text[end] != ' ') {
 					found := false
 					for i, ch := range slices.Backward(text[:end]) {
@@ -131,7 +133,7 @@ func (p *Page) layoutGrid(b doc.Block, width float32) []rendered {
 		if len(lines) > 0 {
 			lines = append(lines, nil)
 		}
-		rows := p.layoutFlow(para, para.Spans, width-2*cellPad, p.theme.Body, 0, rgb(p.theme.Ink), strings.HasPrefix(para.Kind, "h"), widget.Color{}, p.theme.UIFont)
+		rows := p.layoutFlow(para, para.Spans, width-2*cellPad, p.theme.Body, 0, rgb(p.theme.Ink), doc.IsHeading(para.Kind), widget.Color{}, p.theme.UIFont)
 		if p.buf != nil {
 			p.mapFlowSource(rows, para)
 		}

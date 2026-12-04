@@ -28,9 +28,6 @@ const (
 	DestTemp    = "temp"
 	DestCurrent = "current"
 	DestPick    = "pick"
-
-	exportCard = uint32(0x2C2C2E)
-	exportWell = uint32(0x3A3A3C)
 )
 
 // ExportFormat is one row in the format menu.
@@ -195,7 +192,7 @@ func (e *ExportSheet) Draw(_ widget.Context, canvas widget.Canvas) {
 	}
 	card, hits := e.place()
 	e.drawCaret(canvas, card)
-	fill := rgb(exportCard)
+	fill := rgb(e.theme.Surface)
 	canvas.PushClipRoundRect(card, 10)
 	canvas.DrawRect(card, fill)
 	canvas.PopClip()
@@ -499,28 +496,28 @@ func (e *ExportSheet) drawHit(canvas widget.Canvas, h exportHit) {
 	muted := rgb(e.theme.Muted)
 	switch {
 	case h.id == "format":
-		canvas.DrawRoundRect(h.box, rgb(exportWell), 6)
+		canvas.DrawRoundRect(h.box, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 		drawFace(canvas, "Format", geometry.NewRect(h.box.Min.X, h.box.Min.Y-exportLabel-6, h.box.Width(), exportLabel), 13, ink, false, e.theme.UIFont)
 		label := e.fitted(canvas, e.brandLabel(), h.box.Width()-36, 13)
 		drawFace(canvas, label, geometry.NewRect(h.box.Min.X+10, h.box.Min.Y+6, h.box.Width()-36, 20), 13, ink, false, e.theme.UIFont)
 		drawFace(canvas, "▾", geometry.NewRect(h.box.Max.X-22, h.box.Min.Y+6, 16, 20), 13, muted, false, e.theme.UIFont)
 	case h.id == "template":
-		canvas.DrawRoundRect(h.box, rgb(exportWell), 6)
+		canvas.DrawRoundRect(h.box, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 		drawFace(canvas, "Template", geometry.NewRect(h.box.Min.X, h.box.Min.Y-exportLabel-6, h.box.Width(), exportLabel), 13, ink, false, e.theme.UIFont)
 		label := e.fitted(canvas, e.templateLabel(), h.box.Width()-36, 13)
 		drawFace(canvas, label, geometry.NewRect(h.box.Min.X+10, h.box.Min.Y+6, h.box.Width()-36, 20), 13, ink, false, e.theme.UIFont)
 		drawFace(canvas, "▾", geometry.NewRect(h.box.Max.X-22, h.box.Min.Y+6, 16, 20), 13, muted, false, e.theme.UIFont)
 	case h.id == "settings":
-		canvas.DrawRoundRect(h.box, rgb(exportWell), 6)
+		canvas.DrawRoundRect(h.box, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 		drawFace(canvas, "Settings", geometry.NewRect(h.box.Min.X+10, h.box.Min.Y+6, h.box.Width()-36, 20), 13, ink, false, e.theme.UIFont)
 		drawFace(canvas, "›", geometry.NewRect(h.box.Max.X-22, h.box.Min.Y+6, 16, 20), 13, muted, false, e.theme.UIFont)
 	case h.id == "saved-files":
 		drawFace(canvas, "Uses the files saved on the server.", h.box, 12, muted, false, e.theme.UIFont)
 	case h.id == "go":
-		canvas.DrawRoundRect(h.box, rgb(exportWell), 6)
+		canvas.DrawRoundRect(h.box, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 		drawCenter(canvas, "Export", h.box, 13, ink, false, e.theme.UIFont)
 	case h.id == "done":
-		canvas.DrawRoundRect(h.box, rgb(exportWell), 6)
+		canvas.DrawRoundRect(h.box, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 		drawCenter(canvas, "Done", h.box, 13, ink, false, e.theme.UIFont)
 	case h.id == "open":
 		e.drawCheck(canvas, h.box, e.openFile)
@@ -594,7 +591,7 @@ func (e *ExportSheet) drawScope(canvas widget.Canvas, hits []exportHit) {
 	if e.scope == "project" {
 		active = proj
 	}
-	canvas.DrawRoundRect(active, rgb(exportWell), 6)
+	canvas.DrawRoundRect(active, mixHex(e.theme.Surface, e.theme.Ink, 0.12), 6)
 	canvas.StrokeRoundRect(track, rgb(e.theme.Rule), 6, 1)
 	canvas.DrawLine(
 		geometry.Pt(doc.Max.X, track.Min.Y+4),
@@ -644,7 +641,7 @@ func (e *ExportSheet) drawCaret(canvas widget.Canvas, card geometry.Rect) {
 		tipX = card.Max.X - 16
 	}
 	base := card.Min.Y
-	color := rgb(exportCard)
+	color := rgb(e.theme.Surface)
 	for i := float32(0); i < 8; i++ {
 		half := (8 - i)
 		canvas.DrawLine(geometry.Pt(tipX-half, base-8+i), geometry.Pt(tipX+half, base-8+i), color, 1)

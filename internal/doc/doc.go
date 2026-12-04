@@ -59,6 +59,7 @@ type Block struct {
 	Text           string
 	Spans          []Span
 	Cells          []string // table row, one entry per column
+	CellColumns    [][2]int // half-open source rune ranges for pipe cells; {-1,-1} for implicit cells
 	CellSpans      [][]Span // inline Markdown in each table cell
 	QuoteLine      int      // first content line of the containing blockquote, zero outside
 	GridParagraphs []Block  // one-column Pandoc cell, with document-relative lines
@@ -242,4 +243,9 @@ func wrapLine(s string, maxChars int) []string {
 		lines = append(lines, cur)
 	}
 	return lines
+}
+
+// IsHeading reports the six Markdown heading levels.
+func IsHeading(kind string) bool {
+	return len(kind) == 2 && kind[0] == 'h' && kind[1] >= '1' && kind[1] <= '6'
 }

@@ -184,3 +184,36 @@ func TestClickRevealsRawMarkdownInFixedPitch(t *testing.T) {
 		t.Fatalf("raw line missing: %+v", glyphs(canvas))
 	}
 }
+
+func TestFormattedSpaceKeepsBodyType(t *testing.T) {
+	const start = "You're a lousy crossword solver"
+	p := NewPage()
+	buf := edit.New(start)
+	p.UseBuffer(buf)
+	p.SetBlocks(doc.Render("", []byte(start)))
+	p.SetFocused(true)
+	ctx := uitest.NewMockContext()
+	typeRune := func(r rune) {
+		t.Helper()
+		if !p.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyUnknown, r, 0)) {
+			t.Fatalf("ignored %q", r)
+		}
+	}
+	typeRune('A')
+	for _, suffix := range []string{"", " ", "  ", "  x"} {
+		if suffix != "" {
+			typeRune(rune(suffix[len(suffix)-1]))
+		}
+		c := drawPage(p, 500, 180)
+		var got strings.Builder
+		for _, tx := range c.StyledTexts {
+			if tx.Style.FontSize != p.theme.Body || tx.Style.FontFamily != p.theme.UIFont {
+				t.Fatalf("after %q got %.1f %s, want %.1f %s", suffix, tx.Style.FontSize, tx.Style.FontFamily, p.theme.Body, p.theme.UIFont)
+			}
+			got.WriteString(tx.Text)
+		}
+		if got.String() != start+suffix || buf.Text() != start+suffix || buf.CaretCol() != len([]rune(start+suffix)) {
+			t.Fatalf("after %q painted %q, source %q at %d", suffix, got.String(), buf.Text(), buf.CaretCol())
+		}
+	}
+}

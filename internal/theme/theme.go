@@ -297,6 +297,73 @@ func NearestZoom(body float32) int {
 
 // ReadZoom is the saved stop, or "" when the file does not name one.
 func ReadZoom(path string) (string, error) {
+	return readStringKey(path, "zoom")
+}
+
+// WriteZoom stores the stop. Colour keys already in the file stay.
+func WriteZoom(path, label string) error {
+	return writeStringKey(path, "zoom", label)
+}
+
+// Image scale stops. 100% is the default column-fitted natural size.
+var imageScaleStops = []struct {
+	label string
+	k     float32
+}{
+	{"25%", 0.25},
+	{"50%", 0.5},
+	{"75%", 0.75},
+	{"100%", 1},
+	{"125%", 1.25},
+	{"150%", 1.5},
+	{"200%", 2},
+}
+
+// ImageScaleCount is the number of image scale stops.
+func ImageScaleCount() int { return len(imageScaleStops) }
+
+// ImageScaleLabel is the image scale stop name. An out-of-range index is 100%.
+func ImageScaleLabel(i int) string {
+	if i < 0 || i >= len(imageScaleStops) {
+		return "100%"
+	}
+	return imageScaleStops[i].label
+}
+
+// ImageScaleValue is the factor for an image scale stop.
+func ImageScaleValue(i int) float32 {
+	if i < 0 || i >= len(imageScaleStops) {
+		return 1
+	}
+	return imageScaleStops[i].k
+}
+
+// ImageScaleIndex finds a label. Anything else is 100%.
+func ImageScaleIndex(label string) int {
+	for i, s := range imageScaleStops {
+		if s.label == label {
+			return i
+		}
+	}
+	for i, s := range imageScaleStops {
+		if s.label == "100%" {
+			return i
+		}
+	}
+	return 0
+}
+
+// ReadImageScale is the saved image scale stop, or "" when unset.
+func ReadImageScale(path string) (string, error) {
+	return readStringKey(path, "imageScale")
+}
+
+// WriteImageScale stores the image scale stop. Other keys in the file stay.
+func WriteImageScale(path, label string) error {
+	return writeStringKey(path, "imageScale", label)
+}
+
+func readStringKey(path, key string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -304,23 +371,25 @@ func ReadZoom(path string) (string, error) {
 		}
 		return "", err
 	}
-	var f struct {
-		Zoom *string `json:"zoom"`
-	}
 	if len(strings.TrimSpace(string(b))) == 0 {
 		return "", nil
 	}
-	if err := json.Unmarshal(b, &f); err != nil {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
 		return "", err
 	}
-	if f.Zoom == nil {
+	raw, ok := m[key]
+	if !ok {
 		return "", nil
 	}
-	return *f.Zoom, nil
+	var val string
+	if err := json.Unmarshal(raw, &val); err != nil {
+		return "", err
+	}
+	return val, nil
 }
 
-// WriteZoom stores the stop. Colour keys already in the file stay.
-func WriteZoom(path, label string) error {
+func writeStringKey(path, key, label string) error {
 	m := map[string]any{}
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -331,7 +400,7 @@ func WriteZoom(path, label string) error {
 			return err
 		}
 	}
-	m["zoom"] = label
+	m[key] = label
 	out, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err

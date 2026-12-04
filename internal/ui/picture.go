@@ -260,6 +260,27 @@ func fitPicture(nw, nh int, maxW, maxH float32) (int, int) {
 	return dw, dh
 }
 
+func fitScaledPicture(nw, nh int, maxW, maxH, scale float32) (int, int) {
+	if scale <= 0 {
+		scale = 1
+	}
+	if scale < 1 {
+		bw, bh := fitPicture(nw, nh, maxW, maxH)
+		w := int(float32(bw)*scale + 0.5)
+		h := int(float32(bh)*scale + 0.5)
+		if w < 1 {
+			w = 1
+		}
+		if h < 1 {
+			h = 1
+		}
+		return w, h
+	}
+	sw := int(float32(nw)*scale + 0.5)
+	sh := int(float32(nh)*scale + 0.5)
+	return fitPicture(sw, sh, maxW, maxH)
+}
+
 func imageLabel(alt, raw string) string {
 	alt = strings.TrimSpace(alt)
 	if alt != "" {

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,10 +29,11 @@ import (
 
 func testShell() *shell {
 	s := &shell{
-		look:         theme.Pairti(),
-		cache:        map[string][]doc.DirEntry{},
-		expanded:     map[string]bool{},
-		documentPane: documentPane{active: -1},
+		look:          theme.Pairti(),
+		cache:         map[string][]doc.DirEntry{},
+		expanded:      map[string]bool{},
+		documentPane:  documentPane{active: -1},
+		imgScaleIndex: theme.ImageScaleIndex("100%"),
 	}
 	s.line1 = state.NewSignal("")
 	s.line2 = state.NewSignal("")
@@ -112,6 +116,56 @@ func TestZoomGrowsTheReadingSize(t *testing.T) {
 	}
 	if s.zoomCtl.Label() != "50%" || s.look.Body != 8 {
 		t.Fatalf("floor %v %q", s.look.Body, s.zoomCtl.Label())
+	}
+}
+
+func TestImageScaleControlScalesPageImagesAndPersists(t *testing.T) {
+	s := testShell()
+	dir := t.TempDir()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 200, 120))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fig.png"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.themePath = filepath.Join(dir, "theme.json")
+	s.page.SetSource(dir, doc.Blocks([]byte("![fig](fig.png)\n")))
+	s.layoutTree().Divide(1, false, false)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).page.SetSource(dir, doc.Blocks([]byte("![fig](fig.png)\n")))
+	s.imgScaleCtl = ui.NewImageScale(s.scaleImages)
+
+	fullH := uitest.LayoutWidget(s.page, 480, 2000).Height
+	fullHB := uitest.LayoutWidget(s.paneAt(1).page, 480, 2000).Height
+
+	s.scaleImages(-1)
+	if s.imgScaleCtl.Label() != "75%" || s.line3.Get() != "Images 75%" {
+		t.Fatalf("75%% label %q line %q", s.imgScaleCtl.Label(), s.line3.Get())
+	}
+	s.scaleImages(-1)
+	if s.imgScaleCtl.Label() != "50%" {
+		t.Fatalf("50%% label %q", s.imgScaleCtl.Label())
+	}
+	halfH := uitest.LayoutWidget(s.page, 480, 2000).Height
+	halfHB := uitest.LayoutWidget(s.paneAt(1).page, 480, 2000).Height
+	if halfH >= fullH || halfHB >= fullHB {
+		t.Fatalf("expected scaled height < full: page %v vs %v, pageB %v vs %v", halfH, fullH, halfHB, fullHB)
+	}
+	saved, err := theme.ReadImageScale(s.themePath)
+	if err != nil || saved != "50%" {
+		t.Fatalf("saved %q err %v", saved, err)
+	}
+	cmds := s.menuCommands()
+	smaller := menuByTitle(t, cmds, "Smaller Images")
+	larger := menuByTitle(t, cmds, "Larger Images")
+	smaller.invoke()
+	if s.imgScaleCtl.Label() != "25%" || smaller.enabled() {
+		t.Fatalf("floor label %q enabled %v", s.imgScaleCtl.Label(), smaller.enabled())
+	}
+	larger.invoke()
+	if s.imgScaleCtl.Label() != "50%" {
+		t.Fatalf("step up label %q", s.imgScaleCtl.Label())
 	}
 }
 
@@ -1046,4 +1100,134 @@ func TestFilesSidebarRemembersMissingProject(t *testing.T) {
 	if rows := s.items(); len(rows) != 2 || rows[1].Path != path || !s.buf.Dirty() || s.buf.Text() != draft {
 		t.Fatalf("restored rows %v, dirty %v", rows, s.buf.Dirty())
 	}
+}
+
+func TestNativeWatchIdleBurstRawFormattedAndDroppedRecovery(t *testing.T) {
+	root := t.TempDir()
+	left := filepath.Join(root, "left.md")
+	right := filepath.Join(root, "right.md")
+	bg := filepath.Join(root, "bg.md")
+	for _, p := range []string{left, right, bg} {
+		if err := os.WriteFile(p, []byte("# Initial\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	s := testShell()
+	s.lib = &library.Library{Paths: []string{root}}
+	s.rescan()
+	s.boot = session.State{
+		Active: 0,
+		Split:  1,
+		Docs: []session.Doc{
+			{Path: left, Raw: false},
+			{Path: right, Raw: true},
+			{Path: bg, Raw: false},
+		},
+	}
+	s.initWidgets()
+	wake := make(chan struct{}, 1)
+	s.watch = watch.New(func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	})
+	defer s.watch.Close()
+	s.syncWatch()
+
+	// Wait for initial sync and setup FSEvents to settle, then verify zero recurring scans while idle.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		st := s.watch.Stats()
+		if st.DocReads >= 3 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(150 * time.Millisecond)
+	ctx := uitest.NewMockContext()
+	s.tick(ctx)
+	idleBefore := s.watch.Stats()
+	if idleBefore.TreeScans != 0 {
+		t.Fatalf("startup performed %d full tree walks, want 0", idleBefore.TreeScans)
+	}
+	time.Sleep(1000 * time.Millisecond)
+	idleAfter := s.watch.Stats()
+	if idleAfter.TreeScans != idleBefore.TreeScans || idleAfter.DocReads != idleBefore.DocReads {
+		t.Fatalf("idle workspace scanned: before=%+v after=%+v", idleBefore, idleAfter)
+	}
+
+	run := func(script string) {
+		t.Helper()
+		cmd := exec.Command("sh", "-ec", script)
+		cmd.Dir = root
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%s: %v %s", script, err, out)
+		}
+	}
+	wait := func(label string, ready func() bool) {
+		t.Helper()
+		timeout := time.NewTimer(2 * time.Second)
+		defer timeout.Stop()
+		for !ready() {
+			select {
+			case <-wake:
+				s.tick(ctx)
+			case <-timeout.C:
+				t.Fatalf("timeout waiting for %s", label)
+			}
+		}
+	}
+
+	// Separate-process rapid save burst (in-place) + atomic replacement.
+	run(`
+		printf '# Right Atomic\n' > right.tmp && mv right.tmp right.md
+		i=1
+		while [ "$i" -le 20 ]; do
+			printf '# Left %d\n' "$i" > left.md
+			printf '# Bg %d\n' "$i" > bg.md
+			i=$((i+1))
+		done
+	`)
+	wait("burst reaches restored split and background tabs", func() bool {
+		return headingText(s.page.Outline()) == "Left 20" &&
+			s.editor.Buffer().Text() == "# Left 20\n" &&
+			s.paneAt(1).page.Buffer().Text() == "# Right Atomic\n" &&
+			s.paneAt(1).editor.Buffer().Text() == "# Right Atomic\n" &&
+			s.docs[2].buf.Text() == "# Bg 20\n"
+	})
+	// Raw and Formatted must agree on both split panes.
+	if s.page.Buffer() != s.editor.Buffer() || s.paneAt(1).page.Buffer() != s.paneAt(1).editor.Buffer() {
+		t.Fatal("Raw and Formatted buffers diverged")
+	}
+	if burstScans := s.watch.Stats().TreeScans - idleAfter.TreeScans; burstScans != 0 {
+		t.Fatalf("ordinary write burst triggered %d full tree walks", burstScans)
+	}
+
+	// Save racing an agent write must preserve both versions.
+	s.buf.Insert('!')
+	draft := s.buf.Text()
+	run(`printf '# Agent Race\n' > left.md`)
+	s.pick("Save")
+	onDisk, err := os.ReadFile(left)
+	if err != nil || string(onDisk) != "# Agent Race\n" {
+		t.Fatalf("agent version lost: disk=%q err=%v", onDisk, err)
+	}
+	if s.buf.Text() != draft || len(s.act.Choices()) != 3 {
+		t.Fatalf("writer draft lost or conflict not offered: text=%q choices=%v", s.buf.Text(), s.act.Choices())
+	}
+	s.pick("Theirs")
+
+	// Simulated dropped-event recovery reconciles tree and open documents.
+	run(`mkdir -p sub && printf '# Dropped\n' > sub/added.md`)
+	s.watch.SimulateDroppedEvents()
+	wait("dropped-event recovery lists nested file", func() bool {
+		for _, it := range s.items() {
+			if it.Path == filepath.Join(root, "sub") {
+				return true
+			}
+		}
+		return false
+	})
 }

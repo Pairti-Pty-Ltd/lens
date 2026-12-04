@@ -45,7 +45,7 @@ func renderBody(work, base string, src []byte, librarySnapshot bool) string {
 	for i := 0; i < len(blocks); i++ {
 		bl := blocks[i]
 		switch {
-		case bl.Kind == "front":
+		case bl.Kind == "front" || (bl.Kind == "comment" && len(bl.Spans) == 0):
 			continue
 		case startsTable(blocks, i):
 			if t.tables == 0 {
@@ -82,11 +82,8 @@ func renderBody(work, base string, src []byte, librarySnapshot bool) string {
 				t.b.WriteString(t.inline(p.Spans, p.Text))
 			}
 			t.b.WriteString("])\n\n")
-		case strings.HasPrefix(bl.Kind, "h"):
-			level := 1
-			if len(bl.Kind) == 2 && bl.Kind[1] >= '1' && bl.Kind[1] <= '6' {
-				level = int(bl.Kind[1] - '0')
-			}
+		case doc.IsHeading(bl.Kind):
+			level := int(bl.Kind[1] - '0')
 			t.b.WriteString(strings.Repeat("=", level))
 			t.b.WriteByte(' ')
 			t.b.WriteString(t.inline(bl.Spans, bl.Text))

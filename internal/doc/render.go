@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 	"github.com/yuin/goldmark"
@@ -101,6 +102,24 @@ func renderNode(n ast.Node, src []byte, depth int) []Block {
 		return []Block{{Kind: "hr", Line: line, Lines: 1}}
 	case *ast.HTMLBlock:
 		body := rawLines(n.Lines(), src)
+		if n.HTMLBlockType == ast.HTMLBlockType2 {
+			b := placed(Block{Kind: "comment", Depth: depth}, n, src)
+			last := body
+			if n.HasClosure() {
+				b.Lines++
+				last = string(n.ClosureLine.Value(src))
+			}
+			// Goldmark includes text after the closing delimiter in the HTML
+			// block. Keep that text visible and publishable.
+			_, tail, closed := strings.Cut(last, "-->")
+			if closed && strings.TrimSpace(tail) != "" {
+				tailSrc := []byte(strings.TrimSpace(tail))
+				node := markdown.Parser().Parse(text.NewReader(tailSrc))
+				b.Spans = inlineSpans(node, tailSrc)
+				b.Text = plainSpans(b.Spans)
+			}
+			return []Block{b}
+		}
 		if alt, srcURL, ok := imageFromHTML(body); ok {
 			return []Block{block("p", []Span{{Text: alt, Link: srcURL, Image: true}}, depth, "", n, src)}
 		}
@@ -153,7 +172,7 @@ func renderQuote(n *ast.Blockquote, src []byte, depth int) []Block {
 		}
 		lead := true
 		for i := range inner {
-			if inner[i].Kind != "p" && !strings.HasPrefix(inner[i].Kind, "h") {
+			if inner[i].Kind != "p" && !IsHeading(inner[i].Kind) {
 				continue
 			}
 			inner[i].Kind = "alert"
@@ -167,7 +186,7 @@ func renderQuote(n *ast.Blockquote, src []byte, depth int) []Block {
 	quoteLine := max(1, inner[0].Line)
 	for i := range inner {
 		inner[i].QuoteLine = quoteLine
-		if inner[i].Kind == "p" || strings.HasPrefix(inner[i].Kind, "h") {
+		if inner[i].Kind == "p" || IsHeading(inner[i].Kind) {
 			inner[i].Kind = "quote"
 		}
 	}
@@ -302,6 +321,14 @@ func renderTable(n *east.Table, src []byte) []Block {
 func tableRowBlock(kind string, n ast.Node, src []byte) Block {
 	row := Block{Kind: kind}
 	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		bounds := [2]int{-1, -1}
+		if c.Lines().Len() > 0 {
+			seg := c.Lines().At(0)
+			start := bytes.LastIndexByte(src[:seg.Start], '\n') + 1
+			col := utf8.RuneCount(src[start:seg.Start])
+			bounds = [2]int{col, col + utf8.RuneCount(src[seg.Start:seg.Stop])}
+		}
+		row.CellColumns = append(row.CellColumns, bounds)
 		spans := inlineSpans(c, src)
 		row.CellSpans = append(row.CellSpans, spans)
 		row.Cells = append(row.Cells, strings.TrimSpace(plainSpans(spans)))
@@ -521,6 +548,12 @@ func spanNode(n ast.Node, src []byte) []Span {
 		return []Span{{Text: alt, Link: string(n.Destination), Image: true}}
 	case *ast.RawHTML:
 		raw := rawSegments(n.Segments, src)
+		if strings.HasPrefix(raw, "<!--") {
+			return nil
+		}
+		if inlineBreakRE.MatchString(raw) {
+			return []Span{{Text: "\n"}}
+		}
 		if alt, srcURL, ok := imageFromHTML(raw); ok {
 			return []Span{{Text: alt, Link: srcURL, Image: true}}
 		}
@@ -557,6 +590,9 @@ func footnoteLine(link *east.FootnoteLink, src []byte) int {
 	})
 	return line
 }
+
+// Goldmark has already validated the inline tag and its attributes.
+var inlineBreakRE = regexp.MustCompile(`(?i)^<br[\s/>]`)
 
 var htmlAttrRE = regexp.MustCompile(`(?i)(?:^|[\s<])([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + "`" + `]+))`)
 

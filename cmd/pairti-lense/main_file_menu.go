@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/gogpu/gogpu"
 	"pairti-lense/internal/ui"
@@ -220,4 +221,57 @@ func (s *shell) closeFileTab(i int) {
 	if s.canCloseFile(i) {
 		s.dropDoc(i)
 	}
+}
+
+func (s *shell) fileActionDir() string {
+	if s.side != nil {
+		path := s.side.Selected()
+		if root, _, _ := s.placeOf(path); root != "" {
+			if info, err := os.Stat(path); err == nil {
+				if info.IsDir() {
+					return path
+				}
+				return filepath.Dir(path)
+			}
+		}
+	}
+	return s.chosenProject()
+}
+
+func (s *shell) createFolder(parent, name string) {
+	name = strings.TrimSpace(name)
+	if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+		s.fileError(fmt.Errorf("enter a folder name"))
+		return
+	}
+	dir := filepath.Join(parent, name)
+	if err := os.Mkdir(dir, 0755); err != nil {
+		s.fileError(err)
+		return
+	}
+	delete(s.cache, parent)
+	s.revealFolder(dir)
+	s.syncWatch()
+}
+
+func (s *shell) revealFolder(dir string) {
+	root, _, _ := s.placeOf(dir)
+	if root == "" || s.side == nil {
+		return
+	}
+	s.goToSidebar(ui.SideFiles)
+	if s.filter != "" {
+		if s.filterField != nil {
+			s.filterField.SetText("")
+		}
+		s.setFilter("")
+	}
+	s.chosen = root
+	s.reveal(dir)
+	s.expanded[dir] = true
+	s.side.Select(dir)
+	s.revealedFolder = dir
+	s.refresh()
+	s.side.RevealSelected(root)
+	s.redraw()
 }

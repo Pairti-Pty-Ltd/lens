@@ -165,6 +165,19 @@ func TestInstalledDarwinMenus(t *testing.T) {
 				menu := submenu(group)
 				r.send(menu, "performActionForItemAtIndex:", r.send(menu, "indexOfItem:", it))
 			}
+			themeMenu := r.send(item("View", "Reading Theme"), "submenu")
+			for _, choice := range []struct{ label, appearance string }{{"Paper", "NSAppearanceNameAqua"}, {"Graphite", "NSAppearanceNameDarkAqua"}, {"Configured", "NSAppearanceNameDarkAqua"}} {
+				preset := r.send(themeMenu, "itemWithTitle:", r.nsString(choice.label))
+				if preset == 0 {
+					t.Errorf("missing theme %s", choice.label)
+					return
+				}
+				r.send(themeMenu, "performActionForItemAtIndex:", r.send(themeMenu, "indexOfItem:", preset))
+				s.refreshMenu()
+				if r.send(r.send(r.send(nsApp, "appearance"), "name"), "isEqualToString:", r.nsString(choice.appearance)) == 0 {
+					t.Errorf("native appearance for %s", choice.label)
+				}
+			}
 			back, forward := item("Go", "Back"), item("Go", "Forward")
 			if back == 0 || forward == 0 || r.send(back, "isEnabled")&1 == 0 || r.send(forward, "isEnabled")&1 != 0 {
 				t.Error("installed Go menu gave incorrect Back/Forward limits")
@@ -172,6 +185,9 @@ func TestInstalledDarwinMenus(t *testing.T) {
 			}
 			choose("Go", "Back")
 			s.refreshMenu()
+			// Opening a recent path rebuilds the installed menu. Query its current items.
+			bar = r.send(nsApp, "mainMenu")
+			back, forward = item("Go", "Back"), item("Go", "Forward")
 			if s.docPath != first.Path || r.send(back, "isEnabled")&1 != 0 || r.send(forward, "isEnabled")&1 == 0 {
 				t.Error("native Back did not navigate and update both history limits")
 			}

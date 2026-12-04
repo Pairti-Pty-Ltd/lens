@@ -4,6 +4,7 @@ BINARY := pairti-lense
 BUNDLE_ID := pairti.lens
 VERSION := 0.2.2
 BUILD := build
+GO_TAGS := -tags nofakecgo
 LIBRARY ?= $(CURDIR)
 APP := $(BUILD)/$(APP_NAME).app
 DEST := $(HOME)/Applications/$(APP_NAME).app
@@ -13,12 +14,13 @@ ICON_ICNS := $(BUILD)/AppIcon.icns
 
 .DEFAULT_GOAL := help
 
-.PHONY: help binary app clean wasm wasm-serve
+.PHONY: help binary test app clean wasm wasm-serve
 
 help:
 	@printf '\n  Pairti Lens\n\n'
 	@printf '  %-10s %s\n' help 'show this list'
 	@printf '  %-10s %s\n' binary 'build the executable into $(BUILD)/$(BINARY)'
+	@printf '  %-10s %s\n' test 'run the Go test suite'
 	@printf '  %-10s %s\n' wasm 'build the browser editor into $(BUILD)/wasm/'
 	@printf '  %-10s %s\n' wasm-serve 'serve the Git library on localhost:8081 (LIBRARY defaults to this checkout)'
 	@printf '  %-10s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
@@ -26,9 +28,23 @@ help:
 	@printf '  Spotlight name: $(APP_NAME)\n'
 	@printf '  Installed at:   $(DEST)\n\n'
 
+# gg v0.52.6 can place glyphs on four textures. Apply the native multi-page
+# draw fix to a private copy until the pinned release includes it.
+GG_PATCH := patches/gg-v0.52.6-glyph-pages.patch
+GG_WORK := $(abspath $(BUILD)/renderer-$(shell cat $(GG_PATCH) patches/prepare-renderer.py go.mod | shasum -a 256 | cut -c1-16)/go.work)
+
+binary test: export GOWORK := $(GG_WORK)
+binary test: | $(GG_WORK)
+
+$(GG_WORK):
+	python3 patches/prepare-renderer.py "$(@D)" "$(GG_PATCH)"
+
 binary:
 	@mkdir -p $(BUILD)
-	CGO_ENABLED=0 go build -o $(BUILD)/$(BINARY) ./cmd/pairti-lense
+	CGO_ENABLED=0 go build $(GO_TAGS) -o $(BUILD)/$(BINARY) ./cmd/pairti-lense
+
+test:
+	CGO_ENABLED=0 go test $(GO_TAGS) ./...
 
 wasm:
 	@mkdir -p $(BUILD)/wasm
@@ -37,7 +53,7 @@ wasm:
 
 wasm-serve: export LIBRARY := $(LIBRARY)
 wasm-serve: wasm
-	CGO_ENABLED=0 go build -o $(BUILD)/lens-library ./cmd/lens-library
+	CGO_ENABLED=0 go build $(GO_TAGS) -o $(BUILD)/lens-library ./cmd/lens-library
 	$(BUILD)/lens-library -repo "$$LIBRARY" -assets $(BUILD)/wasm
 
 $(ICON_ICNS): $(ICON_PNG)
@@ -58,10 +74,10 @@ app: binary $(ICON_ICNS)
 	@mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp $(BUILD)/$(BINARY) "$(APP)/Contents/MacOS/$(BINARY)"
 	cp $(ICON_ICNS) "$(APP)/Contents/Resources/AppIcon.icns"
-	cp -f doc/editor-keymap.md "$(APP)/Contents/Resources/editor-keymap.md"
+	cp -f doc/editor-keymap.md doc/mcp-setup.md "$(APP)/Contents/Resources/"
 	@mkdir -p "$(APP)/Contents/Resources/licenses"
 	cp -f cmd/lens-bundle-tools/licenses/* "$(APP)/Contents/Resources/licenses/"
-	CGO_ENABLED=0 go run ./cmd/lens-bundle-tools "$(APP)/Contents"
+	CGO_ENABLED=0 go run $(GO_TAGS) ./cmd/lens-bundle-tools "$(APP)/Contents"
 	@set -e; for tool in typst pandoc pdftoppm; do \
 		bin="$(APP)/Contents/MacOS/$$tool"; \
 		case "$$(go env GOARCH)" in arm64) cpu=arm64;; amd64) cpu=x86_64;; *) exit 1;; esac; \

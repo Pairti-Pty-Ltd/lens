@@ -40,11 +40,16 @@ func TestFormattedTableKeepsStyledLabelsAndSourceRows(t *testing.T) {
 
 	p.buf = edit.New(src)
 	p.openLine = 3
+	p.buf.Place(2, 4)
 	rows = p.layoutBlocks(560)
-	for _, row := range rows {
-		if len(row.cols) > 0 {
-			t.Fatal("table body selection did not expose Markdown")
+	var active strings.Builder
+	for _, line := range rows[1].cellLines[0] {
+		for _, run := range line {
+			active.WriteString(run.text)
 		}
+	}
+	if rows[1].activeCell != 1 || active.String() != "**Roadmap opportunity**" || len(rows[0].cols) != 2 {
+		t.Fatalf("active label lost source or grid: %+v", rows[1])
 	}
 }
 
@@ -90,7 +95,7 @@ func TestPandocGridResizeAndReveal(t *testing.T) {
 				t.Fatalf("unexpected glyph %+v", g)
 			}
 		}
-		if glyphY(c, "•")-glyphY(c, "North") < 2*p.theme.Body*proseLead-1 {
+		if glyphY(c, "•")-glyphY(c, "North") < 2*p.theme.Body*compactLead-1 {
 			t.Fatal("missing paragraph gap")
 		}
 		mark := mixHex(p.theme.Surface, p.theme.Number, 0.42)
@@ -163,5 +168,21 @@ func TestPandocDirectoryGrid(t *testing.T) {
 	}
 	if p.Buffer().Text() != string(src) {
 		t.Fatal("formatted view changed the source")
+	}
+}
+
+func TestFormattedTableHTMLBreaks(t *testing.T) {
+	src := "| Field | Entry |\n| --- | --- |\n| Summary | First<br><br>**Second**<BR />Third<br/>`<br>` |\n| Next | Last |\n"
+	p := NewPage()
+	p.SetBlocks(doc.Blocks([]byte(src)))
+	p.UseBuffer(edit.New(src))
+	c := drawPage(p, 640, 600)
+	first, second, third := glyphY(c, "First"), glyphY(c, "Second"), glyphY(c, "Third")
+	literal, last := glyphY(c, "<br>"), glyphY(c, "Last")
+	if first < 0 || third <= second || second-first < 1.9*(third-second) || literal <= third || last <= literal {
+		t.Fatalf("unexpected table line positions: %v", glyphs(c))
+	}
+	if p.Buffer().Text() != src {
+		t.Fatal("formatted table changed the Markdown source")
 	}
 }

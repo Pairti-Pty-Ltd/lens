@@ -36,6 +36,37 @@ func TestZoomSegmentShowsTheStop(t *testing.T) {
 	}
 }
 
+func TestImageScaleSegmentShowsIconAndTips(t *testing.T) {
+	clearTip()
+	var dir int
+	z := NewImageScale(func(d int) { dir = d })
+	z.SetLabel("75%")
+	size := z.Layout(nil, geometry.Constraints{MaxWidth: 200, MaxHeight: 40})
+	z.SetBounds(geometry.NewRect(0, 0, size.Width, size.Height))
+	canvas := uitest.DrawWidget(z)
+	if !glyphHas(glyphs(canvas), "75%") || !glyphHas(glyphs(canvas), "−") || !glyphHas(glyphs(canvas), "+") {
+		t.Fatalf("drawn %+v", glyphs(canvas))
+	}
+	if !z.Event(nil, &event.MouseEvent{MouseType: event.MousePress, Button: event.ButtonLeft, Position: geometry.Pt(size.Width-8, 14)}) || dir != 1 {
+		t.Fatalf("plus %d", dir)
+	}
+	if !z.Event(nil, &event.MouseEvent{MouseType: event.MousePress, Button: event.ButtonLeft, Position: geometry.Pt(8, 14)}) || dir != -1 {
+		t.Fatalf("minus %d", dir)
+	}
+	move(z, 8, 10)
+	if tipText() != "Smaller images" {
+		t.Fatalf("minus tip %q", tipText())
+	}
+	move(z, toolSlot+20, 10)
+	if tipText() != "Image scale 75%" {
+		t.Fatalf("middle tip %q", tipText())
+	}
+	move(z, size.Width-8, 10)
+	if tipText() != "Larger images" {
+		t.Fatalf("plus tip %q", tipText())
+	}
+}
+
 func TestToolbarNamesEveryIcon(t *testing.T) {
 	clearTip()
 	tools := DocumentTools()

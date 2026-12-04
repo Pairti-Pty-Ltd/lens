@@ -58,7 +58,10 @@ func (p *Page) rawRows(n int, kind string, first bool, width float32) []rendered
 	family := th.CodeFont
 	bold := false
 	color := ink
-	if strings.HasPrefix(kind, "h") {
+	if kind == "comment" {
+		color = rgb(th.Muted)
+	}
+	if doc.IsHeading(kind) {
 		size = headingSize(th, kind)
 		family = th.UIFont
 		bold = true
@@ -71,7 +74,7 @@ func (p *Page) rawRows(n int, kind string, first bool, width float32) []rendered
 		if i == 0 {
 			ln.num = n
 		}
-		if strings.HasPrefix(kind, "h") && ch.col == 0 {
+		if doc.IsHeading(kind) && ch.col == 0 {
 			if mark, rest, ok := splitHashes(ch.text); ok {
 				ln.pieces = []piece{
 					{text: mark, size: size, bold: true, color: accent, family: family},
@@ -181,7 +184,11 @@ func (p *Page) drawCaret(canvas widget.Canvas, ln rendered, x, y, h float32) {
 		line = ln.num
 	}
 	length := utf8.RuneCountInString(p.sourceLine(line))
-	col := min(p.buf.CaretCol(), length)
+	p.drawCaretTo(canvas, ln, x, y, h, length)
+}
+
+func (p *Page) drawCaretTo(canvas widget.Canvas, ln rendered, x, y, h float32, length int) {
+	col := p.buf.CaretCol()
 	local, ok := caretInRow(ln, col, length)
 	if !ok {
 		return
@@ -224,6 +231,7 @@ func (p *Page) prefixWidth(ln rendered, count int) float32 {
 		length := utf8.RuneCountInString(pc.text)
 		if count < length {
 			pc.text = string([]rune(pc.text)[:count])
+			pc.rightInset = 0
 		}
 		width += p.pieceWidth(pc)
 		count -= length
@@ -338,7 +346,7 @@ func (p *Page) sourceLine(n int) string {
 }
 
 func (p *Page) literalParagraph(b doc.Block) bool {
-	if p.buf == nil || b.Kind != "p" || b.Line <= 0 || b.Lines > 1 || b.Text != p.buf.LineText(b.Line) {
+	if p.buf == nil || b.Kind != "p" || b.Line <= 0 || b.Lines > 1 || b.Text != strings.TrimSpace(p.buf.LineText(b.Line)) {
 		return false
 	}
 	for _, sp := range b.Spans {
@@ -346,46 +354,56 @@ func (p *Page) literalParagraph(b doc.Block) bool {
 			return false
 		}
 	}
-	return strings.Join(strings.Fields(b.Text), " ") == b.Text
+	return true
 }
 
 func (p *Page) pointSource(at geometry.Point) (int, int) {
-	y := p.Bounds().Min.Y
-	for _, ln := range p.lines {
-		y += ln.before
-		h := p.rowHeight(ln)
-		if at.Y >= y && at.Y < y+h {
-			line := ln.src
-			if line == 0 {
-				line = ln.num
-			}
-			col := ln.col
-			dx := at.X - p.Bounds().Min.X - p.gutterWidth() - ln.inset
-			if ln.quoteLine != 0 {
-				dx -= quotePad
-			}
-			pieces := ln.pieces
-			if ln.gridCell && len(ln.cellLines[0]) > 0 {
-				idx := int((at.Y - y - cellPadY) / (p.theme.Body * proseLead))
-				pieces = ln.cellLines[0][min(max(idx, 0), len(ln.cellLines[0])-1)]
-				dx -= cellPad
-			}
-			for _, pc := range pieces {
-				if pc.sourceLine > 0 {
-					line, col = pc.sourceLine, pc.sourceCol
-				}
-				w := p.pieceWidth(pc)
-				if dx <= w {
-					return line, col + p.fitCol(pc.text, dx, pc.size, pc.bold, pc.family)
-				}
-				dx -= w
-				col += utf8.RuneCountInString(pc.text)
-			}
-			return line, col
-		}
-		y += h
+	i := p.rowAtY(at.Y - p.Bounds().Min.Y)
+	if i == len(p.lines) {
+		return 0, 0
 	}
-	return 0, 0
+	ln := p.lines[i]
+	y := p.Bounds().Min.Y + ln.top + ln.before
+	if at.Y < y {
+		return 0, 0
+	}
+	line := ln.src
+	if line == 0 {
+		line = ln.num
+	}
+	col := ln.col
+	dx := at.X - p.Bounds().Min.X - p.gutterWidth() - ln.inset - ln.textInset()
+	pieces := ln.pieces
+	if ln.gridCell || len(ln.pipeCells) > 0 {
+		cell := 0
+		for cell+1 < len(ln.cols) && dx >= ln.cols[cell] {
+			dx -= ln.cols[cell]
+			cell++
+		}
+		if cell < len(ln.pipeCells) {
+			col = ln.pipeCells[cell][0]
+			if col < 0 {
+				col = utf8.RuneCountInString(p.sourceLine(line))
+			}
+		}
+		if lines := ln.cellLines[cell]; len(lines) > 0 {
+			idx := int((at.Y - y - cellPadY) / (p.theme.Body * compactLead))
+			pieces = lines[min(max(idx, 0), len(lines)-1)]
+		}
+		dx -= cellPad
+	}
+	for _, pc := range pieces {
+		if pc.sourceLine > 0 {
+			line, col = pc.sourceLine, pc.sourceCol
+		}
+		w := p.pieceWidth(pc)
+		if dx <= w {
+			return line, col + p.fitCol(pc.text, max(0, dx-pc.leftInset), pc.size, pc.bold, pc.family)
+		}
+		dx -= w
+		col += utf8.RuneCountInString(pc.text)
+	}
+	return line, col
 }
 
 func (p *Page) editKey(ctx widget.Context, e event.Event) bool {
@@ -396,6 +414,14 @@ func (p *Page) editKey(ctx widget.Context, e event.Event) bool {
 	key := keyOf(v)
 	if key.Code == edit.CodeNone && key.Rune == 0 {
 		return false
+	}
+	if key.Code == edit.CodeEnter && p.buf.Modal.Mode == edit.ModeView {
+		for _, ln := range p.lines {
+			if ln.comment && ln.src == p.openLine {
+				p.toggleComment(ln)
+				return true
+			}
+		}
 	}
 	if key.Code == edit.CodeEnter && p.buf.Modal.Mode == edit.ModeView && p.openLine == 1 && p.kindAt(1) == "front" {
 		p.toggleDetails()

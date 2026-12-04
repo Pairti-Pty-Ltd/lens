@@ -41,7 +41,7 @@ func parentOf(w widget.Widget) widget.Widget {
 }
 
 func (p *Page) bodyLine() float32 {
-	h := p.theme.Body * p.theme.Line
+	h := p.theme.Body * proseLead
 	if h < 1 {
 		h = 20
 	}
@@ -49,11 +49,10 @@ func (p *Page) bodyLine() float32 {
 }
 
 func (p *Page) contentH() float32 {
-	var h float32
-	for _, ln := range p.lines {
-		h += ln.before + p.rowHeight(ln)
+	if len(p.lines) == 0 {
+		return 0
 	}
-	return h
+	return p.lines[len(p.lines)-1].bottom
 }
 
 // followNav turns a navigation result into a scroll offset and a caret.
@@ -185,31 +184,21 @@ func (p *Page) lineAt(y float32) int {
 }
 
 func (p *Page) rowPx(at float32, up bool) float32 {
-	var y float32
-	var prev float32
-	body := p.bodyLine()
-	for _, ln := range p.lines {
-		h := ln.before + p.rowHeight(ln)
-		if h < 1 {
-			h = body
-		}
-		if up {
-			if y+h > at+0.5 {
-				if prev > 0 {
-					return prev
-				}
-				return h
-			}
-			prev = h
-		} else if y+h > at+0.5 {
-			return h
-		}
-		y += h
+	i := p.rowAtY(at)
+	step := 1
+	if up {
+		step = -1
 	}
-	if up && prev > 0 {
-		return prev
+	j := i + step
+	if i < 0 || i >= len(p.lines) || j < 0 || j >= len(p.lines) {
+		return p.bodyLine()
 	}
-	return body
+	current, next := p.lines[i], p.lines[j]
+	// Keep the same fraction of the next row visible. This makes Ctrl-E/Y
+	// reversible across a tall prose row followed by a short paragraph gap.
+	fraction := (at - current.top) / max(1, current.bottom-current.top)
+	target := next.top + fraction*(next.bottom-next.top)
+	return float32(step) * (target - at)
 }
 
 func signOf(n int) int {

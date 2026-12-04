@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"maps"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -26,9 +27,9 @@ const (
 	readGutter  = readNum + readTag
 	quotePad    = float32(10)
 	diagramMaxH = float32(2400)
-	// proseLead is the line box for reading text. Theme.Line (1.6) left too
-	// much air between wrapped lines of one paragraph.
-	proseLead = float32(1.3)
+	// Formatted paragraphs and lists use more leading than tables and source rows.
+	proseLead   = float32(1.5)
+	compactLead = float32(1.3)
 	// interAscent is Inter Regular's (ascent - (ascent+descent)/2) / em.
 	// DrawStyledText centers the em box in the rect, so a smaller face in
 	// the same rect sits above the row's baseline by this fraction of the
@@ -47,6 +48,7 @@ type Page struct {
 	blocks          []doc.Block
 	lines           []rendered
 	theme           theme.Theme
+	imageScale      float32
 	dir             string
 	path            string
 	pics            map[string]*cachedPic
@@ -64,14 +66,15 @@ type Page struct {
 	buf      *edit.Buffer
 	openLine int
 
-	onEdit        func()
-	onSave        func()
-	onCmd         func(string)
-	onWin         func(rune)
-	dragging      bool
-	dragAnchor    int
-	frontExpanded bool
-	onScroll      func(float32)
+	onEdit          func()
+	onSave          func()
+	onCmd           func(string)
+	onWin           func(rune)
+	dragging        bool
+	dragAnchor      int
+	expandedComment int
+	frontExpanded   bool
+	onScroll        func(float32)
 }
 
 type linkHit struct {
@@ -92,6 +95,8 @@ type piece struct {
 	size                               float32
 	bold, italic, strike, code, marked bool
 	bullet, box, checked               bool
+	depth                              int
+	leftInset, rightInset              float32
 	pad                                float32 // blank advance, for a hanging indent
 	color                              widget.Color
 	family                             string
@@ -101,39 +106,78 @@ type piece struct {
 }
 
 type rendered struct {
-	inset     float32 // horizontal inset from the full content column
-	pieces    []piece
-	cells     []string
-	cellLinks []string
-	cellLines [][][]piece // column, visual line, styled run
-	cols      []float32   // shared table column widths
-	wrap      [][]string  // cell text wrapped to cols
-	figure    bool
-	tableH    float32
-	gridCell  bool
-	tableEnd  bool
-	rule      bool
-	gap       bool
-	quoteLine int
-	num       int
-	src       int // source line this row belongs to, even when the number is not drawn
-	col       int // rune offset of this row in that source line
-	gutter    string
-	lang      string
-	before    float32
-	fill      widget.Color
-	yaml      int // 1 badge, 2 body line, 3 closing fence
-	img       image.Image
-	imgW      float32
-	imgH      float32
+	prose                    bool
+	top, bottom              float32
+	quoteStart, quoteEnd     int
+	cardStart, cardEnd       int
+	comment, commentExpanded bool
+	inset                    float32 // horizontal inset from the full content column
+	pieces                   []piece
+	cells                    []string
+	cellLinks                []string
+	cellLines                [][][]piece // column, visual line, styled run
+	cols                     []float32   // shared table column widths
+	wrap                     [][]string  // cell text wrapped to cols
+	figure                   bool
+	tableH                   float32
+	headerless               bool
+	pipeCells                [][2]int
+	activeCell               int // one-based column showing source
+	gridCell                 bool
+	tableEnd                 bool
+	rule                     bool
+	gap                      bool
+	quoteLine                int
+	num                      int
+	src                      int // source line this row belongs to, even when the number is not drawn
+	col                      int // rune offset of this row in that source line
+	gutter                   string
+	lang                     string
+	before                   float32
+	fill                     widget.Color
+	yaml                     int // 1 badge, 2 body line, 3 closing fence
+	img                      image.Image
+	imgW                     float32
+	imgH                     float32
+}
+
+func (ln rendered) textInset() float32 {
+	if ln.quoteLine != 0 {
+		return quotePad
+	}
+	if ln.yaml >= 2 {
+		return 12
+	}
+	return 0
 }
 
 // NewPage returns an empty page.
 func NewPage() *Page {
-	p := &Page{theme: theme.Pairti()}
+	loadSourceFont()
+	p := &Page{theme: theme.Pairti(), imageScale: 1}
 	p.SetVisible(true)
 	p.SetEnabled(true)
 	return p
+}
+
+// SetImageScale scales all rendered images and diagrams proportionally.
+func (p *Page) SetImageScale(scale float32) {
+	if scale <= 0 {
+		scale = 1
+	}
+	if p.imageScale == scale {
+		return
+	}
+	p.imageScale = scale
+	p.MarkNeedsLayout()
+	p.SetNeedsRedraw(true)
+}
+
+func (p *Page) imgScale() float32 {
+	if p.imageScale <= 0 {
+		return 1
+	}
+	return p.imageScale
 }
 
 // SetLineNumbers shows source coordinates and heading tags together.
@@ -221,6 +265,7 @@ func (p *Page) UseBuffer(b *edit.Buffer) {
 	if p.buf != b {
 		p.dragging = false
 		p.anchor = Passage{}
+		p.expandedComment = 0
 		p.frontExpanded = false
 		p.openLine = 0
 	}
@@ -262,6 +307,7 @@ func (p *Page) IsFocusable() bool {
 // SetPath is the open file. An edit highlights source again from this path.
 func (p *Page) SetPath(path string) {
 	if p.path != path {
+		p.expandedComment = 0
 		p.frontExpanded = false
 		if p.onScroll != nil {
 			p.onScroll(0)
@@ -276,6 +322,7 @@ func (p *Page) SetSource(dir string, blocks []doc.Block) {
 	if p.buf == nil {
 		p.frontExpanded = false
 	}
+	p.expandedComment = 0
 	p.dir = dir
 	p.widths = nil
 	p.pics = nil
@@ -309,10 +356,7 @@ func (p *Page) Layout(_ widget.Context, constraints geometry.Constraints) geomet
 			p.anchor = Passage{}
 		}
 	}
-	var h float32
-	for _, ln := range p.lines {
-		h += ln.before + p.rowHeight(ln)
-	}
+	h := p.contentH()
 	if h < 1 {
 		h = 1
 	}
@@ -362,9 +406,12 @@ func (p *Page) rowHeight(ln rendered) float32 {
 		for _, lines := range ln.cellLines {
 			n = max(n, len(lines))
 		}
-		return float32(n)*p.theme.Body*proseLead + 2*cellPadY
+		return float32(n)*p.theme.Body*compactLead + 2*cellPadY
 	}
-	mul := proseLead
+	mul := compactLead
+	if ln.prose {
+		mul = proseLead
+	}
 	if ln.fill.A > 0 {
 		mul = 1.35
 	}
@@ -386,7 +433,6 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 	p.hits = p.hits[:0]
 	canvas.PushClip(b)
 	defer canvas.PopClip()
-	y := b.Min.Y
 	left := b.Min.X + p.gutterWidth()
 	width := b.Width() - p.gutterWidth()
 	if width < 1 {
@@ -396,7 +442,21 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 	needsWrap := p.measure == nil || p.wrapWidth != width
 	if p.measure == nil {
 		positions, _ := canvas.(widget.TextCaretPositioner)
+		recorder, _ := canvas.(widget.BoundaryRecorder)
+		monoCells := make(map[float32]float32)
 		p.measure = func(text string, size float32, bold bool, family string) float32 {
+			// Go Mono has the same advance in all four registered styles.
+			// Measure the painted cell once per size for ASCII filenames.
+			if recorder != nil && recorder.IsBoundaryRecording() && strings.HasPrefix(family, "Go Mono") && asciiRun(text) {
+				cell := monoCells[size]
+				if cell == 0 {
+					_, cell = measuredSourceFont(canvas, "", size)
+					monoCells[size] = cell
+				}
+				if cell > 0 {
+					return float32(len(text)) * cell
+				}
+			}
 			// Desktop scenes draw shaped glyphs. The last caret offset is their
 			// advance; MeasureStyledText sums independently rounded glyph widths.
 			// CaretOffsets uses the default Inter face for the requested weight.
@@ -414,54 +474,62 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 		p.lines = p.layoutBlocks(width)
 		p.MarkNeedsLayout()
 	}
-	for i := range p.lines {
+	first, last := 0, len(p.lines)
+	viewTop, viewBottom := float32(0), p.contentH()
+	if height, scroll, ok := p.windowGeom(); ok {
+		viewTop, viewBottom = scroll, scroll+height
+		first = p.rowAtY(viewTop)
+		last = sort.Search(last, func(i int) bool { return p.lines[i].top >= viewBottom })
+	}
+	for i := first; i < last; i++ {
 		ln := p.lines[i]
-		y += ln.before
+		y := b.Min.Y + ln.top + ln.before
 		h := p.rowHeight(ln)
 		x0, width := left+ln.inset, width-2*ln.inset
 		if ln.quoteLine != 0 {
-			if i == 0 || p.lines[i-1].quoteLine != ln.quoteLine {
-				height := h
-				for j := i + 1; j < len(p.lines) && p.lines[j].quoteLine == ln.quoteLine; j++ {
-					height += p.lines[j].before + p.rowHeight(p.lines[j])
-				}
-				canvas.DrawRect(geometry.NewRect(left, y, width, height), mixHex(p.theme.Canvas, p.theme.Ink, 0.07))
-				canvas.DrawLine(geometry.Pt(left+1, y), geometry.Pt(left+1, y+height), rgb(p.theme.Muted), 2)
+			if i == first || i == ln.quoteStart {
+				start := p.lines[ln.quoteStart]
+				top := b.Min.Y + start.top + start.before
+				bottom := b.Min.Y + p.lines[ln.quoteEnd].bottom
+				canvas.DrawRect(geometry.NewRect(x0, top, width, bottom-top), mixHex(p.theme.Canvas, p.theme.Ink, 0.07))
+				canvas.DrawLine(geometry.Pt(x0+1, top), geometry.Pt(x0+1, bottom), rgb(p.theme.Accent), 2)
 			}
-			x0 += quotePad
 			width = max(1, width-2*quotePad)
 		}
+		x0 += ln.textInset()
 		if p.lineNumbers && ln.num > 0 {
 			p.drawNum(canvas, ln.num, b.Min.X+ln.inset, y, h, p.lineSize(ln))
 		}
 		if ln.gap {
-			y += h
 			continue
 		}
 		if ln.rule {
 			canvas.DrawLine(geometry.Pt(x0, y+8), geometry.Pt(x0+width, y+8), rule, 1)
-			y += h
 			continue
+		}
+		if ln.cardEnd > 0 && (i == first || i == ln.cardStart) {
+			start := p.lines[ln.cardStart]
+			top := b.Min.Y + start.top + start.before
+			if start.tableH > 0 {
+				p.drawTableCard(canvas, left+start.inset+start.textInset(), top, p.rowHeight(start), start)
+			} else {
+				canvas.DrawRoundRect(geometry.NewRect(x0-ln.textInset(), top, width, b.Min.Y+p.lines[ln.cardEnd-1].bottom-top), rgb(p.theme.Surface), 6)
+			}
 		}
 		if ln.cols != nil {
 			if ln.figure {
 				p.drawFigure(canvas, x0, y, ln)
 			} else {
-				p.drawTableRow(canvas, x0, y, h, ln)
+				p.drawTableRow(canvas, x0, y, h, ln, b.Min.Y+viewTop, b.Min.Y+viewBottom)
 			}
-			y += h
 			continue
 		}
-		if ln.yaml >= 2 && (i == 0 || p.lines[i-1].yaml < 2) {
-			cardH := h
-			for j := i + 1; j < len(p.lines) && p.lines[j].yaml >= 2; j++ {
-				cardH += p.lines[j].before + p.rowHeight(p.lines[j])
+		if ln.yaml == 1 || ln.comment {
+			label, expanded := "Document details", p.frontExpanded
+			if ln.comment {
+				label, expanded = "Comment", ln.commentExpanded
 			}
-			canvas.DrawRoundRect(geometry.NewRect(x0, y, width, cardH), rgb(p.theme.Surface), 6)
-		}
-		if ln.yaml == 1 {
-			p.drawFrontHead(canvas, x0, y, h)
-			y += h
+			p.drawDisclosure(canvas, x0, y, h, label, expanded)
 			continue
 		}
 		if ln.fill.A > 0 {
@@ -472,9 +540,6 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 			drawFace(canvas, ln.gutter, geometry.NewRect(b.Min.X+ln.inset+readNum, gy, readTag, h), p.theme.Meta, rgb(p.theme.Muted), false, p.theme.UIFont)
 		}
 		x := x0
-		if ln.yaml >= 2 {
-			x += 12
-		}
 		if p.buf != nil {
 			if lo, hi, selected := p.buf.Modal.VisualColumns(ln.src - 1); selected {
 				length := 0
@@ -500,7 +565,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 				}
 				canvas.DrawImage(pc.img, geometry.Pt(x, y+dy))
 			} else if pc.bullet {
-				canvas.DrawRect(geometry.NewRect(x+2, y+pc.size*0.45, 4, 4), pc.color)
+				p.drawBullet(canvas, pc, x, y+h/2)
 			} else if pc.box {
 				box := geometry.NewRect(x+1, y+pc.size*0.28, 11, 11)
 				canvas.StrokeRect(box, pc.color, 1)
@@ -510,9 +575,9 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 				}
 			} else if pc.text != "" {
 				if pc.code {
-					canvas.DrawRect(geometry.NewRect(x, y+2, adv, pc.size+2), rgb(p.theme.CodeFill))
+					canvas.DrawRect(geometry.NewRect(x, y+2, adv, pc.size+2), p.inlineCodeFill())
 				}
-				rect := geometry.NewRect(x, y, adv+1, h)
+				rect := geometry.NewRect(x+pc.leftInset, y, adv-pc.leftInset-pc.rightInset+1, h)
 				p.drawPiece(canvas, pc, rect)
 				if pc.link != "" {
 					p.hits = append(p.hits, linkHit{url: pc.link, rect: geometry.NewRect(x, y, adv, h)})
@@ -538,21 +603,19 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 				drawFace(canvas, ln.lang, geometry.NewRect(x0+width-lw, ly, lw+1, h), p.theme.Meta, rgb(p.theme.Muted), false, p.theme.UIFont)
 			}
 		}
-		y += h
 	}
 }
 
-func (p *Page) drawFrontHead(canvas widget.Canvas, x, y, h float32) {
+func (p *Page) drawDisclosure(canvas widget.Canvas, x, y, h float32, label string, expanded bool) {
 	color := rgb(p.theme.Muted)
 	xMid, yMid := x+5, y+h/2
-	if p.frontExpanded {
+	if expanded {
 		canvas.DrawLine(geometry.Pt(xMid-4, yMid-2), geometry.Pt(xMid, yMid+2), color, 1.5)
 		canvas.DrawLine(geometry.Pt(xMid, yMid+2), geometry.Pt(xMid+4, yMid-2), color, 1.5)
 	} else {
 		canvas.DrawLine(geometry.Pt(xMid-2, yMid-4), geometry.Pt(xMid+2, yMid), color, 1.5)
 		canvas.DrawLine(geometry.Pt(xMid+2, yMid), geometry.Pt(xMid-2, yMid+4), color, 1.5)
 	}
-	label := "Document details"
 	w := textWidth(canvas, label, p.theme.Meta, color, false, p.theme.UIFont)
 	drawFace(canvas, label, geometry.NewRect(x+16, y, w+2, h), p.theme.Meta, color, false, p.theme.UIFont)
 }
@@ -589,6 +652,10 @@ func (p *Page) drawPiece(canvas widget.Canvas, pc piece, rect geometry.Rect) {
 		background.Max.X-- // text bounds include one extra pixel for the glyph edge
 		canvas.DrawRect(background, mixHex(p.theme.Surface, p.theme.Number, 0.42))
 	}
+	if pc.link != "" && strings.TrimSpace(pc.text) != "" {
+		y := min(rect.Max.Y-1, rect.Center().Y+pc.size*0.43)
+		canvas.DrawLine(geometry.Pt(rect.Min.X, y), geometry.Pt(rect.Max.X-1, y), pc.color, 1)
+	}
 	if pc.italic {
 		if styled, ok := canvas.(widget.StyledTextDrawer); ok {
 			styled.DrawStyledText(pc.text, rect, widget.TextStyle{
@@ -600,38 +667,52 @@ func (p *Page) drawPiece(canvas widget.Canvas, pc piece, rect geometry.Rect) {
 	drawFace(canvas, pc.text, rect, pc.size, pc.color, pc.bold, pc.family)
 }
 
-func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered) {
+func (p *Page) drawTableCard(canvas widget.Canvas, x0, y, h float32, ln rendered) {
+	var width float32
+	for _, c := range ln.cols {
+		width += c
+	}
+	card := geometry.NewRect(x0, y, width, ln.tableH)
+	canvas.DrawRoundRect(card, rgb(p.theme.Surface), 8)
+	canvas.StrokeRoundRect(card, rgb(p.theme.Rule), 8, 1)
+	if ln.headerless {
+		return
+	}
+	canvas.PushClip(geometry.NewRect(x0, y, width, h))
+	canvas.DrawRoundRect(card, mixHex(p.theme.Surface, p.theme.Ink, 0.08), 8)
+	canvas.PopClip()
+}
+
+func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered, viewTop, viewBottom float32) {
 	rule := rgb(p.theme.Rule)
 	var sum float32
 	for _, c := range ln.cols {
 		sum += c
 	}
-	if ln.tableH > 0 {
-		card := geometry.NewRect(x0, y, sum, ln.tableH)
-		canvas.DrawRoundRect(card, rgb(p.theme.Surface), 8)
-		canvas.StrokeRoundRect(card, rule, 8, 1)
-		canvas.PushClip(geometry.NewRect(x0, y, sum, h))
-		canvas.DrawRoundRect(card, mixHex(p.theme.Surface, p.theme.Ink, 0.08), 8)
-		canvas.PopClip()
-	}
 	if !ln.tableEnd {
 		canvas.DrawLine(geometry.Pt(x0, y+h), geometry.Pt(x0+sum, y+h), rule, 1)
 	}
 	x := x0
-	lineH := p.theme.Body * proseLead
+	lineH := p.theme.Body * compactLead
 	for i, col := range ln.cols {
 		canvas.PushClip(geometry.NewRect(x, y, col, h))
-		for li, runs := range ln.cellLines[i] {
+		lines := ln.cellLines[i]
+		first := min(len(lines), max(0, int((viewTop-y-cellPadY)/lineH)))
+		last := min(len(lines), max(first, int((viewBottom-y-cellPadY)/lineH)+1))
+		for li := first; li < last; li++ {
+			runs := lines[li]
 			left := x + cellPad
 			top := y + cellPadY + float32(li)*lineH
 			for _, pc := range runs {
 				w := p.pieceWidth(pc)
 				if pc.bullet {
-					canvas.DrawCircle(geometry.Pt(left+4, top+lineH/2), 3, rgb(p.theme.Number))
+					p.drawBullet(canvas, pc, left, top+lineH/2)
 				} else {
 					rect := geometry.NewRect(left, top, w+1, lineH)
 					if pc.code {
-						canvas.DrawRect(rect, rgb(p.theme.CodeFill))
+						canvas.DrawRect(rect, p.inlineCodeFill())
+						rect.Min.X += pc.leftInset
+						rect.Max.X -= pc.rightInset
 					}
 					p.drawPiece(canvas, pc, rect)
 					if pc.strike {
@@ -642,6 +723,13 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered)
 					}
 				}
 				left += w
+			}
+		}
+		if ln.activeCell == i+1 {
+			for li := first; li < last; li++ {
+				runs := lines[li]
+				row := rendered{pieces: runs, col: runs[0].sourceCol}
+				p.drawCaretTo(canvas, row, x+cellPad, y+cellPadY+float32(li)*lineH, lineH, ln.pipeCells[i][1])
 			}
 		}
 		canvas.PopClip()
@@ -733,9 +821,24 @@ func (p *Page) Event(ctx widget.Context, e event.Event) bool {
 	if me.MouseType != event.MousePress || me.Button != event.ButtonLeft {
 		return false
 	}
+	if i := p.rowAtY(me.Position.Y - p.Bounds().Min.Y); i < len(p.lines) && p.lines[i].comment && p.buf != nil {
+		ln := p.lines[i]
+		left := p.Bounds().Min.X + p.gutterWidth() + ln.inset + ln.textInset()
+		top := p.Bounds().Min.Y + ln.top + ln.before
+		if geometry.NewRect(left, top, 16+p.advText("Comment", p.theme.Meta, false, p.theme.UIFont)+4, p.rowHeight(ln)).Contains(me.Position) {
+			p.toggleComment(ln)
+			p.SetFocused(true)
+			if ctx != nil {
+				ctx.RequestFocus(p)
+			}
+			return true
+		}
+	}
 	if len(p.lines) > 0 && p.lines[0].yaml == 1 {
 		top := p.Bounds().Min.Y + p.lines[0].before
-		if me.Position.Y >= top && me.Position.Y < top+p.rowHeight(p.lines[0]) {
+		ln := p.lines[0]
+		left := p.Bounds().Min.X + p.gutterWidth() + ln.inset
+		if geometry.NewRect(left, top, p.Bounds().Max.X-ln.inset-left, p.rowHeight(ln)).Contains(me.Position) {
 			p.toggleDetails()
 			return true
 		}
@@ -803,23 +906,17 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 				j++
 			}
 			last = advanceLine(last, p.blocks[j-1])
-			if p.covers(b.Line, last) {
+			if p.covers(b.Line, last) && (p.buf == nil || p.buf.Modal.Mode == edit.ModeVisual || p.buf.Modal.Mode == edit.ModeVisualLine) {
 				rows = p.layoutRawSpan(b.Line, last, "p", inner)
 			} else {
-				tableWidth := inner
-				if b.QuoteLine == 0 {
-					tableWidth = width
-				}
-				rows = p.layoutTable(p.blocks[i:j], tableWidth)
+				rows = p.layoutTable(p.blocks[i:j], inner)
 			}
 			i = j - 1
 		} else {
-			if len(b.GridRows) > 0 && b.QuoteLine == 0 && !p.covers(b.Line, last) {
-				inner = width
-			}
 			rows = p.layoutOne(b, inner, th)
 		}
 		for j := range rows {
+			rows[j].prose = b.Kind == "p" || b.Kind == "li" || b.Kind == "quote"
 			rows[j].quoteLine = b.QuoteLine
 			if b.Kind == "code" && i > 0 && p.blocks[i-1].Kind == "code" {
 				rows[j].before = 0
@@ -833,17 +930,10 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 	}
 	if prose < width {
 		for i := range lines {
-			rowWidth := prose
-			if lines[i].quoteLine == 0 && len(lines[i].cols) > 0 {
-				var tableWidth float32
-				for _, col := range lines[i].cols {
-					tableWidth += col
-				}
-				rowWidth = max(prose, tableWidth)
-			}
-			lines[i].inset = max(0, (width-rowWidth)/2)
+			lines[i].inset = (width - prose) / 2
 		}
 	}
+	p.indexRows(lines)
 	return lines
 }
 
@@ -889,7 +979,7 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 	if n == 0 || width < 1 {
 		return nil
 	}
-	if fig, ok := figureRow(rows); ok {
+	if fig, ok := figureRow(rows); ok && !p.covers(rows[0].Line, rows[0].Line+rows[0].Lines-1) {
 		return p.layoutFigure(fig, rows[1], width)
 	}
 	nat := make([]float32, n)
@@ -920,16 +1010,13 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 			mins[c] = nat[c]
 		}
 	}
-	if prose := p.proseWidth(width); prose < width {
-		var natural float32
-		for _, col := range nat {
-			natural += col
-		}
-		width = min(width, max(prose, natural))
-	}
 	cols := fitColumns(nat, mins, width)
+	hideHeader := len(rows) > 1 && rows[0].Kind == "th" && len(rows[0].CellColumns) > 0 && strings.TrimSpace(strings.Join(rows[0].Cells, "")) == "" && !p.covers(rows[0].Line, rows[0].Line+1)
 	var out []rendered
 	for i, r := range rows {
+		if hideHeader && i == 0 {
+			continue
+		}
 		lines := make([][][]piece, n)
 		for c, runs := range all[i] {
 			lines[c] = p.wrapTableRuns(runs, max(float32(1), cols[c]-2*cellPad))
@@ -938,20 +1025,37 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 		if i > 0 && r.Line == 0 && rows[0].Line > 0 {
 			ln.src = rows[0].Line + i + 1
 		}
-		if i == 0 {
+		if len(r.CellColumns) > 0 && p.buf != nil {
+			ln.pipeCells = r.CellColumns
+			p.mapPipeCells(&ln)
+			if p.openLine == ln.src && ln.activeCell == 0 {
+				// The caret is on a pipe or padding outside the cell contents.
+				out = append(out, p.layoutRawSpan(ln.src, ln.src, "p", p.proseWidth(width))...)
+				continue
+			}
+		}
+		if len(out) == 0 {
+			ln.headerless = hideHeader
 			ln.before = 10
-			ln.num = r.Line
+			ln.num = ln.src
 		}
 		if i == len(rows)-1 {
 			ln.tableEnd = true
 		}
 		out = append(out, ln)
+		if i == 0 && len(r.CellColumns) > 0 && p.openLine == r.Line+1 {
+			out = append(out, p.layoutRawSpan(p.openLine, p.openLine, "p", p.proseWidth(width))...)
+		}
 	}
 	var total float32
 	for i := range out {
 		total += p.rowHeight(out[i])
+		if i > 0 {
+			total += out[i].before
+		}
 	}
-	if len(out) > 0 {
+	if len(out) > 0 && len(out[0].cols) > 0 {
+		out[len(out)-1].tableEnd = true
 		out[0].tableH = total
 	}
 	return out
@@ -1095,12 +1199,41 @@ func wrapCell(text string, inner, char float32) []string {
 }
 
 func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered {
+	if b.Kind == "comment" {
+		active := p.covers(b.Line, b.Line+b.Lines-1)
+		expanded := p.expandedComment == b.Line || (active && p.buf != nil && (p.openLine > b.Line || p.buf.Modal.Mode != edit.ModeView))
+		rows := []rendered{{comment: true, commentExpanded: expanded, src: b.Line, num: b.Line, before: 4}}
+		if expanded && p.buf != nil {
+			rows = append(rows, p.layoutRaw(b, width)...)
+		} else if len(b.Spans) > 0 {
+			tail := doc.Block{Kind: "p", Text: b.Text, Spans: b.Spans, Line: b.Line + b.Lines - 1, Lines: 1}
+			lines := p.layoutFlow(tail, tail.Spans, width, th.Body, 4, soften(th), false, widget.Color{}, th.UIFont)
+			if p.buf != nil {
+				p.mapFlowSource(lines, tail)
+			}
+			rows = append(rows, lines...)
+		}
+		return rows
+	}
 	if b.Kind == "front" {
 		return p.layoutFront(b, th, width)
 	}
 	literal := p.literalParagraph(b)
-	if !literal && p.covers(b.Line, b.Line+b.Lines-1) {
-		return p.layoutRaw(b, width)
+	if p.covers(b.Line, b.Line+b.Lines-1) {
+		if !literal {
+			return p.layoutRaw(b, width)
+		}
+		// Goldmark trims paragraph edges. Keep each typed space measurable
+		// for the caret while retaining the surrounding prose typography.
+		if text := p.sourceLine(b.Line); text != b.Text || strings.ContainsAny(text, "\t") || strings.Contains(text, "  ") {
+			chunks := p.wrapRaw(text, width, th.Body, false, th.UIFont)
+			rows := make([]rendered, len(chunks))
+			for i, chunk := range chunks {
+				rows[i] = rendered{src: b.Line, col: chunk.col, pieces: []piece{{text: chunk.text, size: th.Body, family: th.UIFont, color: soften(th)}}}
+			}
+			rows[0].num, rows[0].before = b.Line, 4
+			return rows
+		}
 	}
 	if len(b.GridRows) > 0 {
 		return p.layoutTable(b.GridRows, width)
@@ -1176,7 +1309,7 @@ func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered 
 			pieces = append(pieces, piece{text: indent, size: size, color: muted, family: face})
 		}
 		if b.Kind == "li" && i == 0 {
-			pieces = append(pieces, markerPiece(b.Marker, size, muted, face))
+			pieces = append(pieces, markerPiece(b.Marker, b.Depth, size, muted, face))
 		} else if b.Kind == "li" {
 			pieces = append(pieces, piece{text: "   ", size: size, color: muted, family: face})
 		}
@@ -1217,7 +1350,7 @@ func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered 
 			} else if i == 0 && v == 0 && b.Line > 0 {
 				ln.num = b.Line
 			}
-			if i == 0 && v == 0 && strings.HasPrefix(b.Kind, "h") {
+			if i == 0 && v == 0 && doc.IsHeading(b.Kind) {
 				ln.gutter = b.Kind
 			}
 			if i == 0 && v == 0 {
@@ -1245,39 +1378,78 @@ func (p *Page) layoutFront(b doc.Block, th theme.Theme, width float32) []rendere
 		out[0].num, out[0].src = b.Line, b.Line
 		return out
 	}
-	literal := p.literalParagraph(b)
-	if !literal && p.covers(b.Line, b.Line+b.Lines-1) {
+	if p.buf != nil && p.covers(b.Line, b.Line+b.Lines-1) && (p.openLine != b.Line || p.buf.Modal.Mode != edit.ModeView) {
 		return append(out, p.layoutRaw(b, width)...)
 	}
 	out[0].num, out[0].src = b.Line, b.Line
-	lines := strings.Split(b.Text, "\n")
 	if b.Text == "" {
-		lines = nil
+		return out
 	}
-	for i, line := range lines {
-		var pieces []piece
-		key, val, ok := strings.Cut(line, ":")
+	lines := strings.Split(b.Text, "\n")
+	inner := max(1, width-24)
+	labelWidth := float32(0)
+	for _, line := range lines {
+		key, _, ok := propertyParts(line)
 		if ok {
-			pieces = append(pieces, piece{text: key + ":", size: th.Body, color: rgb(th.Accent), family: th.UIFont})
-			for _, sp := range doc.Linkify(val) {
-				pc := piece{text: sp.Text, size: th.Body, color: rgb(th.Muted), family: th.UIFont, link: sp.Link}
-				if sp.Link != "" {
-					pc.color = rgb(th.Accent)
-				}
-				pieces = append(pieces, pc)
-			}
-		} else if strings.TrimSpace(line) != "" {
-			pieces = append(pieces, piece{text: line, size: th.Body, color: rgb(th.Muted), family: th.UIFont})
+			labelWidth = max(labelWidth, p.advText(key, th.Body, false, th.UIFont))
 		}
-		n := b.Line + 1 + i
-		out = append(out, rendered{yaml: 2, pieces: pieces, num: n, src: n})
 	}
-	closeLine := b.Line + b.Lines - 1
-	out = append(out, rendered{
-		yaml: 3, num: closeLine, src: closeLine,
-		pieces: []piece{{text: "---", size: th.Body, color: rgb(th.Muted), family: th.UIFont}},
-	})
+	column := min(inner*0.36, labelWidth+th.Body)
+	for i, line := range lines {
+		key, value, ok := propertyParts(line)
+		n := b.Line + 1 + i
+		start := len(out)
+		var label []piece
+		offset := column
+		if ok {
+			label = []piece{{text: key, size: th.Body, color: rgb(th.Accent), family: th.UIFont}}
+			if p.piecesWidth(label)+th.Body > column+0.01 || inner < 14*th.Body {
+				for _, row := range p.wrapTableRuns(label, inner) {
+					out = append(out, rendered{yaml: 2, src: n, pieces: row})
+				}
+				label = nil
+				offset = 0
+			}
+		}
+		var runs []piece
+		for _, sp := range doc.Linkify(value) {
+			pc := piece{text: sp.Text, size: th.Body, color: rgb(th.Muted), family: th.UIFont, link: sp.Link}
+			if sp.Link != "" {
+				pc.color = rgb(th.Accent)
+			}
+			runs = append(runs, pc)
+		}
+		rows := [][]piece{runs}
+		if p.piecesWidth(runs) > inner-offset {
+			rows = p.wrapTableRuns(runs, inner-offset)
+			if len(rows) == 0 {
+				rows = [][]piece{nil}
+			}
+		}
+		for _, row := range rows {
+			pieces := label
+			if gap := offset - p.piecesWidth(label); gap > 0 {
+				pieces = append(pieces, piece{pad: gap})
+			}
+			pieces = append(pieces, row...)
+			out = append(out, rendered{yaml: 2, src: n, pieces: pieces})
+			label = nil
+		}
+		out[start].num = n
+		if p.buf != nil {
+			p.mapFlowSource(out[start:], doc.Block{Line: n, Lines: 1})
+		}
+	}
 	return out
+}
+
+// Only top-level plain mapping entries become labels. Keep nested YAML as source text.
+func propertyParts(line string) (key, value string, ok bool) {
+	key, value, ok = strings.Cut(line, ":")
+	if !ok || key == "" || strings.ContainsAny(key[:1], " \t-#") || (value != "" && value[0] != ' ' && value[0] != '\t') {
+		return "", line, false
+	}
+	return key + ":", strings.TrimLeft(value, " \t"), true
 }
 
 // CopyDiagramCache reuses immutable bitmaps when splitting the same draft.
@@ -1324,7 +1496,7 @@ func (p *Page) diagramOf(b doc.Block, width float32) (image.Image, string, bool)
 		return nil, diagramNote(hit.err), true
 	}
 	bounds := hit.img.Bounds()
-	w, h := fitPicture(bounds.Dx(), bounds.Dy(), max(48, width), diagramMaxH)
+	w, h := fitScaledPicture(bounds.Dx(), bounds.Dy(), max(48, width), diagramMaxH, p.imgScale())
 	if w == bounds.Dx() && h == bounds.Dy() {
 		return hit.img, "", true
 	}
@@ -1467,12 +1639,19 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 		adv := p.pieceWidth(pc)
 		if adv > textW && pc.text != "" {
 			flush()
-			for _, chunk := range p.wrapRaw(pc.text, textW, pc.size, pc.bold, pc.family) {
+			chunks := p.wrapRaw(pc.text, textW-pc.leftInset-pc.rightInset, pc.size, pc.bold, pc.family)
+			for i, chunk := range chunks {
 				if len(cur) > 0 {
 					flush()
 				}
 				part := pc
 				part.text = chunk.text
+				if i > 0 {
+					part.leftInset = 0
+				}
+				if i+1 < len(chunks) {
+					part.rightInset = 0
+				}
 				cur = append(cur, part)
 				curW = p.pieceWidth(part)
 			}
@@ -1510,7 +1689,8 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 		pc := piece{size: size, color: color, family: face, bold: sp.Bold || forceBold,
 			italic: sp.Italic, strike: sp.Strike, marked: sp.Marked, code: sp.Code, link: sp.Link}
 		if sp.Code {
-			pc.color, pc.family = muted, p.theme.CodeFont
+			pc.color, pc.family = rgb(p.theme.Ink), p.inlineFamily(pc)
+			pc.size *= inlineCodeScale
 		}
 		if sp.Link != "" {
 			pc.color = accent
@@ -1521,7 +1701,7 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 		if sp.Image {
 			img := p.loadPicture(sp.Link)
 			if img != nil {
-				fw, fh := fitPicture(img.Bounds().Dx(), img.Bounds().Dy(), textW, diagramMaxH)
+				fw, fh := fitScaledPicture(img.Bounds().Dx(), img.Bounds().Dy(), textW, diagramMaxH, p.imgScale())
 				fitted := p.fitted(sp.Link, img, fw, fh)
 				word = append(word, piece{img: fitted, imgW: float32(fitted.Bounds().Dx()), imgH: float32(fitted.Bounds().Dy())})
 				continue
@@ -1536,10 +1716,17 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 				gap = gap[:0]
 			}
 			for len(part) > 0 {
+				pc.leftInset, pc.rightInset = 0, 0
+				if pc.code && len(part) == len(sp.Text) {
+					pc.leftInset = inlineInset
+				}
 				n := len(part) - len(strings.TrimLeft(part, " \t"))
 				if n > 0 {
 					emitWord()
 					pc.text = part[:n]
+					if pc.code && n == len(part) {
+						pc.rightInset = inlineInset
+					}
 					gap = append(gap, pc)
 				} else {
 					n = strings.IndexAny(part, " \t")
@@ -1547,6 +1734,9 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 						n = len(part)
 					}
 					pc.text = part[:n]
+					if pc.code && n == len(part) {
+						pc.rightInset = inlineInset
+					}
 					word = append(word, pc)
 				}
 				part = part[n:]
@@ -1564,7 +1754,7 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 	if b.Line > 0 {
 		out[0].num = b.Line
 	}
-	if strings.HasPrefix(b.Kind, "h") {
+	if doc.IsHeading(b.Kind) {
 		out[0].gutter = b.Kind
 	}
 	out[0].before = before
@@ -1581,12 +1771,14 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 // and not under the number.
 func (p *Page) linePrefix(b doc.Block, size float32, muted widget.Color, face string) []piece {
 	var pre []piece
-	if b.Depth > 0 {
+	if b.Depth > 0 && b.Kind == "li" {
+		pre = append(pre, piece{pad: float32(b.Depth) * size * 1.4})
+	} else if b.Depth > 0 {
 		pre = append(pre, piece{text: strings.Repeat("  ", b.Depth), size: size, color: muted, family: face})
 	}
 	switch b.Kind {
 	case "li", "fn":
-		pre = append(pre, markerPiece(b.Marker, size, muted, face))
+		pre = append(pre, markerPiece(b.Marker, b.Depth, size, muted, face))
 	case "alert":
 		if b.Marker != "" {
 			pre = append(pre, piece{text: alertMark(b.Marker) + " ", size: size, color: alertColor(p.theme, b.Marker), family: face})
@@ -1618,7 +1810,7 @@ func (p *Page) pieceWidth(pc piece) float32 {
 	if pc.text == "" {
 		return 0
 	}
-	return p.advText(pc.text, pc.size, pc.bold, pc.family)
+	return pc.leftInset + p.advText(pc.text, pc.size, pc.bold, pc.family) + pc.rightInset
 }
 
 type runWidthKey struct {
@@ -1653,10 +1845,47 @@ func (p *Page) advText(text string, size float32, bold bool, family string) floa
 	return float32(len([]rune(text))) * size * em
 }
 
-func markerPiece(marker string, size float32, color widget.Color, face string) piece {
+func asciiRun(text string) bool {
+	for i := 0; i < len(text); i++ {
+		if text[i] < ' ' || text[i] > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+const inlineInset float32 = 3
+const inlineCodeScale = 0.94
+
+func (p *Page) inlineCodeFill() widget.Color {
+	return mixHex(p.theme.Canvas, p.theme.CodeFill, 0.65)
+}
+
+func (p *Page) inlineFamily(pc piece) string {
+	if p.theme.CodeFont == theme.Pairti().CodeFont {
+		return sourceFamily("", pc.bold, pc.italic)
+	}
+	return p.theme.CodeFont
+}
+
+func (p *Page) drawBullet(canvas widget.Canvas, pc piece, x, y float32) {
+	r := max(2, pc.size*0.15)
+	center := geometry.Pt(x+5, y)
+	blue := rgb(p.theme.Accent)
+	switch pc.depth % 3 {
+	case 0:
+		canvas.DrawCircle(center, r, blue)
+	case 1:
+		canvas.StrokeCircle(center, r, blue, 1.3)
+	case 2:
+		canvas.DrawRect(geometry.NewRect(center.X-r, y-r, 2*r, 2*r), blue)
+	}
+}
+
+func markerPiece(marker string, depth int, size float32, color widget.Color, face string) piece {
 	switch marker {
 	case "", "·":
-		return piece{bullet: true, size: size, color: color}
+		return piece{bullet: true, depth: depth, size: size, color: color}
 	case "[x]":
 		return piece{box: true, checked: true, size: size, color: color}
 	case "[ ]":
