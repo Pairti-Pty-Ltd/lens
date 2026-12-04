@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"sort"
 	"strings"
@@ -39,6 +40,13 @@ func main() {
 		projects:   []doc.Project{{Name: path.Base(webRoot), Root: webRoot}},
 		reportRoot: webRoot,
 		remote:     &browserFiles{},
+	}
+	s.readingWidth = theme.ParseReadingWidth(page.Call("loadReadingWidth").String())
+	s.saveReadingWidth = func(label string) error {
+		if msg := page.Call("saveReadingWidth", label).String(); msg != "" {
+			return fmt.Errorf("%s", msg)
+		}
+		return nil
 	}
 	libraryMode := page.Get("libraryMode").Bool()
 	s.lib.OpenRaw = !libraryMode
@@ -183,7 +191,7 @@ func (s *shell) browserCommand(c menuCommand) bool {
 	switch c.group {
 	case "File":
 		return c.title == "Save" || c.title == "Close Tab"
-	case "View", menuGroup("View", "Reading Theme"), "Insert", "Lens":
+	case "View", menuGroup("View", "Reading Theme"), menuGroup("View", "Reading Width"), "Insert", "Lens":
 		return true
 	case "Edit":
 		return c.title != "Cut" && c.title != "Copy" && c.title != "Paste"

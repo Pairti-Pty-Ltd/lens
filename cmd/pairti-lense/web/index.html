@@ -133,6 +133,14 @@ window.addEventListener('beforeunload', e => {
   if (window.hasEdits?.()) { e.preventDefault(); e.returnValue=''; }
 });
 
+function loadReadingWidth() {
+  try { return localStorage.getItem('lens.readingWidth') || ''; }
+  catch { return ''; }
+}
+function saveReadingWidth(label) {
+  try { localStorage.setItem('lens.readingWidth',label); return ''; }
+  catch (error) { return error.message; }
+}
 function closeMenus() { nav.querySelectorAll('details[open]').forEach(el => el.open=false); }
 function group(parent, label) {
   const el = document.createElement('details'), title = document.createElement('summary'), panel = document.createElement('div');

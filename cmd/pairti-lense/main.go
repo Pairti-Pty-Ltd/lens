@@ -91,8 +91,10 @@ type consolePanel interface {
 }
 
 type shell struct {
-	readingPreset theme.ReadingPreset
-	diagramWorker *ui.DiagramWorker
+	readingPreset    theme.ReadingPreset
+	readingWidth     theme.ReadingWidth
+	saveReadingWidth func(string) error
+	diagramWorker    *ui.DiagramWorker
 	documentPane
 	panes  map[int]*documentPane
 	layout *session.Pane

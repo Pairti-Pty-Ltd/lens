@@ -86,6 +86,11 @@ func (s *shell) menuCommands() []menuCommand {
 			checked: func() bool { return s.readingPreset == preset },
 		})
 	}
+	for _, width := range []theme.ReadingWidth{theme.FullWidth, theme.StandardWidth, theme.WideWidth} {
+		commands = append(commands, menuCommand{group: menuGroup("View", "Reading Width"), title: width.String(),
+			run: func() { s.setReadingWidth(width) }, checked: func() bool { return s.readingWidth == width },
+		})
+	}
 	files := s.fileMenuCommands()
 	commands = append(files, commands...)
 	commands = append(commands, s.reportMenuCommands()...)

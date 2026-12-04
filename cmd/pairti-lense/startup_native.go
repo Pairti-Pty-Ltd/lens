@@ -103,6 +103,7 @@ func main() {
 		sessionPath:  filepath.Join(configDir, "pairti-lense", "session.json"),
 		idx:          index.New(),
 	}
+	s.loadReadingWidth(filepath.Join(windowGroup, "pairti-lense", "reading-width"))
 	s.rescan()
 	if st, err := session.Load(s.sessionPath); err != nil {
 		log.Printf("session: %v", err)

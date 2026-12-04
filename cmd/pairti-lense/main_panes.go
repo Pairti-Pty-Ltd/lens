@@ -59,6 +59,7 @@ func (s *shell) initPane(id int) {
 	p.page.SetDiagramWorker(s.diagramWorker)
 	look := s.readingPreset.Apply(s.look)
 	p.page.SetTheme(look)
+	p.page.SetReadingWidth(s.readingWidth)
 	p.editor.SetTheme(look)
 	p.page.SetLineNumbers(s.formattedNumbers)
 	p.editor.SetLineNumbers(!s.hideRawNumbers)

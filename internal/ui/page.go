@@ -39,7 +39,8 @@ const (
 // Page is the rendered Markdown. The first heading is the document title,
 // so the caller does not paint that title again above the page.
 type Page struct {
-	anchor Passage
+	anchor       Passage
+	readingWidth theme.ReadingWidth
 	widget.WidgetBase
 	wrapWidth       float32
 	lineNumbers     bool
@@ -100,6 +101,7 @@ type piece struct {
 }
 
 type rendered struct {
+	inset     float32 // horizontal inset from the full content column
 	pieces    []piece
 	cells     []string
 	cellLinks []string
@@ -296,7 +298,7 @@ func (p *Page) Layout(_ widget.Context, constraints geometry.Constraints) geomet
 	p.lines = p.layoutBlocks(content)
 	if p.anchor.Line > 0 {
 		if p.onScroll != nil {
-			offset := max(0, p.LineY(p.anchor.Line)-p.anchor.Offset)
+			offset := max(0, p.passageY(p.anchor)-p.anchor.Offset)
 			if height, _, ok := p.windowGeom(); ok {
 				offset = min(offset, max(0, p.contentH()-height))
 			}
@@ -416,7 +418,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 		ln := p.lines[i]
 		y += ln.before
 		h := p.rowHeight(ln)
-		x0, width := left, width
+		x0, width := left+ln.inset, width-2*ln.inset
 		if ln.quoteLine != 0 {
 			if i == 0 || p.lines[i-1].quoteLine != ln.quoteLine {
 				height := h
@@ -430,7 +432,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 			width = max(1, width-2*quotePad)
 		}
 		if p.lineNumbers && ln.num > 0 {
-			p.drawNum(canvas, ln.num, b.Min.X, y, h, p.lineSize(ln))
+			p.drawNum(canvas, ln.num, b.Min.X+ln.inset, y, h, p.lineSize(ln))
 		}
 		if ln.gap {
 			y += h
@@ -467,7 +469,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 		if p.lineNumbers && ln.gutter != "" {
 			gy := y + baselineShift(p.lineSize(ln), p.theme.Meta)
-			drawFace(canvas, ln.gutter, geometry.NewRect(b.Min.X+readNum, gy, readTag, h), p.theme.Meta, rgb(p.theme.Muted), false, p.theme.UIFont)
+			drawFace(canvas, ln.gutter, geometry.NewRect(b.Min.X+ln.inset+readNum, gy, readTag, h), p.theme.Meta, rgb(p.theme.Muted), false, p.theme.UIFont)
 		}
 		x := x0
 		if ln.yaml >= 2 {
@@ -779,11 +781,12 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 	th := p.theme
 	var lines []rendered
 	last := 0
+	prose := p.proseWidth(width)
 	for i := 0; i < len(p.blocks); i++ {
 		b := p.blocks[i]
-		inner := width
+		inner := prose
 		if b.QuoteLine != 0 {
-			inner = max(1, width-2*quotePad)
+			inner = max(1, prose-2*quotePad)
 		}
 		gaps := p.placeBlock(b, last, inner)
 		if i > 0 && p.blocks[i-1].QuoteLine == b.QuoteLine {
@@ -803,10 +806,17 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 			if p.covers(b.Line, last) {
 				rows = p.layoutRawSpan(b.Line, last, "p", inner)
 			} else {
-				rows = p.layoutTable(p.blocks[i:j], inner)
+				tableWidth := inner
+				if b.QuoteLine == 0 {
+					tableWidth = width
+				}
+				rows = p.layoutTable(p.blocks[i:j], tableWidth)
 			}
 			i = j - 1
 		} else {
+			if len(b.GridRows) > 0 && b.QuoteLine == 0 && !p.covers(b.Line, last) {
+				inner = width
+			}
 			rows = p.layoutOne(b, inner, th)
 		}
 		for j := range rows {
@@ -819,7 +829,20 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 	}
 	// Markdown omits trailing blank lines, including the new line created by o.
 	if p.buf != nil && p.openLine > last {
-		lines = append(lines, p.placeBlock(doc.Block{Line: p.openLine + 1}, last, width)...)
+		lines = append(lines, p.placeBlock(doc.Block{Line: p.openLine + 1}, last, prose)...)
+	}
+	if prose < width {
+		for i := range lines {
+			rowWidth := prose
+			if lines[i].quoteLine == 0 && len(lines[i].cols) > 0 {
+				var tableWidth float32
+				for _, col := range lines[i].cols {
+					tableWidth += col
+				}
+				rowWidth = max(prose, tableWidth)
+			}
+			lines[i].inset = max(0, (width-rowWidth)/2)
+		}
 	}
 	return lines
 }
@@ -896,6 +919,13 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 		if nat[c] <= share {
 			mins[c] = nat[c]
 		}
+	}
+	if prose := p.proseWidth(width); prose < width {
+		var natural float32
+		for _, col := range nat {
+			natural += col
+		}
+		width = min(width, max(prose, natural))
 	}
 	cols := fitColumns(nat, mins, width)
 	var out []rendered

@@ -360,7 +360,7 @@ func (p *Page) pointSource(at geometry.Point) (int, int) {
 				line = ln.num
 			}
 			col := ln.col
-			dx := at.X - p.Bounds().Min.X - p.gutterWidth()
+			dx := at.X - p.Bounds().Min.X - p.gutterWidth() - ln.inset
 			if ln.quoteLine != 0 {
 				dx -= quotePad
 			}
@@ -509,7 +509,7 @@ func keyOf(v *event.KeyEvent) edit.Key {
 }
 
 func (p *Page) moveScreen(delta int) {
-	width := max(1, p.Bounds().Width()-p.gutterWidth())
+	width := p.proseWidth(max(1, p.Bounds().Width()-p.gutterWidth()))
 	line, col := p.buf.CaretLine()+1, p.buf.CaretCol()
 	// Lay out the destination source lines as they will appear while active.
 	rows := func(n int) []rendered {

@@ -60,6 +60,10 @@ func TestInstalledReportMenu(t *testing.T) {
 			if r.send(item("View", "Reading Theme", "Paper"), "state") != 1 {
 				t.Error("selected reading theme missing its checkmark")
 			}
+			choose("View", "Reading Width", "Standard")
+			if r.send(item("View", "Reading Width", "Standard"), "state") != 1 || r.send(item("View", "Reading Width", "Full Width"), "state") != 0 {
+				t.Error("reading width checkmark did not move to Standard")
+			}
 			projectItem := func(title string) uintptr { return item("Reports", "Open Report", "Work", title) }
 			if empty := projectItem("No Reports"); empty == 0 || r.send(empty, "isEnabled")&1 != 0 {
 				t.Error("missing disabled empty-project placeholder")
