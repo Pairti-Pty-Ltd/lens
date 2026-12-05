@@ -102,7 +102,13 @@ func (l *library) api(w http.ResponseWriter, r *http.Request) {
 		l.writes.Lock()
 		defer l.writes.Unlock()
 	}
-	names, err := l.documents(r.Context(), path)
+	var names []string
+	var err error
+	if r.URL.Path == "/api/documents" {
+		names, err = l.tracked(r.Context(), path, func(name string) bool { return doc.IsMarkdown(name) || doc.IsPDF(name) })
+	} else {
+		names, err = l.documents(r.Context(), path)
+	}
 	if err != nil {
 		http.Error(w, "Cannot read the Git index.", 500)
 		return
@@ -174,6 +180,8 @@ func (l *library) replace(path string, data []byte, mode fs.FileMode) error {
 func (l *library) handler(assets string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/history/{action}", l.history)
+	mux.HandleFunc("GET /api/pdf", l.pdf)
+	mux.HandleFunc("POST /api/pdf", l.pdf)
 	mux.HandleFunc("GET /api/documents", l.api)
 	mux.HandleFunc("GET /api/document", l.api)
 	mux.HandleFunc("PUT /api/document", l.api)

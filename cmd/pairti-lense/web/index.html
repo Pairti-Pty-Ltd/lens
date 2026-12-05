@@ -29,10 +29,20 @@ main canvas {position:absolute; inset:0; width:100% !important; height:100% !imp
 
 .panel button {color:inherit}
 .panel button:disabled {color:var(--muted,#aaa);opacity:.6}
+#pdf-note {background:var(--surface,#181818);color:var(--ink,#eee);border:1px solid var(--rule,#555);border-radius:8px}
+#pdf-note textarea {display:block;box-sizing:border-box;width:min(26rem,75vw);margin:.65rem 0;font:inherit}
+#pdf-note footer {text-align:right}
 </style>
 <header><nav aria-label="Lens menus"></nav><span id="status" role="status">Loading Lens…</span></header>
 <input id="file" type="file" accept=".md,.markdown,text/markdown" hidden>
 <main><canvas tabindex="0" aria-label="Lens workspace"></canvas><canvas id="paint" aria-hidden="true"></canvas></main>
+<dialog id="pdf-note" aria-labelledby="pdf-note-label">
+ <form method="dialog">
+  <label id="pdf-note-label" for="pdf-comment">PDF comment</label>
+  <textarea id="pdf-comment" rows="4" maxlength="2048" autofocus></textarea>
+  <footer><button value="cancel">Cancel</button> <button value="save">Save comment</button></footer>
+ </form>
+</dialog>
 <dialog id="publication" aria-labelledby="publication-name">
   <header><strong id="publication-name"></strong><a id="publication-download">Download</a><button type="button" id="publication-close">Close</button></header>
   <iframe hidden title="Exported report PDF"></iframe>
@@ -45,6 +55,13 @@ const canvas = document.querySelector('canvas'), picker = document.querySelector
 const imports = new Map(), revisions = new Map(), writing = new Set();
 const documentURL = path => '/api/document?' + new URLSearchParams({path});
 const decode = bytes => new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(bytes);
+function promptPDFNote() {
+  const dialog = document.querySelector('#pdf-note'), field = dialog.querySelector('textarea');
+  field.value = ''; dialog.returnValue = ''; dialog.showModal(); field.focus();
+  return new Promise(resolve => dialog.addEventListener('close', () => {
+    canvas.focus(); resolve(dialog.returnValue === 'save' ? field.value : null);
+  }, {once:true}));
+}
 function showError(message) { statusLine.textContent = message; }
 async function checked(url, options) {
   const response = await fetch(url, options);

@@ -91,6 +91,7 @@ type consolePanel interface {
 }
 
 type shell struct {
+	pdf              *ui.PDFReview
 	revealedFolder   string
 	applyChrome      func(theme.Theme)
 	platformChrome   func(theme.Theme)
@@ -511,6 +512,10 @@ func (s *shell) onItem(it ui.Item) {
 // openReplacing shows the file in the focused tab.
 // A file that is already open is shown. A dirty tab is left in place and the file opens beside it.
 func (s *shell) openReplacing(it ui.Item) {
+	if doc.IsPDF(it.Path) {
+		s.openPDF(it)
+		return
+	}
 	if s.awaitDocument(it, s.openReplacing) {
 		return
 	}
@@ -629,6 +634,10 @@ func (s *shell) syncWatch() {
 }
 
 func (s *shell) open(it ui.Item) {
+	if doc.IsPDF(it.Path) {
+		s.openPDF(it)
+		return
+	}
 	if s.awaitDocument(it, s.open) {
 		return
 	}
@@ -879,6 +888,9 @@ func (s *shell) tick(ctx widget.Context) {
 		if ctx != nil {
 			ctx.Invalidate()
 		}
+	}
+	if s.pdf != nil {
+		s.pdf.Pump()
 	}
 	if s.armFocus {
 		s.armFocus = false
@@ -2416,6 +2428,8 @@ func (s *shell) build() widget.Widget {
 		footer,
 	).Background(widget.Hex(s.look.Canvas))
 	cover := ui.NewCover(rootBox, s.sheet)
+	s.pdf = ui.NewPDFReview(s.redraw)
+	cover.SetPDF(s.pdf)
 	if s.menu != nil {
 		s.menu.SetTheme(s.workspaceTheme())
 		cover.SetMenu(s.menu)

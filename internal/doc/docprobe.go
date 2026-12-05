@@ -88,7 +88,7 @@ func walkDocs(dir string, showDot bool) (has bool, found string, subs []subStamp
 			kids = append(kids, e)
 			continue
 		}
-		if IsDocument(name) {
+		if IsDocument(name) || IsPDF(name) {
 			return true, filepath.Join(dir, name), nil
 		}
 	}

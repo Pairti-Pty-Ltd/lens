@@ -80,7 +80,7 @@ func readDir(dir, projectRoot string, list List, show, sniff int) ([]DirEntry, e
 			dirs = append(dirs, DirEntry{Name: name, Abs: abs, Rel: rel, IsDir: true, Title: name})
 			continue
 		}
-		if !IsDocument(name) && !IsSource(name) {
+		if !IsDocument(name) && !IsSource(name) && !IsPDF(name) {
 			continue
 		}
 		files = append(files, DirEntry{Name: name, Abs: abs, Rel: rel, Title: name})

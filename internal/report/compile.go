@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -222,8 +223,19 @@ func inputFields(j Job) []struct{ k, v string } {
 	return out
 }
 
+// PDFRasterizer resolves the bundled tool for desktop and local library mode.
+func PDFRasterizer() (string, error) {
+	dirs := executableDirs(true)
+	if runtime.GOOS == "darwin" && len(dirs) == 0 {
+		if home, err := os.UserHomeDir(); err == nil {
+			dirs = append(dirs, filepath.Join(home, "Applications", "Lens.app", "Contents", "MacOS"))
+		}
+	}
+	return locateTool("pdftoppm", dirs, exec.LookPath)
+}
+
 func raster(pdf, dir string) ([]string, error) {
-	bin, err := locateTool("pdftoppm", executableDirs(true), exec.LookPath)
+	bin, err := PDFRasterizer()
 	if err != nil {
 		return nil, fmt.Errorf("pdftoppm not installed")
 	}

@@ -12,6 +12,9 @@ import (
 // lexerHit remembers which extensions the highlighter knows.
 var lexerHit sync.Map
 
+// IsPDF identifies a project PDF for the review pane.
+func IsPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
+
 // IsMarkdown reports a Markdown document. Those stay on the reading path.
 func IsMarkdown(path string) bool {
 	lower := strings.ToLower(filepath.Base(path))

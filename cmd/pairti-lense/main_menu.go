@@ -41,7 +41,7 @@ func (s *shell) showingLineNumbers() bool {
 }
 
 func (s *shell) menuModal() bool {
-	return (s.sheet != nil && s.sheet.Shown()) || (s.rename != nil && s.rename.Shown()) ||
+	return (s.pdf != nil && s.pdf.Open()) || (s.sheet != nil && s.sheet.Shown()) || (s.rename != nil && s.rename.Shown()) ||
 		(s.palette != nil && s.palette.Shown()) || (s.mcpHelp != nil && s.mcpHelp.Shown()) ||
 		(s.menu != nil && s.menu.Shown()) || (s.tabMenu != nil && s.tabMenu.Shown())
 }
