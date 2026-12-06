@@ -179,3 +179,11 @@ Changed: mcp-setup.md
 ## [2026-12-04T14:52:00+11:00] maintain
 Synced wiki with updated `doc/mcp-setup.md` (added Anthropic Claude.ai remote MCP and OpenAI ChatGPT custom MCP documentation URLs, plus local bot MCP-client process check and tool-listing verification).
 Updated: `wiki/topics/mcp-client-setup.md`.
+
+## [2026-12-06T00:29:24.529944+00:00] scan
+Changed: editor-keymap.md
+
+
+## [2026-12-06T11:30:00+11:00] maintain
+Synced wiki with updated `doc/editor-keymap.md` (Formatted-view inline editing for rectangular Pandoc grid-table cells: click text/padding to edit Markdown, `Enter` newline inside cell, `Tab`/`Shift-Tab` finish and select next/previous cell, `Esc` cancel current cell, and single-step Undo restoring original Markdown, borders, and padding).
+Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/entities/lens-editor.md`, `wiki/entities/goldmark-and-markdown.md`, `wiki/index.md`.

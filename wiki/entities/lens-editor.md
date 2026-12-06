@@ -3,7 +3,7 @@ title: Lens Editor
 type: entity
 sources: [doc:///concept.md, doc:///editor-keymap.md, doc:///viewer-plan.md, beads]
 related: [entities/pairti-lens.md, entities/goldmark-and-markdown.md, entities/local-agent-mcp.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-02
+updated: 2026-12-06
 ---
 
 # Lens Editor
@@ -13,6 +13,7 @@ Lens Editor is the custom, app-owned modal text editor in [[Pairti Lens]] (`inte
 ## Key Facts
 - **Single editing history**: switching between Raw and Formatted preserves the same edit, cursor position, selection, and undo stack; unfamiliar Markdown markup is preserved intact.
 - **Two primary modes**: **View** (Vim Normal mode) and **Edit** (Vim Insert mode), plus characterwise and linewise Visual selections and mouse drag selection.
+- **Inline Pandoc grid-table cell editing (Formatted view)**: clicking a rectangular Pandoc grid-table cell's text or padding edits its Markdown directly (`Enter` adds a newline inside the cell, `Tab`/`Shift-Tab` finishes the cell and selects the next/previous cell for replacement, `Esc` cancels only the current cell, and a single Undo after leaving restores the original cell Markdown including table borders and padding).
 - **Dirty & conflict protection**:
   - Closing a dirty note protects the unsaved draft; `:q!` discards unsaved changes by reloading from disk.
   - External disk writes reload a clean buffer after the write settles; if the writer has an unsaved draft, Lens surfaces the change and keeps the writer's edits available for reconciliation.
