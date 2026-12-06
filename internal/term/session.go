@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -23,7 +25,8 @@ type Session struct {
 	term           *vt.Emulator
 	cols           int
 	rows           int
-	gen            uint64
+	gen            atomic.Uint64
+	exited         atomic.Bool
 	cwd            string
 	mark           string
 	wake           func()
@@ -47,11 +50,18 @@ func Start(dir string, wake func()) (*Session, error) {
 	if shell == "" {
 		shell = "/bin/sh"
 	}
-	cmd := exec.Command(shell, "-i")
+	args := []string{"-i"}
+	if runtime.GOOS == "darwin" {
+		switch filepath.Base(shell) {
+		case "zsh", "bash", "fish":
+			args = []string{"-l", "-i"}
+		}
+	}
+	cmd := exec.Command(shell, args...)
 	if dir != "" {
 		cmd.Dir = dir
 	}
-	cmd.Env = shellEnv(os.Environ())
+	cmd.Env = shellEnv(cmd.Environ())
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
 	if err != nil {
 		return nil, err
@@ -67,6 +77,10 @@ func Start(dir string, wake func()) (*Session, error) {
 	go s.pumpPty()
 	go s.reply()
 	go s.read()
+	go func() {
+		_ = cmd.Wait()
+		s.exited.Store(true)
+	}()
 	return s, nil
 }
 
@@ -75,7 +89,7 @@ func Start(dir string, wake func()) (*Session, error) {
 // non-ASCII byte as a separate character. A UTF-8 character type is added
 // only when no locale variable is set, so a chosen locale is kept.
 func shellEnv(environ []string) []string {
-	env := append(environ[:len(environ):len(environ)], "TERM=xterm-256color")
+	env := append(environ[:len(environ):len(environ)], "TERM=xterm-256color", "COLORTERM=truecolor")
 	for _, kv := range environ {
 		for _, name := range []string{"LC_ALL=", "LC_CTYPE=", "LANG="} {
 			if len(kv) > len(name) && kv[:len(name)] == name {
@@ -88,6 +102,9 @@ func shellEnv(environ []string) []string {
 	}
 	return append(env, "LC_CTYPE=C.UTF-8")
 }
+
+// Exited reports whether the shell process has finished.
+func (s *Session) Exited() bool { return s.exited.Load() }
 
 // Write sends keystrokes to the shell.
 func (s *Session) Write(p []byte) {
@@ -237,7 +254,7 @@ func (s *Session) emit(p []byte) {
 		p = bytes.ToValidUTF8(p, []byte("\uFFFD"))
 	}
 	_, _ = s.term.Write(p)
-	s.gen++
+	s.gen.Add(1)
 }
 
 // holdFrom is where the tail of p that could still join the next read

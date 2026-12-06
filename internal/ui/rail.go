@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"strconv"
 	"strings"
 
 	"github.com/gogpu/ui/event"
@@ -9,6 +10,7 @@ import (
 	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/widget"
 
+	"pairti-lense/internal/index"
 	"pairti-lense/internal/theme"
 )
 
@@ -22,25 +24,29 @@ const (
 // The others are the document, its links, and its images.
 type Rail struct {
 	widget.WidgetBase
-	theme  theme.Theme
-	mode   int
-	heads  []Heading
-	info   []string
-	links  []Ref
-	pics   []Ref
-	rows   []railRow
-	scroll float32
-	onJump func(int)
-	onOpen func(string)
+	theme     theme.Theme
+	mode      int
+	heads     []Heading
+	info      []string
+	links     []Ref
+	pics      []Ref
+	mentions  []index.Mention
+	OnMention func(index.Mention)
+	rows      []railRow
+	scroll    float32
+	onJump    func(int)
+	onOpen    func(string)
 }
 
 type railRow struct {
-	y, h   float32
-	line   int
-	url    string
-	number string
-	text   []string
-	level  int
+	y, h    float32
+	line    int
+	url     string
+	number  string
+	text    []string
+	level   int
+	mention *index.Mention
+	section bool
 }
 
 // NewRail returns a contents sidebar. onJump scrolls to a source line.
@@ -99,6 +105,13 @@ func (r *Rail) SetLinks(links []Ref) {
 	r.SetNeedsRedraw(true)
 }
 
+// SetMentions supplies saved source passages for the Links tab.
+func (r *Rail) SetMentions(refs []index.Mention) {
+	r.mentions = refs
+	r.MarkNeedsLayout()
+	r.SetNeedsRedraw(true)
+}
+
 // SetPictures replaces the image list.
 func (r *Rail) SetPictures(pics []Ref) {
 	r.pics = pics
@@ -132,7 +145,24 @@ func (r *Rail) build(width float32) []railRow {
 		}
 		return rows
 	case 2:
-		return r.refRows(r.links, width, top, size, false)
+		rows := r.refRows(r.links, width, top, size, false)
+		if r.OnMention == nil {
+			return rows
+		}
+		y := top + 24*float32(len(rows))
+		rows = append(rows, railRow{y: y, h: 24, section: true, text: []string{"Linked mentions"}})
+		y += 24
+		if len(r.mentions) == 0 {
+			return append(rows, railRow{y: y, h: 24, text: []string{"No linked mentions"}})
+		}
+		for i := range r.mentions {
+			ref := &r.mentions[i]
+			lines := []string{fitLabel(ref.Rel+" · "+strconv.Itoa(ref.Line), width-24, size), fitLabel(ref.Context, width-24, size)}
+			h := 2*size*r.theme.Line + 8
+			rows = append(rows, railRow{y: y, h: h, text: lines, mention: ref})
+			y += h
+		}
+		return rows
 	case 3:
 		return r.refRows(r.pics, width, top, size, true)
 	default:
@@ -255,7 +285,16 @@ func (r *Rail) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 		lineH := r.theme.Meta * r.theme.Line
 		for i, line := range row.text {
-			drawFace(canvas, line, geometry.NewRect(x, y+float32(i)*lineH, b.Max.X-x-8, lineH), r.theme.Meta, ink, false, r.theme.UIFont)
+			color := ink
+			if row.mention != nil {
+				if i == 0 {
+					color = accent
+				} else {
+					color = muted
+				}
+				line = fitMeasured(canvas, line, b.Max.X-x-8, r.theme.Meta, r.theme.UIFont, color)
+			}
+			drawFace(canvas, line, geometry.NewRect(x, y+float32(i)*lineH, b.Max.X-x-8, lineH), r.theme.Meta, color, row.section, r.theme.UIFont)
 		}
 	}
 }
@@ -367,12 +406,17 @@ func (r *Rail) Event(ctx widget.Context, e event.Event) bool {
 		}
 		return true
 	}
+	if local.Y < railIcons+railTitle {
+		return true
+	}
 	y := local.Y + r.scroll
 	for _, row := range r.rows {
 		if y < row.y || y >= row.y+row.h {
 			continue
 		}
-		if row.url != "" && r.onOpen != nil {
+		if row.mention != nil && r.OnMention != nil {
+			r.OnMention(*row.mention)
+		} else if row.url != "" && r.onOpen != nil {
 			r.onOpen(row.url)
 		} else if row.line > 0 && r.onJump != nil {
 			r.onJump(row.line)

@@ -67,6 +67,17 @@ func (s *shell) canEdit(title string) bool {
 	if !s.editableDocument() || (focus != nil && focus != s.currentPage() && focus != s.currentEditor()) {
 		return false
 	}
+	if !s.editing && s.currentPage() != nil {
+		if f := s.currentPage().GridField(); f != nil {
+			switch title {
+			case "Copy", "Cut":
+				_, _, ok := f.Selection()
+				return ok
+			case "Select All":
+				return f.Text() != ""
+			}
+		}
+	}
 	if s.buf.Modal.Mode == edit.ModeCommand {
 		return title == "Paste"
 	}
@@ -111,6 +122,18 @@ func (s *shell) performEdit(title string) {
 		paste = strings.ReplaceAll(text, "\r\n", "\n")
 	}
 	b := s.buf
+	var cell bool
+	if p := s.currentPage(); !s.editing && p != nil {
+		if f := p.GridField(); f != nil {
+			switch title {
+			case "Undo", "Redo", "Find":
+				p.FinishGrid()
+			default:
+				b = f
+				cell = true
+			}
+		}
+	}
 	switch title {
 	case "Undo", "Redo":
 		b.Modal.Handle(b, edit.Key{Rune: 'z', Super: true, Shift: title == "Redo"})
@@ -150,6 +173,16 @@ func (s *shell) performEdit(title string) {
 		}
 	case "Find":
 		b.Modal.StartCommand('/')
+	}
+	if cell {
+		p := s.currentPage()
+		if title == "Cut" || title == "Paste" {
+			p.GridFieldChanged()
+		} else {
+			p.SetNeedsRedraw(true)
+		}
+		s.redraw()
+		return
 	}
 	if s.editing {
 		s.currentEditor().RevealCaret()

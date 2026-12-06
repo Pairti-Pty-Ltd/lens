@@ -111,6 +111,11 @@ func main() {
 	}
 	s.loadReadingTheme(filepath.Join(windowGroup, "pairti-lense", "reading-theme"))
 	s.loadReadingWidth(filepath.Join(windowGroup, "pairti-lense", "reading-width"))
+	gogpuApp := gogpu.NewApp(gogpu.DefaultConfig().
+		WithTitle("Lens").
+		WithAppName("Lens").
+		WithSize(1200, 800))
+	s.wake = gogpuApp.RequestRedraw
 	s.rescan()
 	if st, err := session.Load(s.sessionPath); err != nil {
 		log.Printf("session: %v", err)
@@ -122,17 +127,12 @@ func main() {
 	s.console = ui.NewConsole()
 	s.initWidgets()
 	m3 := material3.NewDark(widget.Hex(s.look.Accent))
-	gogpuApp := gogpu.NewApp(gogpu.DefaultConfig().
-		WithTitle("Lens").
-		WithAppName("Lens").
-		WithSize(1200, 800))
 	s.watch = watch.New(gogpuApp.RequestRedraw)
 	defer s.watch.Close()
 	if err := installWakeReconcile(s.watch.Reconcile); err != nil {
 		log.Printf("wake observer: %v", err)
 	}
 	s.syncWatch()
-	s.wake = gogpuApp.RequestRedraw
 	s.diagramWorker = ui.NewDiagramWorker(s.wake)
 	defer s.diagramWorker.Close()
 	report.WatchTransfer(s.wake)

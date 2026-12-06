@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -28,6 +29,12 @@ type Hit struct {
 	Snippet string
 }
 
+// Mention is one source passage that links to a note.
+type Mention struct {
+	Path, Rel, Context string
+	Line               int
+}
+
 type posting struct {
 	doc int
 	tf  int
@@ -38,6 +45,8 @@ type record struct {
 	title           string
 	head            string
 	body            string
+	wikiTitle       string
+	mentions        []doc.WikiMention
 	mtime           int64
 	size            int64
 	len             int
@@ -46,11 +55,12 @@ type record struct {
 
 // Index answers keyword queries over the open projects.
 type Index struct {
-	mu   sync.RWMutex
-	docs []*record
-	post map[string][]posting
-	df   map[string]int
-	avg  float64
+	mu       sync.RWMutex
+	docs     []*record
+	post     map[string][]posting
+	df       map[string]int
+	avg      float64
+	incoming map[string][]Mention
 }
 
 // New returns an empty index.
@@ -62,6 +72,10 @@ func New() *Index {
 // such as node_modules are not opened.
 func (x *Index) Sync(root string) {
 	root = filepath.Clean(root)
+	x.syncFiles(root, x.projectSnapshot(root), markdownFiles(root), os.ReadFile)
+}
+
+func markdownFiles(root string) map[string]os.FileInfo {
 	seen := map[string]os.FileInfo{}
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -85,35 +99,71 @@ func (x *Index) Sync(root string) {
 		return nil
 	})
 
+	return seen
+}
+
+// SyncFiles indexes only caller-supplied files through the caller's storage boundary.
+func (x *Index) SyncFiles(root string, seen map[string]os.FileInfo, read func(string) ([]byte, error)) {
+	x.syncFiles(root, x.projectSnapshot(root), seen, read)
+}
+
+func (x *Index) projectSnapshot(root string) map[string]*record {
+	before := make(map[string]*record)
+	x.mu.RLock()
+	for _, r := range x.docs {
+		if r.root == root {
+			before[r.path] = r
+		}
+	}
+	x.mu.RUnlock()
+	return before
+}
+
+func (x *Index) syncFiles(root string, before map[string]*record, seen map[string]os.FileInfo, read func(string) ([]byte, error)) {
+	updates := make(map[string]*record)
+	for path, info := range seen {
+		old := before[path]
+		if old != nil && old.mtime == info.ModTime().UnixNano() && old.size == info.Size() {
+			continue
+		}
+		if src, err := read(path); err == nil {
+			updates[path] = newRecord(path, root, src, info.ModTime().UnixNano(), info.Size())
+		} else {
+			delete(seen, path)
+		}
+	}
 	x.mu.Lock()
+	defer x.mu.Unlock()
+	changed := false
 	fresh := x.docs[:0]
-	for _, rec := range x.docs {
-		if rec.root != root {
-			fresh = append(fresh, rec)
-			continue
+	for _, current := range x.docs {
+		path := current.path
+		update := updates[path]
+		delete(updates, path)
+		// A save that finished during the scan is newer than this snapshot.
+		if current == before[path] {
+			if seen[path] == nil {
+				changed = true
+				continue
+			}
+			if update != nil {
+				current = update
+				changed = true
+			}
 		}
-		info, ok := seen[rec.path]
-		if !ok {
-			continue
-		}
-		if info.ModTime().UnixNano() == rec.mtime && info.Size() == rec.size {
-			fresh = append(fresh, rec)
-			delete(seen, rec.path)
-		}
+		fresh = append(fresh, current)
 	}
 	x.docs = fresh
-	x.mu.Unlock()
-
-	for path, info := range seen {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			continue
+	for path, update := range updates {
+		if before[path] == nil {
+			x.docs = append(x.docs, update)
+			changed = true
 		}
-		x.mu.Lock()
-		x.putLocked(path, root, b, info.ModTime().UnixNano(), info.Size())
-		x.mu.Unlock()
 	}
-	x.reindex()
+	if changed {
+		x.reindexLocked()
+	}
+
 }
 
 // Put replaces one note, usually after a save.
@@ -124,10 +174,18 @@ func (x *Index) Put(path, root string, src []byte) {
 		mtime = info.ModTime().UnixNano()
 		size = info.Size()
 	}
+	rec := newRecord(path, root, src, mtime, size)
 	x.mu.Lock()
-	x.putLocked(path, root, src, mtime, size)
-	x.mu.Unlock()
-	x.reindex()
+	defer x.mu.Unlock()
+	for i, old := range x.docs {
+		if old.path == rec.path {
+			x.docs[i] = rec
+			x.reindexLocked()
+			return
+		}
+	}
+	x.docs = append(x.docs, rec)
+	x.reindexLocked()
 }
 
 // Drop removes one path and any note under it.
@@ -142,9 +200,11 @@ func (x *Index) Drop(path string) {
 		}
 		fresh = append(fresh, rec)
 	}
-	x.docs = fresh
+	if len(fresh) != len(x.docs) {
+		x.docs = fresh
+		x.reindexLocked()
+	}
 	x.mu.Unlock()
-	x.reindex()
 }
 
 // Keep drops notes whose project is no longer open.
@@ -160,12 +220,14 @@ func (x *Index) Keep(roots []string) {
 			fresh = append(fresh, rec)
 		}
 	}
-	x.docs = fresh
+	if len(fresh) != len(x.docs) {
+		x.docs = fresh
+		x.reindexLocked()
+	}
 	x.mu.Unlock()
-	x.reindex()
 }
 
-func (x *Index) putLocked(path, root string, src []byte, mtime, size int64) {
+func newRecord(path, root string, src []byte, mtime, size int64) *record {
 	path = filepath.Clean(path)
 	root = filepath.Clean(root)
 	rel, err := filepath.Rel(root, path)
@@ -176,25 +238,38 @@ func (x *Index) putLocked(path, root string, src []byte, mtime, size int64) {
 	rec := &record{
 		path: path, root: root, rel: filepath.ToSlash(rel),
 		title: title, head: heads, body: body,
+		wikiTitle: doc.WikiTitle(src), mentions: doc.WikiMentions(src),
 		mtime: mtime, size: size,
 	}
 	rec.tf, rec.len = weighted(title, heads, body)
-	replaced := false
-	for i, old := range x.docs {
-		if old.path == path {
-			x.docs[i] = rec
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		x.docs = append(x.docs, rec)
-	}
+	return rec
 }
 
-func (x *Index) reindex() {
-	x.mu.Lock()
-	defer x.mu.Unlock()
+func (x *Index) reindexLocked() {
+	x.incoming = make(map[string][]Mention)
+	catalogs := make(map[string]*doc.WikiCatalog)
+	for _, r := range x.docs {
+		if catalogs[r.root] == nil {
+			catalogs[r.root] = new(doc.WikiCatalog)
+		}
+		catalogs[r.root].Add(r.path, r.wikiTitle, r.size > 0)
+	}
+	for _, r := range x.docs {
+		for _, ref := range r.mentions {
+			if path, ok := catalogs[r.root].Resolve(r.root, r.path, ref.Target); ok {
+				x.incoming[path] = append(x.incoming[path], Mention{r.path, r.rel, ref.Context, ref.Line})
+			}
+		}
+	}
+	for path, refs := range x.incoming {
+		sort.Slice(refs, func(i, j int) bool {
+			if refs[i].Rel != refs[j].Rel {
+				return refs[i].Rel < refs[j].Rel
+			}
+			return refs[i].Line < refs[j].Line
+		})
+		x.incoming[path] = slices.Compact(refs)
+	}
 	x.post = map[string][]posting{}
 	x.df = map[string]int{}
 	var total int
@@ -473,4 +548,11 @@ func snippet(body, heads string, terms []string) string {
 		s += "…"
 	}
 	return s
+}
+
+// Backlinks returns saved referring passages in project path and line order.
+func (x *Index) Backlinks(path string) []Mention {
+	x.mu.RLock()
+	defer x.mu.RUnlock()
+	return slices.Clone(x.incoming[path])
 }

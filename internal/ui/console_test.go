@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gogpu/ui/event"
@@ -16,7 +17,8 @@ type fakeShell struct {
 	got  []byte
 }
 
-func (f *fakeShell) View() term.View      { return f.view }
+func (f *fakeShell) Exited() bool         { return false }
+func (f *fakeShell) Generation() uint64   { return f.view.Gen }
 func (f *fakeShell) ViewAt(int) term.View { return f.view }
 func (f *fakeShell) Resize(int, int)      {}
 func (f *fakeShell) Write(p []byte)       { f.got = append(f.got, p...) }
@@ -198,5 +200,57 @@ func TestTypedNonASCIIReachesTheShellAsUTF8(t *testing.T) {
 	}
 	if string(sh.got) != "é中😀" {
 		t.Fatalf("shell input %q", sh.got)
+	}
+}
+
+func TestFolderShellSwitch(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	a, b := t.TempDir(), t.TempDir()
+	c := NewConsole()
+	defer c.Close()
+	if err := c.Start(a, nil); err != nil {
+		t.Fatal(err)
+	}
+	first := c.sess
+	if err := c.StartInFolder(b, nil); err != nil {
+		t.Fatal(err)
+	}
+	second := c.sess
+	if second == first {
+		t.Fatal("folder reused unrelated shell")
+	}
+	c.SetOpen(false)
+	if err := c.Start(a, nil); err != nil || c.sess != second || !c.Open() {
+		t.Fatal("toggle lost current shell", err)
+	}
+	if err := c.StartInFolder(a, nil); err != nil || c.sess != first {
+		t.Fatal("folder lost original shell", err)
+	}
+}
+
+func BenchmarkConsoleIdlePump(b *testing.B) {
+	b.Setenv("SHELL", "/bin/sh")
+	c := NewConsole()
+	if err := c.Start(b.TempDir(), nil); err != nil {
+		b.Fatal(err)
+	}
+	defer c.Close()
+	c.sess.Resize(160, 50)
+	c.Pump()
+	b.ReportAllocs()
+	for b.Loop() {
+		c.Pump()
+	}
+}
+
+func BenchmarkConsoleDenseRow(b *testing.B) {
+	c := NewConsole()
+	v := cells(strings.Repeat("a", 160))
+	canvas := &uitest.MockCanvas{}
+	b.ReportAllocs()
+	for b.Loop() {
+		c.drawRow(canvas, v, 0, 0, 0, 8, 18, ShellFace(), widget.Color{})
+		canvas.StyledTexts = canvas.StyledTexts[:0]
+		canvas.Texts = canvas.Texts[:0]
 	}
 }

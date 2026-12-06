@@ -68,6 +68,14 @@ async function checked(url, options) {
   if (!response.ok) throw Error((await response.text()).trim() || response.statusText);
   return response;
 }
+let mentionsRequest = 0;
+async function refreshMentions() {
+  const request = ++mentionsRequest;
+  try {
+    const data = await (await checked('/api/mentions')).text();
+    if (request === mentionsRequest && !setMentions(data)) throw Error('Invalid linked mentions.');
+  } catch (error) { if (request === mentionsRequest) showError('Linked mentions unavailable. ' + error.message); }
+}
 async function readMarkdown(path) {
   if (!libraryMode) return {text:imports.get(path), revision:''};
   const response = await checked(documentURL(path));
@@ -100,6 +108,7 @@ async function writeMarkdown(path, text) {
     });
     revisions.set(path,response.headers.get('ETag'));
     statusLine.textContent = 'Saved ' + path;
+    void refreshMentions();
   } catch (error) {
     showError(error.message);
     throw error;
@@ -207,6 +216,24 @@ function installMenus() {
 }
 document.addEventListener('pointerdown',e=>{if (!nav.contains(e.target)) closeMenus();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape' && nav.querySelector('details[open]')){closeMenus(); canvas.focus();}});
+canvas.addEventListener('keydown', e => {
+  const result = window.gridKeyDown?.(e);
+  if (!result) return;
+  e.stopImmediatePropagation();
+  if (result === 'handled') e.preventDefault();
+},true);
+canvas.addEventListener('compositionend', e => {
+  if (e.data) window.gridClipboard?.('paste',e.data);
+});
+for (const kind of ['paste','copy','cut']) {
+  canvas.addEventListener(kind, e => {
+    if (!e.clipboardData || !window.gridClipboard) return;
+    const value = gridClipboard(kind, kind === 'paste' ? e.clipboardData.getData('text/plain') : '');
+    if (value == null) return;
+    if (kind !== 'paste') e.clipboardData.setData('text/plain',value);
+    e.preventDefault();
+  });
+}
 async function start() {
   if (!navigator.gpu || !await navigator.gpu.requestAdapter()) throw Error('WebGPU unavailable. Enable hardware acceleration in Chrome and open the localhost URL.');
   const go = new Go();
@@ -215,6 +242,7 @@ async function start() {
   if (go.exited) throw Error('Lens could not start.');
   const names = libraryMode ? await (await checked('/api/documents')).json() : [];
   setDocuments(names);
+  if (libraryMode) void refreshMentions();
   installMenus();
   statusLine.textContent = libraryMode ? (names.length?'':'No tracked Markdown files.') : 'Use File → Import Markdown to open a note.';
   if (libraryMode) {

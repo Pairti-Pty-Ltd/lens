@@ -11,6 +11,7 @@ import (
 
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/edit"
+	"pairti-lense/internal/index"
 	"pairti-lense/internal/library"
 	"pairti-lense/internal/report"
 	"pairti-lense/internal/session"
@@ -531,11 +532,24 @@ func (s *shell) toggleShell() {
 		s.console.SetOpen(false)
 		return
 	}
+	if s.side != nil && !s.reportMode && !s.histMode {
+		path := s.side.Selected()
+		if path != "" {
+			if st, err := os.Stat(path); err == nil && st.IsDir() {
+				s.showShell(s.console.StartInFolder(path, s.wake))
+				return
+			}
+		}
+	}
 	dir := s.chosen
 	if s.docPath != "" {
 		dir = filepath.Dir(s.docPath)
 	}
-	if err := s.console.Start(dir, s.wake); err != nil {
+	s.showShell(s.console.Start(dir, s.wake))
+}
+
+func (s *shell) showShell(err error) {
+	if err != nil {
 		if s.line3 != nil {
 			s.line3.Set(err.Error())
 		}
@@ -780,6 +794,7 @@ func (s *shell) fillRail() {
 	}
 	s.rail.SetOutline(page.Outline())
 	s.rail.SetLinks(page.Links())
+	s.fillMentions()
 	s.rail.SetPictures(page.Pictures())
 	var info []string
 	if s.docPath != "" || s.viewing != "" {
@@ -799,6 +814,66 @@ func (s *shell) fillRail() {
 		}
 	}
 	s.rail.SetInfo(info)
+}
+
+func (s *shell) fillMentions() {
+	if s.rail == nil {
+		return
+	}
+	if s.remote != nil {
+		s.rail.SetMentions(s.remote.mentions[s.docPath])
+		return
+	}
+	if s.idx != nil {
+		s.rail.SetMentions(s.idx.Backlinks(s.docPath))
+	}
+}
+
+func (s *shell) openMention(ref index.Mention) {
+	if s.remote != nil {
+		it := ui.Item{Path: ref.Path, Rel: ref.Rel, ProjectRoot: filepath.Clean(strings.TrimSuffix(ref.Path, ref.Rel)), ProjectName: "Library"}
+		open := func(it ui.Item) { s.open(it); s.jumpMention(ref) }
+		if !s.awaitDocument(it, open) {
+			open(it)
+		}
+		return
+	}
+	s.openPath(ref.Path)
+	s.jumpMention(ref)
+}
+
+func (s *shell) jumpMention(ref index.Mention) {
+	if s.docPath != ref.Path || s.buf == nil {
+		return
+	}
+	line := ref.Line
+	lines := strings.Split(s.buf.Text(), "\n")
+	if line < 1 || line > len(lines) || strings.TrimSpace(lines[line-1]) != ref.Context {
+		// The open draft may have gained or lost lines since it was indexed.
+		line = 0
+		for i, text := range lines {
+			if strings.TrimSpace(text) == ref.Context {
+				if line != 0 {
+					line = 0
+					break
+				}
+				line = i + 1
+			}
+		}
+		if line == 0 {
+			s.showMessage("The linked passage has changed.")
+			return
+		}
+	}
+	if s.editing {
+		s.jump(line)
+		return
+	}
+	s.buf.GoLine(line)
+	if page := s.currentPage(); page != nil {
+		page.ResumeFormatted(ui.Passage{Line: line})
+	}
+	s.redraw()
 }
 
 func (s *shell) jump(line int) {
@@ -945,6 +1020,9 @@ func (s *shell) documentColumn() widget.Widget {
 	}
 	column := primitives.Box(append(children, s.cmdLine)...)
 	s.rail = ui.NewRail(s.jump, s.follow)
+	if s.idx != nil && (s.remote == nil || s.remote.history != nil) {
+		s.rail.OnMention = s.openMention
+	}
 	s.rail.SetTheme(s.workspaceTheme())
 	s.railSplit = ui.NewSplit(s.rail, column, 300)
 	s.railSplit.SetTheme(s.workspaceTheme())

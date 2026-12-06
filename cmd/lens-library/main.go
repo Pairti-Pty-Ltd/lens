@@ -23,12 +23,14 @@ import (
 	"unicode/utf8"
 
 	"pairti-lense/internal/doc"
+	"pairti-lense/internal/index"
 )
 
 type library struct {
-	root      *os.Root
-	writes    sync.Mutex
-	exportJob sync.Mutex
+	root          *os.Root
+	mentionsIndex index.Index
+	writes        sync.Mutex
+	exportJob     sync.Mutex
 }
 
 // Read the index, including the entry mode, so links and conflicted entries
@@ -180,6 +182,7 @@ func (l *library) replace(path string, data []byte, mode fs.FileMode) error {
 func (l *library) handler(assets string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/history/{action}", l.history)
+	mux.HandleFunc("GET /api/mentions", l.mentions)
 	mux.HandleFunc("GET /api/pdf", l.pdf)
 	mux.HandleFunc("POST /api/pdf", l.pdf)
 	mux.HandleFunc("GET /api/documents", l.api)

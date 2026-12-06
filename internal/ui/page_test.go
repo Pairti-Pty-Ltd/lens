@@ -1137,3 +1137,14 @@ func TestReadingLinksUnderlinedAcrossThemes(t *testing.T) {
 		}
 	}
 }
+
+func TestFormattedProseHTMLBreaks(t *testing.T) {
+	src := "First<br><br>Second<br>Third\n\n<BR />\n**After** and `<br>`"
+	p := NewPage()
+	p.SetBlocks(doc.Blocks([]byte(src)))
+	c := drawPage(p, 640, 600)
+	first, second, third := glyphY(c, "First"), glyphY(c, "Second"), glyphY(c, "Third")
+	if first < 0 || third <= second || second-first < 1.9*(third-second) || glyphY(c, "After") <= third || glyphY(c, "<br>") < 0 {
+		t.Fatalf("painted breaks %v", glyphs(c))
+	}
+}

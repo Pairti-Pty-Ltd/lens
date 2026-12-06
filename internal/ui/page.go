@@ -41,6 +41,7 @@ const (
 // Page is the rendered Markdown. The first heading is the document title,
 // so the caller does not paint that title again above the page.
 type Page struct {
+	grid          *gridEdit
 	OnApplyTable  func(*TableSelection, geometry.Rect)
 	OnTableColumn func(*TableSelection, int, geometry.Rect)
 	tableViews    map[string]*TableSelection
@@ -130,6 +131,7 @@ type rendered struct {
 	headerless               bool
 	pipeCells                [][2]int
 	activeCell               int // one-based column showing source
+	gridFirst, gridRow       int
 	gridCell                 bool
 	tableEnd                 bool
 	rule                     bool
@@ -238,6 +240,9 @@ func (p *Page) OnScroll(fn func(float32)) { p.onScroll = fn }
 
 // ModeName is View, Edit, or Command while a line is open.
 func (p *Page) ModeName() string {
+	if p.grid != nil {
+		return "Edit cell"
+	}
 	if p.buf == nil {
 		return ""
 	}
@@ -257,6 +262,7 @@ func (p *Page) CommandOn() bool { return p.openLine > 0 && p.buf.Modal.Mode == e
 
 // Close leaves the open line and returns to the reading view.
 func (p *Page) Close() {
+	p.FinishGrid()
 	p.openLine = 0
 	p.anchor = Passage{}
 	if p.buf != nil {
@@ -270,6 +276,7 @@ func (p *Page) Close() {
 // UseBuffer is the document the preview edits. A different buffer closes the open line.
 func (p *Page) UseBuffer(b *edit.Buffer) {
 	if p.buf != b {
+		p.FinishGrid()
 		p.dragging = false
 		p.anchor = Passage{}
 		p.expandedComment = 0
@@ -366,6 +373,7 @@ func (p *Page) Layout(_ widget.Context, constraints geometry.Constraints) geomet
 			p.anchor = Passage{}
 		}
 	}
+	p.revealGridCaret()
 	h := p.contentH()
 	if h < 1 {
 		h = 1
@@ -719,12 +727,20 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 	for i, col := range ln.cols {
 		canvas.PushClip(geometry.NewRect(x, y, col, h))
 		lines := ln.cellLines[i]
+		g := p.grid
+		active := g != nil && ln.gridFirst == g.first && ln.gridRow == g.row && i == g.col
+		if active {
+			canvas.DrawLine(geometry.Pt(x, y+h-1), geometry.Pt(x+col, y+h-1), rgb(p.theme.Accent), 2)
+		}
 		first := min(len(lines), max(0, int((viewTop-y-cellPadY)/lineH)))
 		last := min(len(lines), max(first, int((viewBottom-y-cellPadY)/lineH)+1))
 		for li := first; li < last; li++ {
 			runs := lines[li]
 			left := x + cellPad
 			top := y + cellPadY + float32(li)*lineH
+			if active && len(runs) > 0 {
+				p.gridCaret(canvas, g, runs[0], left, top, lineH)
+			}
 			for _, pc := range runs {
 				w := p.pieceWidth(pc)
 				if pc.bullet {
@@ -817,12 +833,19 @@ func splitBullet(s string) (bool, string) {
 // Event edits the source line under the pointer, or opens a link.
 // The scroll view owns scrolling.
 func (p *Page) Event(ctx widget.Context, e event.Event) bool {
-	if p.editKey(ctx, e) {
+	if p.gridKey(ctx, e) || p.editKey(ctx, e) {
 		return true
 	}
 	me, ok := e.(*event.MouseEvent)
 	if !ok {
 		return false
+	}
+	if p.grid != nil && p.grid.drag && (me.MouseType == event.MouseDrag || me.MouseType == event.MouseMove && me.Buttons.IsLeftPressed()) {
+		p.dragGrid(me.Position)
+		return true
+	}
+	if p.grid != nil && (me.MouseType == event.MouseRelease || me.MouseType == event.MouseMove && !me.Buttons.IsLeftPressed()) {
+		p.grid.drag = false
 	}
 	if me.MouseType == event.MouseMove && !me.Buttons.IsLeftPressed() {
 		p.dragging = false
@@ -885,6 +908,10 @@ func (p *Page) Event(ctx widget.Context, e event.Event) bool {
 			}
 		}
 	}
+	if p.openGridAt(ctx, me.Position) {
+		return true
+	}
+	p.FinishGrid()
 	if p.openAt(ctx, me.Position) {
 		p.dragging = true
 		p.dragAnchor = p.buf.Cursor()
@@ -1003,7 +1030,7 @@ func (p *Page) placeBlock(b doc.Block, last int, width float32) []rendered {
 const cellPad = float32(8)
 const cellPadY = float32(3)
 
-func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
+func (p *Page) layoutTable(rows []doc.Block, width float32, locked []float32) []rendered {
 	n := 0
 	for _, r := range rows {
 		if len(r.Cells) > n {
@@ -1049,6 +1076,11 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 		}
 	}
 	cols := fitColumns(nat, mins, width)
+	if len(locked) == n {
+		for j, ratio := range locked {
+			cols[j] = width * ratio
+		}
+	}
 	hideHeader := p.OnTableColumn == nil && len(rows) > 1 && rows[0].Kind == "th" && len(rows[0].CellColumns) > 0 && strings.TrimSpace(strings.Join(rows[0].Cells, "")) == "" && !p.covers(rows[0].Line, rows[0].Line+1)
 	var out []rendered
 	for i, r := range rows {
@@ -1260,6 +1292,9 @@ func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered 
 	if b.Kind == "front" {
 		return p.layoutFront(b, th, width)
 	}
+	if p.grid != nil && p.grid.first == b.Line && len(b.GridRows) > 0 {
+		return p.gridRows(b, width)
+	}
 	literal := p.literalParagraph(b)
 	if p.covers(b.Line, b.Line+b.Lines-1) {
 		if !literal {
@@ -1277,8 +1312,9 @@ func (p *Page) layoutOne(b doc.Block, width float32, th theme.Theme) []rendered 
 			return rows
 		}
 	}
+
 	if len(b.GridRows) > 0 {
-		return p.layoutTable(b.GridRows, width)
+		return p.gridRows(b, width)
 	}
 	if b.Kind == "grid" {
 		return p.layoutGrid(b, width)
@@ -1754,6 +1790,9 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 		for i, part := range strings.Split(sp.Text, "\n") {
 			if i > 0 {
 				emitWord()
+				if len(cur) == 0 {
+					cur = append(cur, piece{size: size})
+				}
 				flush()
 				gap = gap[:0]
 			}

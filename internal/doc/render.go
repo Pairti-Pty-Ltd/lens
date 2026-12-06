@@ -24,11 +24,28 @@ var markdown = goldmark.New(
 	goldmark.WithParserOptions(
 		parser.WithBlockParsers(
 			util.Prioritized(gridParser{}, 190),
+			util.Prioritized(breakParagraph{parser.NewParagraphParser()}, 189),
 			util.Prioritized(locatedRule{parser.NewThematicBreakParser()}, 199),
 		),
 		parser.WithInlineParsers(util.Prioritized(markParser{}, 150)),
 	),
 )
+
+// Parse break-only lines as inline Markdown so the HTML block parser does
+// not consume the prose that follows a standalone break.
+type breakParagraph struct{ parser.BlockParser }
+
+func (breakParagraph) Trigger() []byte { return []byte{'<'} }
+
+var breakOnly = regexp.MustCompile(`(?i)^(?:<br[ \t]*/?>[ \t]*)+$`)
+
+func (b breakParagraph) Open(parent ast.Node, r text.Reader, pc parser.Context) (ast.Node, parser.State) {
+	line, _ := r.PeekLine()
+	if !breakOnly.Match(bytes.TrimSpace(line)) {
+		return nil, parser.NoChildren
+	}
+	return b.BlockParser.Open(parent, r, pc)
+}
 
 // Goldmark discards the marker after recognizing a rule. Capture its source
 // line so the formatted editor can navigate there and space the surrounding blocks.

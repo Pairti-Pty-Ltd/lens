@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -13,9 +14,42 @@ import (
 // The target is a note title or a file name, the way Obsidian resolves it.
 
 type wikiPage struct {
-	path  string
-	title string
-	stem  string
+	path        string
+	title, stem string
+}
+
+// WikiCatalog resolves note names within one project using indexed paths and titles.
+type WikiCatalog struct {
+	names map[string][]wikiPage
+	paths map[string]bool
+}
+
+func (c *WikiCatalog) Add(path, title string, nonempty bool) {
+	if c.paths == nil {
+		c.paths = make(map[string]bool)
+		c.names = make(map[string][]wikiPage)
+	}
+	c.paths[path] = true
+	if !nonempty {
+		return
+	}
+	name := filepath.Base(path)
+	page := wikiPage{path: path, title: title, stem: strings.TrimSuffix(name, filepath.Ext(name))}
+	keys := []string{foldName(title), foldName(page.stem), slug(title), slug(page.stem)}
+	for i, key := range keys {
+		if key != "" && !slices.Contains(keys[:i], key) {
+			c.names[key] = append(c.names[key], page)
+		}
+	}
+}
+
+func (c *WikiCatalog) Resolve(root, from, name string) (string, bool) {
+	if strings.ContainsAny(name, `/\`) {
+		if p, ok := wikiPath(root, from, name, func(path string) bool { return c.paths[path] }); ok {
+			return p, true
+		}
+	}
+	return c.match(from, name)
 }
 
 var wikiCache sync.Map
@@ -38,7 +72,7 @@ func WikiFile(root, from, name string) (string, bool) {
 	}
 	root = filepath.Clean(root)
 	if strings.ContainsAny(name, `/\`) {
-		if p, ok := wikiPath(root, from, name); ok {
+		if p, ok := wikiPath(root, from, name, func(p string) bool { info, err := os.Stat(p); return err == nil && !info.IsDir() }); ok {
 			return p, true
 		}
 	}
@@ -46,6 +80,18 @@ func WikiFile(root, from, name string) (string, bool) {
 }
 
 func wikiMatch(root, from, name string, retry bool) (string, bool) {
+	bestPath, ok := wikiPages(root).match(from, name)
+	if !ok {
+		return "", false
+	}
+	if _, err := os.Stat(bestPath); err != nil && retry {
+		ForgetWiki(root)
+		return wikiMatch(root, from, name, false)
+	}
+	return bestPath, true
+}
+
+func (c *WikiCatalog) match(from, name string) (string, bool) {
 	wantFold := foldName(name)
 	wantSlug := slug(name)
 	fromDir := filepath.Dir(from)
@@ -53,33 +99,34 @@ func wikiMatch(root, from, name string, retry bool) (string, bool) {
 	bestScore := 0
 	bestRel := 0
 	bestSame := false
-	for _, p := range wikiPages(root) {
-		score := 0
-		if p.title != "" && foldName(p.title) == wantFold {
-			score = 4
-		} else if foldName(p.stem) == wantFold {
-			score = 3
-		} else if wantSlug != "" && (slug(p.title) == wantSlug || slug(p.stem) == wantSlug) {
-			score = 2
+	for _, key := range []string{wantFold, wantSlug} {
+		for _, p := range c.names[key] {
+			score := 0
+			if p.title != "" && foldName(p.title) == wantFold {
+				score = 4
+			} else if foldName(p.stem) == wantFold {
+				score = 3
+			} else if wantSlug != "" && (slug(p.title) == wantSlug || slug(p.stem) == wantSlug) {
+				score = 2
+			}
+			if score == 0 {
+				continue
+			}
+			same := filepath.Dir(p.path) == fromDir
+			rel := len(p.path)
+			if score > bestScore || (score == bestScore && same && !bestSame) || (score == bestScore && same == bestSame && (bestPath == "" || rel < bestRel || (rel == bestRel && p.path < bestPath))) {
+				bestScore = score
+				bestPath = p.path
+				bestRel = rel
+				bestSame = same
+			}
 		}
-		if score == 0 {
-			continue
-		}
-		same := filepath.Dir(p.path) == fromDir
-		rel := len(p.path)
-		if score > bestScore || (score == bestScore && same && !bestSame) || (score == bestScore && same == bestSame && (bestPath == "" || rel < bestRel)) {
-			bestScore = score
-			bestPath = p.path
-			bestRel = rel
-			bestSame = same
+		if wantFold == wantSlug {
+			break
 		}
 	}
 	if bestPath == "" {
 		return "", false
-	}
-	if _, err := os.Stat(bestPath); err != nil && retry {
-		ForgetWiki(root)
-		return wikiMatch(root, from, name, false)
 	}
 	return bestPath, true
 }
@@ -117,11 +164,11 @@ func CreateWiki(dir, name string) (string, error) {
 	return path, nil
 }
 
-func wikiPages(root string) []wikiPage {
+func wikiPages(root string) *WikiCatalog {
 	if v, ok := wikiCache.Load(root); ok {
-		return v.([]wikiPage)
+		return v.(*WikiCatalog)
 	}
-	var pages []wikiPage
+	pages := new(WikiCatalog)
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d == nil {
 			return nil
@@ -147,20 +194,14 @@ func wikiPages(root string) []wikiPage {
 		buf := make([]byte, 8192)
 		n, _ := f.Read(buf)
 		f.Close()
-		src := buf[:n]
-		title := Meta(src)["title"]
-		if title == "" {
-			title = Title(src)
-		}
-		stem := strings.TrimSuffix(name, filepath.Ext(name))
-		pages = append(pages, wikiPage{path: path, title: title, stem: stem})
+		pages.Add(path, WikiTitle(buf[:n]), n > 0)
 		return nil
 	})
 	wikiCache.Store(root, pages)
 	return pages
 }
 
-func wikiPath(root, from, name string) (string, bool) {
+func wikiPath(root, from, name string, exists func(string) bool) (string, bool) {
 	name = filepath.Clean(filepath.FromSlash(name))
 	if name == "." || name == "" || filepath.IsAbs(name) || name == ".." || strings.HasPrefix(name, ".."+string(filepath.Separator)) {
 		return "", false
@@ -181,8 +222,7 @@ func wikiPath(root, from, name string) (string, bool) {
 		if !strings.HasPrefix(c, root+string(filepath.Separator)) && c != root {
 			continue
 		}
-		info, err := os.Stat(c)
-		if err == nil && !info.IsDir() {
+		if exists(c) {
 			return c, true
 		}
 	}
@@ -274,4 +314,13 @@ func wikiParts(body string) (target, heading, label string) {
 		label = target
 	}
 	return target, heading, label
+}
+
+// WikiTitle returns the lookup title used when following a wiki link.
+func WikiTitle(src []byte) string {
+	src = src[:min(len(src), 8192)]
+	if title := Meta(src)["title"]; title != "" {
+		return title
+	}
+	return Title(src)
 }

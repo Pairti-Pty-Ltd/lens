@@ -66,6 +66,9 @@ func (s *Session) attach(term *vt.Emulator) {
 	term.RegisterOscHandler(633, func([]byte) bool { return true })
 }
 
+// Generation reports output changes without copying the grid or blocking on parsing.
+func (s *Session) Generation() uint64 { return s.gen.Load() }
+
 // View copies the live screen.
 func (s *Session) View() View { return s.ViewAt(0) }
 
@@ -91,7 +94,7 @@ func (s *Session) ViewAt(back int) View {
 		CurOn: !s.term.CursorHidden(),
 		Alt:   s.term.IsAltScreen(),
 		Cwd:   s.cwd,
-		Gen:   s.gen,
+		Gen:   s.Generation(),
 		Hist:  hist,
 		Back:  back,
 	}

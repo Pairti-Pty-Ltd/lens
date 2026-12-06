@@ -12,6 +12,8 @@ import (
 
 	"github.com/gogpu/gogpu"
 	"github.com/gogpu/ui/app"
+	"github.com/gogpu/ui/event"
+	"unicode/utf8"
 
 	"github.com/gogpu/ui/theme/material3"
 	"github.com/gogpu/ui/widget"
@@ -115,6 +117,95 @@ func main() {
 	expose := func(name string, fn func([]js.Value) any) {
 		page.Set(name, js.FuncOf(func(_ js.Value, args []js.Value) any { return fn(args) }))
 	}
+	// DOM clipboard events are synchronous. Dispatch cell keystrokes in the
+	// same queue so a paste following Enter cannot overtake the newline.
+	gridKeys := map[string]event.Key{"Tab": event.KeyTab, "Escape": event.KeyEscape, "Enter": event.KeyEnter, "ArrowLeft": event.KeyLeft, "ArrowRight": event.KeyRight, "ArrowUp": event.KeyUp, "ArrowDown": event.KeyDown, "Home": event.KeyHome, "End": event.KeyEnd, "Backspace": event.KeyBackspace, "Delete": event.KeyDelete}
+	expose("gridKeyDown", func(args []js.Value) any {
+		p := s.currentPage()
+		if s.editing || p == nil || !p.IsFocused() || p.GridField() == nil {
+			return ""
+		}
+		e := args[0]
+		name := e.Get("key").String()
+		if e.Get("isComposing").Bool() || name == "Dead" {
+			return "native"
+		}
+		mods := event.ModNone
+		if e.Get("shiftKey").Bool() {
+			mods |= event.ModShift
+		}
+		key := gridKeys[name]
+		var ch rune
+		if utf8.RuneCountInString(name) == 1 {
+			ch, _ = utf8.DecodeRuneInString(name)
+		}
+		if e.Get("metaKey").Bool() || e.Get("ctrlKey").Bool() {
+			switch strings.ToLower(name) {
+			case "c", "x", "v":
+				return "native"
+			case "a":
+				key = event.KeyA
+			case "z":
+				key = event.KeyZ
+			case "s":
+				key = event.KeyS
+			default:
+				return ""
+			}
+			if e.Get("metaKey").Bool() {
+				mods |= event.ModSuper
+			} else {
+				mods |= event.ModCtrl
+			}
+		}
+		if key == event.KeyUnknown && ch == 0 {
+			return ""
+		}
+		if p.Event(s.menuContext, event.NewKeyEvent(event.KeyPress, key, ch, mods)) {
+			host.RequestRedraw()
+			return "handled"
+		}
+		return ""
+	})
+	expose("gridClipboard", func(a []js.Value) any {
+		p := s.currentPage()
+		if s.editing || p == nil || !p.IsFocused() || p.GridField() == nil {
+			return nil
+		}
+		f := p.GridField()
+		switch a[0].String() {
+		case "paste":
+			value := strings.ReplaceAll(a[1].String(), "\r\n", "\n")
+			if value != "" {
+				f.DeleteSelection()
+				f.InsertText(value)
+				p.GridFieldChanged()
+			}
+			return ""
+		case "copy", "cut":
+			from, to, ok := f.Selection()
+			if !ok {
+				return ""
+			}
+			value := string([]rune(f.Text())[from:to])
+			if a[0].String() == "cut" {
+				f.DeleteSelection()
+				p.GridFieldChanged()
+			}
+			return value
+		}
+		return nil
+	})
+	expose("setMentions", func(a []js.Value) any {
+		var mentions map[string][]index.Mention
+		if err := json.Unmarshal([]byte(a[0].String()), &mentions); err != nil {
+			return false
+		}
+		s.remote.mentions = mentions
+		s.fillMentions()
+		host.RequestRedraw()
+		return true
+	})
 	expose("setReportCatalog", func(a []js.Value) any {
 		var catalog struct {
 			Book    project.Book

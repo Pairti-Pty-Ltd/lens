@@ -92,6 +92,7 @@ type consolePanel interface {
 	widget.Focusable
 	Open() bool
 	Start(string, func()) error
+	StartInFolder(string, func()) error
 	SetOpen(bool)
 	Paste(string)
 	Close()
@@ -174,20 +175,21 @@ type shell struct {
 	histAt int
 	nav    bool
 
-	pair      *ui.Pair
-	rail      *ui.Rail
-	railSplit *ui.Split
-	cmdLine   *ui.CommandLine
-	console   consolePanel
-	toolbar   *primitives.BoxWidget
-	tools     *ui.ToolBar
-	exportBtn *ui.ToolBar
-	sheet     *ui.ExportSheet
-	menu      *ui.TreeMenu
-	tabMenu   *ui.TabMenu
-	palette   *ui.Palette
-	idx       *index.Index
-	replaced  replacedDoc
+	pair         *ui.Pair
+	rail         *ui.Rail
+	railSplit    *ui.Split
+	cmdLine      *ui.CommandLine
+	console      consolePanel
+	toolbar      *primitives.BoxWidget
+	tools        *ui.ToolBar
+	exportBtn    *ui.ToolBar
+	sheet        *ui.ExportSheet
+	menu         *ui.TreeMenu
+	tabMenu      *ui.TabMenu
+	palette      *ui.Palette
+	indexChanged atomic.Bool
+	idx          *index.Index
+	replaced     replacedDoc
 
 	armFocus      bool
 	wake          func()
@@ -750,6 +752,9 @@ func (s *shell) saveDoc() {
 	if s.docPath == "" || s.buf == nil {
 		return
 	}
+	if p := s.currentPage(); p != nil {
+		p.FinishGrid()
+	}
 	text := s.buf.Text()
 	if s.remote != nil {
 		s.remote.save(s.docPath, s.buf)
@@ -943,6 +948,10 @@ func (s *shell) tick(ctx widget.Context) {
 		}
 	}
 	edited := s.receiveDiff()
+	if s.indexChanged.Swap(false) {
+		s.fillMentions()
+		edited = true
+	}
 	if s.receiveFilterScan() {
 		edited = true
 	}
@@ -1091,6 +1100,7 @@ func (s *shell) showRaw(on bool) {
 	page, ed := s.currentPage(), s.currentEditor()
 	if page != nil && ed != nil && (on != s.editing || page.Buffer() != s.buf) {
 		if on {
+			page.FinishGrid()
 			anchor := page.Passage()
 			ed.UseBuffer(s.buf)
 			ed.RestorePassage(anchor)
@@ -2619,11 +2629,16 @@ func (s *shell) kickIndex() {
 		return
 	}
 	roots := append([]string{}, s.projectRoots()...)
+	wake := s.wake
 	go func() {
 		for _, root := range roots {
 			s.idx.Sync(root)
 		}
 		s.idx.Keep(roots)
+		s.indexChanged.Store(true)
+		if wake != nil {
+			wake()
+		}
 	}()
 }
 
@@ -2652,6 +2667,7 @@ func (s *shell) showTreeMenu(it ui.Item, at geometry.Point) {
 	}
 	reportDir := s.reportMode && it.Dir && it.Rel != "" && it.Rel != "new"
 	reportFile := s.reportMode && !it.Dir && it.Note != ""
+	s.menu.AllowShell(s.console != nil && s.remote == nil && !s.reportMode)
 	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "", reportFile, reportDir)
 	if s.tabMenu != nil {
 		s.tabMenu.Hide()
@@ -2701,6 +2717,11 @@ func (s *shell) onTreeMenu(it ui.Item, action string) {
 	}
 	var err error
 	switch action {
+	case ui.MenuShellHere:
+		if it.Dir && it.Path != "" && s.console != nil {
+			s.showShell(s.console.StartInFolder(it.Path, s.wake))
+		}
+		return
 	case ui.MenuCopyPath:
 		err = copyText(it.Path)
 	case ui.MenuCopyRel:

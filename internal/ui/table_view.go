@@ -41,7 +41,7 @@ func (p *Page) ApplyTableView(t *TableSelection, v doc.TableView) {
 }
 func (p *Page) viewTable(rows []doc.Block, width float32, occurrence int) []rendered {
 	if p.OnTableColumn == nil || len(rows[0].CellColumns) == 0 {
-		return p.layoutTable(rows, width)
+		return p.layoutTable(rows, width, nil)
 	}
 	encoded, _ := json.Marshal(rows[0].Cells)
 	key := fmt.Sprintf("%s\x00%s\x00%d", p.path, encoded, occurrence)
@@ -50,7 +50,7 @@ func (p *Page) viewTable(rows []doc.Block, width float32, occurrence int) []rend
 		t = &TableSelection{Key: key, Path: p.path, Headers: rows[0].Cells}
 	}
 	if _, figure := figureRow(rows); figure {
-		return p.layoutTable(rows, width)
+		return p.layoutTable(rows, width, nil)
 	}
 	body := rows[1:]
 	// Keep the active cell in its visible slot until inline editing finishes.
@@ -76,7 +76,7 @@ func (p *Page) viewTable(rows []doc.Block, width float32, occurrence int) []rend
 		row.Line = rows[0].Line + i + 2
 		sorted = append(sorted, row)
 	}
-	out := p.layoutTable(sorted, width)
+	out := p.layoutTable(sorted, width, nil)
 	if len(out) > 0 && len(out[0].cols) > 0 {
 		out[0].tableMenu = t
 		if len(t.View.Groups)+len(t.View.Sort) > 0 {

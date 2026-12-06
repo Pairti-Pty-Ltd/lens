@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/gogpu/gogpu"
 	"github.com/gogpu/ui/core/textfield"
@@ -214,4 +215,40 @@ func TestFilesHeaderCreatesInSelectedFolder(t *testing.T) {
 	if s.buf.Text() != want || !buf.Dirty() {
 		t.Fatal("saved note or original draft lost")
 	}
+}
+
+func TestFolderShellFromSidebar(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	root := t.TempDir()
+	s := testShell()
+	s.console = ui.NewConsole()
+	defer s.console.Close()
+	note := treeNote(t, root, "draft.md", "# Draft")
+	s.onItem(note)
+	folder := ui.Item{Path: t.TempDir(), Dir: true, Label: "Notes", ProjectRoot: root}
+	s.side.SetItems([]ui.Item{folder})
+	s.side.SetBounds(geometry.NewRect(0, 0, 280, 80))
+	if !uitest.SimulateClick(s.side, 80, 8) || s.side.Selected() != folder.Path {
+		t.Fatal("folder click did not select folder")
+	}
+	s.toggleShell()
+	if !s.console.Open() || !s.console.IsFocused() || s.docPath != note.Path {
+		t.Fatal("folder shell focus or document changed")
+	}
+	// Send a command through the panel and verify it ran in the chosen folder.
+	s.console.Paste("pwd -P > shell-dir")
+	s.console.Event(uitest.NewMockContext(), event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
+	want, err := filepath.EvalSymlinks(folder.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		b, err := os.ReadFile(filepath.Join(folder.Path, "shell-dir"))
+		if err == nil && string(b) == want+"\n" {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("pwd did not report the selected folder")
 }

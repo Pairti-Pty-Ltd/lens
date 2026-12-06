@@ -1,8 +1,11 @@
 package term
 
 import (
+	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -150,5 +153,90 @@ func TestTerminalPasteRespectsRequestedMode(t *testing.T) {
 		if err != nil || string(buf) != tc.want {
 			t.Fatalf("mode %q: %q, %v", tc.mode, buf, err)
 		}
+	}
+}
+
+func TestMacTerminalLoginEnvironment(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS login profile")
+	}
+	dir := t.TempDir()
+	t.Setenv("ZDOTDIR", dir)
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("TERM", "dumb")
+	t.Setenv("COLORTERM", "")
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	for name, content := range map[string]string{
+		".zprofile": `export PATH="$ZDOTDIR:$PATH"`,
+		"fnm":       "#!/bin/sh\necho profile-ok",
+		".zshrc":    `print -r -- "$(fnm) $TERM $COLORTERM $(tput colors)" > result`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := Start(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		data, err := os.ReadFile(filepath.Join(dir, "result"))
+		if err == nil && len(data) > 0 {
+			if string(data) != "profile-ok xterm-256color truecolor 256\n" {
+				t.Fatalf("startup %q", data)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("zsh did not write its startup result in the selected folder")
+}
+
+func TestTerminalBurstKeepsScrollbackAndRGB(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	s, err := Start(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const rows = 500
+	started := time.Now()
+	s.Write([]byte("i=0; while [ \"$i\" -lt 500 ]; do printf 'row%03d\\n' \"$i\"; i=$((i+1)); done; printf '\\033[38;2;18;52;86mBURST-END\\033[0m\\n'\r"))
+	for !hasLine(s.Text(), "BURST-END") {
+		if time.Since(started) > 5*time.Second {
+			t.Fatal("burst did not reach final marker")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Logf("%d lines through shell, PTY and emulator in %v", rows, time.Since(started))
+	live := s.View()
+	seen := 0
+	for start := 0; start < live.Hist+live.Rows; start += live.Rows {
+		view := s.ViewAt(max(0, live.Hist-start))
+		offset := max(0, start-live.Hist)
+		for y := offset; y < view.Rows; y++ {
+			line := lineOf(view, y)
+			if strings.HasPrefix(line, "row") {
+				if line != fmt.Sprintf("row%03d", seen) {
+					t.Fatalf("out of order at %d: %q", seen, line)
+				}
+				seen++
+			}
+			if line == "BURST-END" {
+				fg := view.Cells[y*view.Cols].Fg
+				if fg == nil {
+					t.Fatal("missing RGB foreground")
+				}
+				r, g, b, _ := fg.RGBA()
+				if r>>8 != 18 || g>>8 != 52 || b>>8 != 86 {
+					t.Fatalf("wrong RGB %x %x %x", r, g, b)
+				}
+			}
+		}
+	}
+	if seen != rows {
+		t.Fatalf("read %d of %d rows", seen, rows)
 	}
 }

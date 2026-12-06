@@ -88,3 +88,30 @@ func clickMenu(t *testing.T, menu *TreeMenu, id string) {
 		t.Fatalf("click missed %s", id)
 	}
 }
+
+func TestFolderShellMenu(t *testing.T) {
+	var path string
+	menu := NewTreeMenu(func(item Item, action string) {
+		if action == MenuShellHere {
+			path = item.Path
+		}
+	})
+	menu.SetBounds(geometry.NewRect(0, 0, 800, 600))
+	folder := Item{Dir: true, Path: "/project/first draft", Label: "first draft"}
+	menu.Show(folder, geometry.Pt(20, 20))
+	if _, ok := menu.Spot(MenuShellHere); ok {
+		t.Fatal("shell visible without desktop console")
+	}
+	menu.AllowShell(true)
+	if !strings.Contains(painted(uitest.DrawWidget(menu)), "Open Shell Here") {
+		t.Fatal("missing folder command")
+	}
+	clickMenu(t, menu, MenuShellHere)
+	if path != folder.Path {
+		t.Fatal(path)
+	}
+	menu.Show(Item{Path: "/project/note.md"}, geometry.Pt(20, 20))
+	if _, ok := menu.Spot(MenuShellHere); ok {
+		t.Fatal("shell visible on a file")
+	}
+}

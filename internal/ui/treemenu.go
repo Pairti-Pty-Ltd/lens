@@ -13,6 +13,7 @@ const (
 	menuRow = float32(28)
 	menuPad = float32(8)
 
+	MenuShellHere    = "shell-here"
 	MenuCopyPath     = "copy-path"
 	MenuCopyRel      = "copy-rel"
 	MenuReveal       = "reveal"
@@ -35,6 +36,7 @@ type TreeMenu struct {
 	armed      bool
 	item       Item
 	at         geometry.Point
+	shellHere  bool
 	addReport  bool
 	reportFile bool
 	reportDir  bool
@@ -54,6 +56,9 @@ func (m *TreeMenu) SetTheme(t theme.Theme) {
 	m.theme = t
 	m.SetNeedsRedraw(true)
 }
+
+// AllowShell enables the native shell action for filesystem folders.
+func (m *TreeMenu) AllowShell(on bool) { m.shellHere = on }
 
 // SetReport chooses the report rows. add is "Add to report" on a file in the tree.
 // file is a note inside a report: up, down, and remove.
@@ -181,6 +186,9 @@ func (m *TreeMenu) place() (geometry.Rect, []exportHit) {
 		if m.reportFile && !m.item.Dir && m.item.Path != "" {
 			ids = append(ids, MenuReportUp, MenuReportDown, MenuReportDrop)
 		}
+		if m.shellHere && m.item.Dir && m.item.Path != "" {
+			ids = append(ids, MenuShellHere)
+		}
 		ids = append(ids, MenuCopyPath, MenuCopyRel, MenuReveal, MenuOpen, MenuTrash, MenuDelete)
 	}
 	h := menuPad + 22 + float32(len(ids))*menuRow + menuPad
@@ -226,6 +234,8 @@ func (m *TreeMenu) fitted(canvas widget.Canvas, text string, width float32) stri
 
 func menuLabel(id string, armed bool) string {
 	switch id {
+	case MenuShellHere:
+		return "Open Shell Here"
 	case MenuCopyPath:
 		return "Copy Path"
 	case MenuCopyRel:

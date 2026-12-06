@@ -20,6 +20,10 @@ Raw and Formatted share the document’s cursor, selection, undo history, and ed
 
 In Edit, printable characters insert text. Enter splits the line, Backspace deletes backward, Delete deletes forward, and the arrows move the insertion point. Home and End move to the beginning and end of the source line. **Ctrl-W in Edit** erases backward over a word. **Esc** finishes the change and returns to View. A second Esc cancels a pending command or selection.
 
+## Grid tables in Formatted view
+
+Click the text or padding in a rectangular Pandoc grid-table cell to edit its Markdown. Enter starts a new line inside the cell. Tab or Shift-Tab finishes the cell and selects the next or previous cell’s contents for replacement. Escape cancels only the current cell. After leaving a cell, one Undo restores its original Markdown, including table borders and padding.
+
 ## Movement and search
 
 | Keys | Destination |

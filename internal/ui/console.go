@@ -5,6 +5,7 @@ package ui
 import (
 	"image/color"
 	"runtime"
+	"strings"
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -28,6 +29,7 @@ type Console struct {
 	theme    theme.Theme
 	open     bool
 	sess     screen
+	folders  map[string]screen
 	seen     uint64
 	height   float32
 	dragging bool
@@ -41,7 +43,8 @@ type Console struct {
 
 // screen is the cell grid the panel draws and types into.
 type screen interface {
-	View() term.View
+	Generation() uint64
+	Exited() bool
 	ViewAt(back int) term.View
 	Resize(cols, rows int)
 	Write([]byte)
@@ -68,12 +71,39 @@ func (c *Console) Open() bool { return c.open }
 
 // Start runs a shell in dir if one is not already running, and shows it.
 func (c *Console) Start(dir string, wake func()) error {
-	if c.sess == nil {
-		sess, err := term.Start(dir, wake)
+	if c.sess != nil && !c.sess.Exited() {
+		c.SetOpen(true)
+		return nil
+	}
+	return c.StartInFolder(dir, wake)
+}
+
+// StartInFolder opens or resumes the session launched in dir.
+func (c *Console) StartInFolder(dir string, wake func()) error {
+	for path, old := range c.folders {
+		if old.Exited() {
+			old.Close()
+			delete(c.folders, path)
+			if c.sess == old {
+				c.sess = nil
+			}
+		}
+	}
+	sess := c.folders[dir]
+	if sess == nil {
+		var err error
+		sess, err = term.Start(dir, wake)
 		if err != nil {
 			return err
 		}
+		if c.folders == nil {
+			c.folders = make(map[string]screen)
+		}
+		c.folders[dir] = sess
+	}
+	if sess != c.sess {
 		c.sess = sess
+		c.cols, c.rows, c.back, c.hist, c.seen = 0, 0, 0, 0, 0
 	}
 	c.open = true
 	c.MarkNeedsLayout()
@@ -102,10 +132,11 @@ func (c *Console) Paste(text string) {
 
 // Close stops the shell.
 func (c *Console) Close() {
-	if c.sess != nil {
-		c.sess.Close()
-		c.sess = nil
+	for _, sess := range c.folders {
+		sess.Close()
 	}
+	c.folders = nil
+	c.sess = nil
 	c.open = false
 }
 
@@ -183,7 +214,8 @@ func (c *Console) Draw(_ widget.Context, canvas widget.Canvas) {
 
 func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, ch float32, face string, ink widget.Color) {
 	type run struct {
-		text   string
+		first  string
+		joined strings.Builder
 		fg, bg widget.Color
 		bold   bool
 		hasBg  bool
@@ -191,14 +223,18 @@ func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, 
 	}
 	var cur *run
 	flush := func() {
-		if cur == nil || cur.text == "" {
+		if cur == nil {
 			cur = nil
 			return
 		}
 		if cur.hasBg {
 			canvas.DrawRect(geometry.NewRect(x0+cur.x, y0, cur.w, ch), cur.bg)
 		}
-		drawFace(canvas, cur.text, geometry.NewRect(x0+cur.x, y0, cur.w+1, ch), c.theme.Code, cur.fg, cur.bold, face)
+		text := cur.first
+		if cur.joined.Len() > 0 {
+			text = cur.joined.String()
+		}
+		drawFace(canvas, text, geometry.NewRect(x0+cur.x, y0, cur.w+1, ch), c.theme.Code, cur.fg, cur.bold, face)
 		cur = nil
 	}
 	x := 0
@@ -232,9 +268,13 @@ func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, 
 			flush()
 		}
 		if cur == nil {
-			cur = &run{fg: fg, bg: bg, hasBg: hasBg, bold: cell.Bold, x: px}
+			cur = &run{first: cell.Text, fg: fg, bg: bg, hasBg: hasBg, bold: cell.Bold, x: px}
+		} else {
+			if cur.joined.Len() == 0 {
+				cur.joined.WriteString(cur.first)
+			}
+			cur.joined.WriteString(cell.Text)
 		}
-		cur.text += cell.Text
 		cur.w += pw
 		x += span
 		if solo {
@@ -303,10 +343,10 @@ func cellColor(c color.Color, fallback widget.Color) widget.Color {
 
 // Pump marks the panel dirty when the shell has a new frame.
 func (c *Console) Pump() bool {
-	if c == nil || c.sess == nil {
+	if c == nil || !c.open || c.sess == nil {
 		return false
 	}
-	gen := c.sess.View().Gen
+	gen := c.sess.Generation()
 	if gen == c.seen {
 		return false
 	}

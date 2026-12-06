@@ -222,7 +222,7 @@ func (s *Sidebar) activate(ctx widget.Context, me *event.MouseEvent, tab bool) b
 		}
 		return true
 	}
-	if !it.Dir && it.Path != "" {
+	if it.Path != "" {
 		s.selected, s.selectedRoot, s.revealPending = it.Path, it.ProjectRoot, false
 	}
 	if !it.Dir && it.Path != "" {
