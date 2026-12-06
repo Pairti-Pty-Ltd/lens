@@ -107,6 +107,9 @@ func (s *shell) loadPane(pane int) {
 	}
 	p := s.paneAt(pane)
 	idx := p.active
+	if p.frame != nil {
+		p.frame.SetOverlay(nil)
+	}
 	page, editor, frame := p.page, p.editor, p.frame
 	if idx < 0 || idx >= len(s.docs) {
 		p.raw = false
@@ -123,6 +126,18 @@ func (s *shell) loadPane(pane int) {
 		return
 	}
 	d := s.docs[idx]
+	if doc.IsPDF(d.path) {
+		p.raw = false
+		if editor != nil {
+			editor.UseBuffer(nil)
+		}
+		if page != nil {
+			page.UseBuffer(nil)
+			page.SetBlocks(nil)
+		}
+		s.loadPDF(pane, d)
+		return
+	}
 	p.raw = d.editing
 	if editor != nil {
 		editor.UseBuffer(d.buf)
@@ -459,6 +474,21 @@ func (s *shell) closeDoc(i int) {
 }
 
 func (s *shell) dropDoc(i int) {
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if v := p.pdfViews[s.docs[i].path]; v != nil {
+			if v.Saving() {
+				return
+			}
+		}
+	}
+	for _, id := range s.layoutTree().Leaves() {
+		p := s.paneAt(id)
+		if v := p.pdfViews[s.docs[i].path]; v != nil {
+			v.Close()
+			delete(p.pdfViews, s.docs[i].path)
+		}
+	}
 	s.docs = append(s.docs[:i], s.docs[i+1:]...)
 	for _, id := range s.layoutTree().Leaves() {
 		p := s.paneAt(id)
@@ -739,6 +769,14 @@ func (s *shell) fillRail() {
 	if page == nil {
 		return
 	}
+	if pdf := s.activePDF(); pdf != nil {
+		heads, links := pdf.Navigation()
+		s.rail.SetOutline(heads)
+		s.rail.SetLinks(links)
+		s.rail.SetPictures(nil)
+		s.rail.SetInfo([]string{fileTitle(s.docPath), s.docRel})
+		return
+	}
 	s.rail.SetOutline(page.Outline())
 	s.rail.SetLinks(page.Links())
 	s.rail.SetPictures(page.Pictures())
@@ -763,6 +801,11 @@ func (s *shell) fillRail() {
 }
 
 func (s *shell) jump(line int) {
+	if pdf := s.activePDF(); pdf != nil {
+		pdf.Jump(line)
+		s.redraw()
+		return
+	}
 	if s.editing {
 		ed := s.currentEditor()
 		if ed == nil || ed.Buffer() == nil {
@@ -925,6 +968,9 @@ func (s *shell) receiveFile(path string, file watch.File) bool {
 		return false
 	}
 	d := &s.docs[i]
+	if d.buf == nil {
+		return false
+	}
 	wasMissing := d.missing
 	d.missing = file.Missing
 	focused := s.docPath == path

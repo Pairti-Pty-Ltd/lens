@@ -15,6 +15,8 @@ type Page struct {
 }
 
 type Document struct {
+	Outline []Bookmark
+	Links   []Link
 	Version string
 	Pages   []Page
 }
@@ -23,4 +25,13 @@ type Source interface {
 	Inspect(context.Context) (Document, error)
 	Raster(context.Context, string, int, int) ([]byte, error)
 	Add(context.Context, string, Note) error
+}
+
+type Bookmark struct {
+	Title       string
+	Page, Level int
+}
+type Link struct {
+	URL          string
+	Page, Target int
 }

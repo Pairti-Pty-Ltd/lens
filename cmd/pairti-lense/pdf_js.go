@@ -74,3 +74,5 @@ func (s *shell) promptPDFNote(save func(string)) {
 		}
 	}, s.showMessage)
 }
+
+func openExternal(target string) { js.Global().Call("open", target, "_blank", "noopener,noreferrer") }

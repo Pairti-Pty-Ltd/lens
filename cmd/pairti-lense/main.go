@@ -91,7 +91,6 @@ type consolePanel interface {
 }
 
 type shell struct {
-	pdf              *ui.PDFReview
 	revealedFolder   string
 	applyChrome      func(theme.Theme)
 	platformChrome   func(theme.Theme)
@@ -535,7 +534,7 @@ func (s *shell) openReplacing(it ui.Item) {
 		return
 	}
 	s.remember()
-	if s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
+	if doc.IsPDF(s.docs[i].path) || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
 		s.open(it)
 		return
 	}
@@ -889,13 +888,17 @@ func (s *shell) tick(ctx widget.Context) {
 			ctx.Invalidate()
 		}
 	}
-	if s.pdf != nil {
-		s.pdf.Pump()
+	for _, id := range s.layoutTree().Leaves() {
+		for _, review := range s.paneAt(id).pdfViews {
+			review.Pump()
+		}
 	}
 	if s.armFocus {
 		s.armFocus = false
 		if s.console != nil && s.console.Open() && s.console.IsFocused() {
 			ctx.RequestFocus(s.console)
+		} else if pdf := s.activePDF(); pdf != nil {
+			ctx.RequestFocus(pdf)
 		} else if s.diff != nil {
 			ctx.RequestFocus(s.diff.scroll)
 		} else if s.editing {
@@ -1455,6 +1458,9 @@ func (s *shell) branchHitMemo(dir, q string, memo map[string]bool) bool {
 }
 
 func (s *shell) modeLine() string {
+	if doc.IsPDF(s.docPath) {
+		return "PDF"
+	}
 	if i := s.focusedIndex(); i >= 0 && s.docs[i].path == s.docPath && s.docs[i].missing {
 		return "Removed from disk"
 	}
@@ -1965,6 +1971,9 @@ func (s *shell) applyType() {
 		}
 		if p.page != nil {
 			p.page.SetTheme(look)
+			for _, view := range p.pdfViews {
+				view.SetTheme(look)
+			}
 		}
 		if p.editor != nil {
 			p.editor.SetTheme(look)
@@ -2278,19 +2287,6 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func openExternal(target string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", target)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
-	default:
-		cmd = exec.Command("xdg-open", target)
-	}
-	_ = cmd.Start()
-}
-
 func fileTitle(path string) string {
 	base := filepath.Base(path)
 	r := []rune(base)
@@ -2428,8 +2424,6 @@ func (s *shell) build() widget.Widget {
 		footer,
 	).Background(widget.Hex(s.look.Canvas))
 	cover := ui.NewCover(rootBox, s.sheet)
-	s.pdf = ui.NewPDFReview(s.redraw)
-	cover.SetPDF(s.pdf)
 	if s.menu != nil {
 		s.menu.SetTheme(s.workspaceTheme())
 		cover.SetMenu(s.menu)

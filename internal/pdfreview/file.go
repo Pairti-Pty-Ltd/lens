@@ -10,14 +10,17 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 
@@ -53,7 +56,7 @@ func (f File) open(want string) (*os.File, os.FileInfo, error) {
 	return r, st, nil
 }
 
-func inspect(ctx context.Context, r *os.File) ([]model.PageBoundaries, map[int]model.PgAnnots, error) {
+func inspect(ctx context.Context, r *os.File) ([]model.PageBoundaries, *model.Context, error) {
 	conf := model.NewDefaultConfiguration()
 	conf.Offline = true
 	doc, e := api.ReadAndValidate(ctx, r, conf)
@@ -61,7 +64,7 @@ func inspect(ctx context.Context, r *os.File) ([]model.PageBoundaries, map[int]m
 		return nil, nil, e
 	}
 	boxes, e := doc.PageBoundaries(ctx, nil)
-	return boxes, doc.PageAnnots, e
+	return boxes, doc, e
 }
 
 func (f File) Inspect(ctx context.Context) (Document, error) {
@@ -70,18 +73,63 @@ func (f File) Inspect(ctx context.Context) (Document, error) {
 		return Document{}, e
 	}
 	defer r.Close()
-	boxes, ann, e := inspect(ctx, r)
+	boxes, pdf, e := inspect(ctx, r)
 	if e != nil {
 		return Document{}, e
 	}
 	d := Document{Version: version(st)}
+	bookmarks, _ := pdfcpu.Bookmarks(ctx, pdf)
+	var visit func([]pdfcpu.Bookmark, int)
+	visit = func(bs []pdfcpu.Bookmark, level int) {
+		for _, b := range bs {
+			if b.PageFrom > 0 && b.PageFrom <= len(boxes) {
+				d.Outline = append(d.Outline, Bookmark{b.Title, b.PageFrom, level})
+			}
+			visit(b.Kids, level+1)
+		}
+	}
+	visit(bookmarks, 1)
 	for i, b := range boxes {
+		links := pdf.PageAnnots[i+1][model.AnnLink].Map
+		var ids []int
+		for id := range links {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			a, ok := links[id].(model.LinkAnnotation)
+			if !ok {
+				continue
+			}
+			if u, err := url.Parse(a.URI); err == nil && u.Host != "" && (u.Scheme == "http" || u.Scheme == "https") {
+				d.Links = append(d.Links, Link{Page: i + 1, URL: a.URI})
+				continue
+			}
+			ref := types.NewIndirectRef(id, 0)
+			obj, err := pdf.DereferenceDict(*ref)
+			if err != nil {
+				continue
+			}
+			dest := obj["Dest"]
+			if dest == nil {
+				action, _ := pdf.DereferenceDict(obj["A"])
+				if typ := action.NameEntry("S"); typ != nil && *typ == "GoTo" {
+					dest = action["D"]
+				}
+			}
+			if dest != nil {
+				target, _ := pdfcpu.PageNrFromDestination(ctx, pdf, dest)
+				if target > 0 && target <= len(boxes) {
+					d.Links = append(d.Links, Link{Page: i + 1, Target: target})
+				}
+			}
+		}
 		rect := b.CropBox()
 		p := Page{Width: rect.Width(), Height: rect.Height()}
 		if b.Rot%180 != 0 {
 			p.Width, p.Height = p.Height, p.Width
 		}
-		for _, a := range ann[i+1][model.AnnText].Map {
+		for _, a := range pdf.PageAnnots[i+1][model.AnnText].Map {
 			box := a.Rectangle()
 			x := (box.LL.X - rect.LL.X) / rect.Width()
 			y := (box.LL.Y - rect.LL.Y) / rect.Height()

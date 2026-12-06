@@ -16,15 +16,16 @@ import (
 )
 
 type documentPane struct {
-	active int
-	raw    bool
-	page   *ui.Page
-	editor *ui.Editor
-	frame  *ui.Frame
-	body   *primitives.BoxWidget
-	crumbs *ui.Breadcrumbs
-	tabs   *ui.Tabs
-	scroll state.Signal[float32]
+	pdfViews map[string]*ui.PDFReview
+	active   int
+	raw      bool
+	page     *ui.Page
+	editor   *ui.Editor
+	frame    *ui.Frame
+	body     *primitives.BoxWidget
+	crumbs   *ui.Breadcrumbs
+	tabs     *ui.Tabs
+	scroll   state.Signal[float32]
 }
 
 func (s *shell) paneAt(id int) *documentPane {
@@ -85,6 +86,9 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	p.frame = ui.NewFrame(view, p.editor)
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)
+		if v := p.pdfViews[s.docs[p.active].path]; v != nil {
+			p.frame.SetOverlay(v)
+		}
 	}
 	p.body = primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
 	p.crumbs = ui.NewBreadcrumbs(s.workspaceTheme(), func(dir string) { s.activatePane(id); s.revealFolder(dir) })
@@ -158,6 +162,9 @@ func (s *shell) closePane() {
 	if s.pair != nil {
 		s.pair.Forget(old)
 		s.pair.Changed()
+	}
+	for _, v := range s.paneAt(old).pdfViews {
+		v.Close()
 	}
 	if old != 0 {
 		delete(s.panes, old)

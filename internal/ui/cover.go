@@ -16,7 +16,6 @@ type Cover struct {
 	tabs    *TabMenu
 	palette *Palette
 	help    *MCPHelp
-	pdf     *PDFReview
 	rename  *Rename
 	chord   func(*event.KeyEvent) bool
 }
@@ -35,8 +34,6 @@ func NewCover(body widget.Widget, sheet *ExportSheet) *Cover {
 	}
 	return c
 }
-
-func (c *Cover) SetPDF(p *PDFReview) { c.pdf = p; p.SetParent(c) }
 
 // SetMenu draws the file menu above the window while it is open.
 func (c *Cover) SetMenu(menu *TreeMenu) {
@@ -108,9 +105,7 @@ func (c *Cover) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 	canvas.PushTransform(b.Min)
-	if c.pdf != nil && c.pdf.Open() {
-		c.pdf.Draw(ctx, canvas)
-	} else if c.body != nil {
+	if c.body != nil {
 		widget.StampScreenOrigin(c.body, canvas)
 		c.body.Draw(ctx, canvas)
 	}
@@ -143,9 +138,6 @@ func (c *Cover) Draw(ctx widget.Context, canvas widget.Canvas) {
 
 // Event gives the open sheet the first chance at input.
 func (c *Cover) Event(ctx widget.Context, e event.Event) bool {
-	if c.pdf != nil && c.pdf.Open() && (c.rename == nil || !c.rename.Shown()) {
-		return c.send(ctx, c.pdf, e)
-	}
 	if ke, ok := e.(*event.KeyEvent); ok && ke.IsPress() && c.chord != nil && c.chord(ke) {
 		return true
 	}
@@ -173,13 +165,7 @@ func (c *Cover) Event(ctx widget.Context, e event.Event) bool {
 // Children is the window and, while it is open, the sheet.
 func (c *Cover) Children() []widget.Widget {
 	if c.rename != nil && c.rename.Shown() {
-		if c.pdf != nil && c.pdf.Open() {
-			return []widget.Widget{c.rename}
-		}
 		return []widget.Widget{c.body, c.rename}
-	}
-	if c.pdf != nil && c.pdf.Open() {
-		return []widget.Widget{c.pdf}
 	}
 	if c.help != nil && c.help.Shown() {
 		return []widget.Widget{c.body, c.help}
@@ -204,9 +190,6 @@ func (c *Cover) Children() []widget.Widget {
 
 func (c *Cover) layers() []widget.Widget {
 	out := []widget.Widget{c.body}
-	if c.pdf != nil {
-		out = append(out, c.pdf)
-	}
 	if c.sheet != nil {
 		out = append(out, c.sheet)
 	}

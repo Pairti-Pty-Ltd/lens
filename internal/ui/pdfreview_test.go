@@ -39,3 +39,21 @@ func TestPDFReviewScrollReusesPreparedPage(t *testing.T) {
 		t.Fatalf("prepared %d, drew %d", c.prepared, c.drawn)
 	}
 }
+
+func TestPDFReviewSidebarNavigation(t *testing.T) {
+	p := NewPDFReview(nil)
+	p.doc.Pages = make([]pdfreview.Page, 3)
+	headings, _ := p.Navigation()
+	if len(headings) != 3 || headings[2].Text != "Page 3" || headings[2].Line != 3 {
+		t.Fatalf("page fallback: %+v", headings)
+	}
+	p.doc.Outline = []pdfreview.Bookmark{{Title: "Results", Page: 3, Level: 2}}
+	p.doc.Links = []pdfreview.Link{{Page: 1, Target: 3}, {Page: 2, URL: "https://example.org"}}
+	headings, refs := p.Navigation()
+	if len(headings) != 1 || headings[0].Text != "Results" || headings[0].Level != 2 || headings[0].Line != 3 {
+		t.Fatalf("bookmarks: %+v", headings)
+	}
+	if len(refs) != 2 || refs[0].Line != 3 || refs[0].Label != "p1 · Page 3" || refs[1].URL != "https://example.org" {
+		t.Fatalf("links: %+v", refs)
+	}
+}

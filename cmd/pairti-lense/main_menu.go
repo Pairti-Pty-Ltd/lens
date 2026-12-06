@@ -41,13 +41,14 @@ func (s *shell) showingLineNumbers() bool {
 }
 
 func (s *shell) menuModal() bool {
-	return (s.pdf != nil && s.pdf.Open()) || (s.sheet != nil && s.sheet.Shown()) || (s.rename != nil && s.rename.Shown()) ||
+	return (s.sheet != nil && s.sheet.Shown()) || (s.rename != nil && s.rename.Shown()) ||
 		(s.palette != nil && s.palette.Shown()) || (s.mcpHelp != nil && s.mcpHelp.Shown()) ||
 		(s.menu != nil && s.menu.Shown()) || (s.tabMenu != nil && s.tabMenu.Shown())
 }
 
 func (s *shell) menuCommands() []menuCommand {
 	document := s.editableDocument
+	canSplit := func() bool { return document() || s.activePDF() != nil }
 	split := func() bool { return s.pair != nil && s.pair.Split() }
 	tabs := func() bool { return len(s.docs) > 1 }
 	tool := func(group, title, name, key string, mods uintptr, checked func() bool) menuCommand {
@@ -60,8 +61,8 @@ func (s *shell) menuCommands() []menuCommand {
 		tool("View", "Show Line Numbers", "Line numbers", "", 0, s.showingLineNumbers),
 		tool("View", "Show Sidebar", "Files", "s", menuCommandKey|menuControl, func() bool { return s.split != nil && s.split.Shown() }),
 		tool("View", "Show Outline", "Outline", "", 0, func() bool { return s.railSplit != nil && s.railSplit.Shown() }),
-		{"View", "Split Right", "", 0, func() { s.divide(s.focusedIndex(), false) }, document, nil},
-		{"View", "Split Down", "", 0, func() { s.divide(s.focusedIndex(), true) }, document, nil},
+		{"View", "Split Right", "", 0, func() { s.divide(s.focusedIndex(), false) }, canSplit, nil},
+		{"View", "Split Down", "", 0, func() { s.divide(s.focusedIndex(), true) }, canSplit, nil},
 		{"View", "Close Pane", "", 0, s.closePane, split, nil},
 		tool("View", "Show Shell", "Shell", "", 0, func() bool { return s.console != nil && s.console.Open() }),
 		{"View", "Zoom In", "=", menuCommandKey, func() { s.zoom(1) }, func() bool { return s.zoomIndex < theme.ZoomCount()-1 }, nil},

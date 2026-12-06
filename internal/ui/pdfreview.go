@@ -31,6 +31,7 @@ type pdfSurface interface {
 }
 
 type PDFReview struct {
+	OnActivate, OnNavigation func()
 	widget.WidgetBase
 	src            pdfreview.Source
 	ctx            context.Context
@@ -64,7 +65,7 @@ func (p *PDFReview) Layout(_ widget.Context, c geometry.Constraints) geometry.Si
 	return c.BiggestFinite(800, 600)
 }
 func (p *PDFReview) Children() []widget.Widget { return nil }
-func (p *PDFReview) close() {
+func (p *PDFReview) Close() {
 	if p.cancel != nil {
 		p.cancel()
 		p.release()
@@ -77,7 +78,7 @@ func (p *PDFReview) close() {
 	p.SetNeedsRedraw(true)
 }
 func (p *PDFReview) Show(name string, src pdfreview.Source, release func(), t theme.Theme, prompt func(func(string))) {
-	p.close()
+	p.Close()
 	p.src = src
 	p.release = release
 	p.ctx, p.cancel = context.WithCancel(context.Background())
@@ -102,6 +103,9 @@ func (p *PDFReview) Show(name string, src pdfreview.Source, release func(), t th
 				return
 			}
 			p.doc = doc
+			if p.OnNavigation != nil {
+				p.OnNavigation()
+			}
 			p.status = ""
 		})
 	}()
@@ -197,6 +201,8 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 	}
 	p.layoutPages()
 	b := p.Bounds()
+	c.PushClip(b)
+	defer c.PopClip()
 	w, h := b.Width(), b.Height()
 	c.DrawRect(b, rgb(p.theme.CodeFill))
 	first := p.first()
@@ -269,7 +275,7 @@ func (p *PDFReview) buttons() []pdfButton {
 	for _, v := range []struct {
 		label string
 		width float32
-	}{{"Close", 55}, {"Add note", 80}, {"+", 36}, {"−", 36}, {"Next", 54}, {"Prev", 54}} {
+	}{{"Add note", 80}, {"+", 36}, {"−", 36}, {"Next", 54}, {"Prev", 54}} {
 		w -= v.width
 		out = append(out, pdfButton{v.label, geometry.NewRect(w, 0, v.width, pdfBar)})
 	}
@@ -278,11 +284,6 @@ func (p *PDFReview) buttons() []pdfButton {
 func (p *PDFReview) action(label string) {
 	i := p.first()
 	switch label {
-	case "Close":
-		if !p.saving {
-			p.close()
-		}
-		return
 	case "Prev", "Next":
 		if len(p.boxes) > 0 {
 			if label == "Prev" {
@@ -329,7 +330,8 @@ func (p *PDFReview) Event(ctx widget.Context, e event.Event) bool {
 		if v.IsPress() {
 			switch v.Key {
 			case event.KeyEscape:
-				p.action("Close")
+				p.adding = false
+				p.status = ""
 			case event.KeyPageDown:
 				p.scrollTo(p.scroll + p.Bounds().Height() - pdfBar)
 			case event.KeyPageUp:
@@ -339,6 +341,9 @@ func (p *PDFReview) Event(ctx widget.Context, e event.Event) bool {
 	case *event.MouseEvent:
 		if v.MouseType != event.MousePress || v.Button != event.ButtonLeft {
 			return true
+		}
+		if p.OnActivate != nil {
+			p.OnActivate()
 		}
 		for _, b := range p.buttons() {
 			if b.box.Contains(v.Position) {
@@ -405,4 +410,38 @@ func (p *PDFReview) save(n pdfreview.Note) {
 			}
 		})
 	}()
+}
+
+func (p *PDFReview) SetTheme(t theme.Theme) {
+	p.theme = t
+	p.SetNeedsRedraw(true)
+}
+
+func (p *PDFReview) Saving() bool { return p.saving }
+func (p *PDFReview) Jump(page int) {
+	p.layoutPages()
+	if page > 0 && page <= len(p.boxes) {
+		p.scrollTo(p.boxes[page-1].Min.Y - 12)
+		p.SetNeedsRedraw(true)
+	}
+}
+func (p *PDFReview) Navigation() ([]Heading, []Ref) {
+	var h []Heading
+	for _, b := range p.doc.Outline {
+		h = append(h, Heading{Number: fmt.Sprint(b.Page), Line: b.Page, Text: b.Title, Level: b.Level})
+	}
+	if len(h) == 0 {
+		for i := range p.doc.Pages {
+			h = append(h, Heading{Text: fmt.Sprintf("Page %d", i+1), Line: i + 1, Level: 1})
+		}
+	}
+	var refs []Ref
+	for _, l := range p.doc.Links {
+		label := l.URL
+		if label == "" {
+			label = fmt.Sprintf("Page %d", l.Target)
+		}
+		refs = append(refs, Ref{Label: fmt.Sprintf("p%d · %s", l.Page, label), URL: l.URL, Line: l.Target})
+	}
+	return h, refs
 }
