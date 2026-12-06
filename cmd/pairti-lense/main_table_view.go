@@ -6,15 +6,18 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gogpu/ui/geometry"
+
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/ui"
 )
 
 type tableMenu struct {
-	s   *shell
-	p   *ui.Page
-	t   *ui.TableSelection
-	col int
+	s      *shell
+	p      *ui.Page
+	t      *ui.TableSelection
+	col    int
+	anchor geometry.Rect
 }
 type tableChoice struct {
 	label string
@@ -26,7 +29,7 @@ func (m tableMenu) choose(title string, options []tableChoice) {
 	for i, o := range options {
 		hits[i] = ui.PaletteHit{Title: o.label, Rel: title, Path: strconv.Itoa(i)}
 	}
-	m.s.palette.Choose(title, hits, func(h ui.PaletteHit) {
+	m.s.palette.Choose(title, m.anchor, hits, func(h ui.PaletteHit) {
 		i, e := strconv.Atoi(h.Path)
 		if e == nil && i >= 0 && i < len(options) {
 			options[i].run()
@@ -72,7 +75,7 @@ func (m tableMenu) show() {
 		m.choose("Sort this column", []tableChoice{{"Text A to Z", func() { m.sortKey(false, false) }}, {"Text Z to A", func() { m.sortKey(true, false) }}, {"Number ascending", func() { m.sortKey(false, true) }}, {"Number descending", func() { m.sortKey(true, true) }}})
 	}}}
 	if len(v.Groups)+len(v.Sort) > 0 {
-		opts = append(opts, tableChoice{"Review rules and sort order…", m.review}, tableChoice{"Clear view", func() { m.apply(doc.TableView{}) }})
+		opts = append(opts, tableChoice{"Review rules and sort order…", m.review}, tableChoice{"Apply to Markdown…", m.confirmApply}, tableChoice{"Clear view", func() { m.apply(doc.TableView{}) }})
 	}
 	opts = append(opts, tableChoice{"Save named view…", m.save}, tableChoice{"Load named view…", m.load}, tableChoice{"Save visible table as Markdown…", m.export})
 	m.choose(fmt.Sprintf("%s · %d of %d rows", m.header(m.col), m.t.Visible(), len(m.t.Rows)), opts)
@@ -144,33 +147,26 @@ func (m tableMenu) values() {
 	}
 	slices.Sort(values)
 	values = slices.Compact(values)
-	selected := map[string]bool{}
-	var show func()
-	show = func() {
-		opts := []tableChoice{{"Apply selected values", func() {
-			var picked []string
-			for _, v := range values {
-				if selected[v] {
-					picked = append(picked, v)
-				}
-			}
-			m.rule(doc.TableRule{Column: m.col, Op: "One of", Values: picked})
-		}}}
-		for _, v := range values {
-			label := v
-			if label == "" {
-				label = "(Blank)"
-			}
-			if selected[v] {
-				label = "☑ " + label
-			} else {
-				label = "☐ " + label
-			}
-			opts = append(opts, tableChoice{label, func() { selected[v] = !selected[v]; show() }})
+	selected := make([]bool, len(values))
+	title := "Search values · " + m.header(m.col)
+	hits := []ui.PaletteHit{{Title: "Apply selected values"}}
+	for i, value := range values {
+		label := value
+		if label == "" {
+			label = "(Blank)"
 		}
-		m.choose("Search values · "+m.header(m.col), opts)
+		hits = append(hits, ui.PaletteHit{Title: label, Checked: &selected[i]})
 	}
-	show()
+	m.s.palette.Choose(title, m.anchor, hits, func(ui.PaletteHit) {
+		var picked []string
+		for i, value := range values {
+			if selected[i] {
+				picked = append(picked, value)
+			}
+		}
+		m.rule(doc.TableRule{Column: m.col, Op: "One of", Values: picked})
+	})
+	m.s.redraw()
 }
 func (m tableMenu) review() {
 	v := m.t.View
@@ -238,6 +234,27 @@ func (m tableMenu) load() {
 	}
 	m.choose("Saved table views", opts)
 }
+func (m tableMenu) confirmApply() {
+	buf := m.p.Buffer()
+	if buf == nil {
+		return
+	}
+	revision := buf.Revision()
+	label := fmt.Sprintf("Save %d of %d rows to this document?", m.t.Visible(), len(m.t.Rows))
+	m.choose(label, []tableChoice{{"Cancel", func() {}}, {"Apply and save", func() {
+		if m.s.buf != buf || m.p.Buffer() != buf || buf.Revision() != revision || m.s.docPath != m.t.Path {
+			m.s.showMessage("Document changed. Reopen the table view and try again.")
+			return
+		}
+		if err := m.p.WriteTableView(m.t); err != nil {
+			m.s.fileError(err)
+			return
+		}
+		m.s.saveDoc()
+		m.s.redraw()
+	}}})
+}
+
 func (m tableMenu) export() {
 	text, err := m.p.VisibleMarkdown(m.t)
 	if err != nil {

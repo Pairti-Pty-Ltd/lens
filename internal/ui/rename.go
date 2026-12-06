@@ -84,8 +84,7 @@ func (r *Rename) Draw(ctx widget.Context, canvas widget.Canvas) {
 		return
 	}
 	card := r.card()
-	canvas.DrawRoundRect(card, rgb(r.theme.Surface), 12)
-	canvas.StrokeRoundRect(card, rgb(r.theme.Rule), 12, 1)
+	drawPopupCard(canvas, card, r.theme, 12)
 	drawFace(canvas, r.title, geometry.NewRect(card.Min.X+20, card.Min.Y+16, card.Width()-40, 22), 16, rgb(r.theme.Ink), false, r.theme.UIFont)
 	r.placeField(ctx)
 	if r.field != nil {

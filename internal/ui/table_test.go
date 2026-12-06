@@ -191,7 +191,7 @@ func TestTableViewEditingUsesOriginalRow(t *testing.T) {
 	src := "| Item | Score |\n| --- | --- |\n| First | 10 |\n| Second | 2 |\n"
 	p := NewPage()
 	p.buf = edit.New(src)
-	p.OnTableColumn = func(*TableSelection, int) {}
+	p.OnTableColumn = func(*TableSelection, int, geometry.Rect) {}
 	p.SetBlocks(doc.Blocks([]byte(src)))
 	render := func() []rendered { p.lines = p.layoutBlocks(500); return p.lines }
 	rows := render()
@@ -215,5 +215,34 @@ func TestTableViewEditingUsesOriginalRow(t *testing.T) {
 	rows = render()
 	if rows[0].tableMenu.Visible() != 0 {
 		t.Fatal("finished edit did not reapply filter")
+	}
+}
+
+func TestWriteTableViewPreservesMarkdownAndUndoesTogether(t *testing.T) {
+	const original = "Before é\n\n| Item | Price |\n| :--- | ---: |\n| **Oak** | 10 |\n| Ash | 2 |\n| Elm | 5 |\n\nAfter"
+	p := NewPage()
+	p.path = "note.md"
+	p.buf = edit.New(original)
+	p.OnTableColumn = func(*TableSelection, int, geometry.Rect) {}
+	p.SetBlocks(doc.Blocks([]byte(original)))
+	header := func() *TableSelection {
+		p.lines = p.layoutBlocks(520)
+		for _, r := range p.lines {
+			if r.tableMenu != nil {
+				return r.tableMenu
+			}
+		}
+		t.Fatal("table not found")
+		return nil
+	}
+	table := header()
+	p.ApplyTableView(table, doc.TableView{Groups: [][]doc.TableRule{{{Column: 1, Op: "≥", Values: []string{"5"}}}}, Sort: []doc.TableSort{{Column: 1, Numeric: true}}})
+	table = header()
+	if err := p.WriteTableView(table); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Replace(original, "| **Oak** | 10 |\n| Ash | 2 |\n| Elm | 5 |", "| Elm | 5 |\n| **Oak** | 10 |", 1)
+	if p.buf.Text() != want || !p.buf.Undo() || p.buf.Text() != original {
+		t.Fatal("apply or undo changed the wrong Markdown")
 	}
 }

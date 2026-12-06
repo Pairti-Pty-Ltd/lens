@@ -60,7 +60,14 @@ func (s *shell) initPane(id int) {
 	if p.editor == nil {
 		p.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
 	}
-	p.page.OnTableColumn = func(t *ui.TableSelection, col int) { s.activatePane(id); tableMenu{s, p.page, t, col}.show() }
+	p.page.OnTableColumn = func(t *ui.TableSelection, col int, anchor geometry.Rect) {
+		s.activatePane(id)
+		tableMenu{s: s, p: p.page, t: t, col: col, anchor: anchor}.show()
+	}
+	p.page.OnApplyTable = func(t *ui.TableSelection, anchor geometry.Rect) {
+		s.activatePane(id)
+		tableMenu{s: s, p: p.page, t: t, anchor: anchor}.confirmApply()
+	}
 	p.page.SetDiagramWorker(s.diagramWorker)
 	look := s.paneTheme(id)
 	p.page.SetTheme(look)

@@ -10,6 +10,7 @@ type snap struct {
 
 // Buffer is the source of one document. Cursor is a rune index.
 type Buffer struct {
+	revision  uint64
 	Modal     Modal // shared by Raw and Formatted while this document is open
 	r         []rune
 	pos       int
@@ -52,6 +53,7 @@ func (b *Buffer) EndGroup() {
 }
 
 func (b *Buffer) snapshot() {
+	b.revision++
 	b.textValid = false
 	b.lineText = nil
 	if b.grouping && b.grouped {
@@ -72,6 +74,7 @@ func (b *Buffer) capture() snap {
 }
 
 func (b *Buffer) restore(s snap) {
+	b.revision++
 	b.textValid = false
 	b.lineText = nil
 	b.r = s.r

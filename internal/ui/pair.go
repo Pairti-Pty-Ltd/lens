@@ -117,10 +117,10 @@ func (p *Pair) Draw(ctx widget.Context, c widget.Canvas) {
 	for n, b := range p.bars {
 		if n.Down {
 			y := (b.Min.Y + b.Max.Y) / 2
-			c.DrawLine(geometry.Pt(b.Min.X, y), geometry.Pt(b.Max.X, y), rgb(p.theme.Rule), 1)
+			c.DrawRect(geometry.NewRect(b.Min.X, y-0.5, b.Width(), 1), rgb(p.theme.Rule))
 		} else {
 			x := (b.Min.X + b.Max.X) / 2
-			c.DrawLine(geometry.Pt(x, b.Min.Y), geometry.Pt(x, b.Max.Y), rgb(p.theme.Rule), 1)
+			c.DrawRect(geometry.NewRect(x-0.5, b.Min.Y, 1, b.Height()), rgb(p.theme.Rule))
 		}
 	}
 	if p.target != nil {

@@ -27,6 +27,21 @@ func mixHex(a, b uint32, towardB float32) widget.Color {
 	return widget.Hex(ch(16) | ch(8) | ch(0))
 }
 
+// Popup surfaces lift toward white while retaining the current reading theme's tint.
+func popupSurface(t theme.Theme) widget.Color {
+	amount := float32(0.085)
+	if t.Surface>>16 > 128 {
+		amount = 0.65
+	}
+	return mixHex(t.Surface, 0xffffff, amount)
+}
+
+func drawPopupCard(canvas widget.Canvas, card geometry.Rect, t theme.Theme, radius float32) {
+	canvas.DrawRoundRect(card.TranslateXY(0, 3), mixHex(t.Canvas, 0, 0.20), radius)
+	canvas.DrawRoundRect(card, popupSurface(t), radius)
+	canvas.StrokeRoundRect(card, mixHex(t.Rule, t.Ink, 0.32), radius, 1)
+}
+
 func soften(th theme.Theme) widget.Color {
 	return mixHex(th.Ink, th.Muted, 0.35)
 }

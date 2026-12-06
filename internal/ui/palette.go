@@ -29,6 +29,7 @@ type PaletteHit struct {
 	Snippet string
 	Path    string
 	Root    string
+	Checked *bool // Non-nil for a choice that toggles in place.
 }
 
 // Palette is the note query. The sidebar field still filters the tree.
@@ -42,6 +43,7 @@ type Palette struct {
 	at          int
 	onQuery     func(string)
 	onOpen      func(PaletteHit)
+	anchor      geometry.Rect
 	choiceTitle string
 	choices     []PaletteHit
 	pickChoice  func(PaletteHit)
@@ -111,8 +113,9 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 		return
 	}
 	card := p.card()
-	canvas.DrawRoundRect(card, rgb(p.theme.Surface), 12)
-	canvas.StrokeRoundRect(card, rgb(p.theme.Rule), 12, 1)
+	canvas.PushClip(card.Expand(5))
+	defer canvas.PopClip()
+	drawPopupCard(canvas, card, p.theme, 12)
 	q := p.query
 	col := rgb(p.theme.Ink)
 	if q == "" {
@@ -124,32 +127,55 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 	}
 	qx := card.Min.X + palPad
 	qw := card.Width() - palPad*2
-	drawFace(canvas, q, geometry.NewRect(qx, card.Min.Y+palPad, qw, palQuery), 17, col, false, p.theme.UIFont)
+	querySize := float32(17)
+	if p.pickChoice != nil {
+		querySize = 14
+	}
+	drawFace(canvas, q, geometry.NewRect(qx, card.Min.Y+palPad, qw, palQuery), querySize, col, false, p.theme.UIFont)
 	if p.query != "" {
-		caret := textWidth(canvas, p.query, 17, rgb(p.theme.Ink), false, p.theme.UIFont)
+		caret := textWidth(canvas, p.query, querySize, rgb(p.theme.Ink), false, p.theme.UIFont)
 		canvas.DrawRect(geometry.NewRect(qx+caret+1, card.Min.Y+palPad+1, 1, 18), rgb(p.theme.Accent))
 	}
 	ruleY := card.Min.Y + palPad + palQuery
 	canvas.DrawLine(geometry.Pt(qx, ruleY), geometry.Pt(qx+qw, ruleY), rgb(p.theme.Rule), 1)
 	ink := rgb(p.theme.Ink)
 	muted := rgb(p.theme.Muted)
-	tx := qx + palIcon + 12
-	tw := card.Max.X - palPad - tx
+
 	for _, row := range p.rows(card) {
 		h := p.hits[row.i]
 		titleY := row.y
 		iconY := row.y + (palTitle-palIcon)/2
 		if row.i == p.at {
 			canvas.DrawRoundRect(geometry.NewRect(card.Min.X+8, row.y, card.Width()-16, row.h), mixHex(p.theme.Surface, p.theme.Ink, 0.12), 8)
-			titleY = row.y + 6
+			if p.pickChoice == nil {
+				titleY = row.y + 6
+			}
 			iconY = titleY + (palTitle-palIcon)/2
 		}
+		tx := qx + palIcon + 12
+		size, titleHeight := float32(15), palTitle
+		if p.pickChoice != nil {
+			size, titleHeight = 13, row.h
+			iconY = row.y + (row.h-palIcon)/2
+			if h.Checked == nil {
+				tx = qx
+			}
+		}
+		tw := card.Max.X - palPad - tx
 		if p.pickChoice == nil {
 			p.mark(canvas, h.Path, qx, iconY)
+		} else if h.Checked != nil {
+			box := geometry.NewRect(qx, iconY, palIcon, palIcon)
+			canvas.StrokeRoundRect(box, muted, 3, 1)
+			if *h.Checked {
+				a := box.Min
+				canvas.DrawLine(a.Add(geometry.Pt(3, 8)), a.Add(geometry.Pt(7, 12)), ink, 2)
+				canvas.DrawLine(a.Add(geometry.Pt(7, 12)), a.Add(geometry.Pt(13, 4)), ink, 2)
+			}
 		}
-		title := fitTail(canvas, h.Title, tw, 15, ink, p.theme.UIFont)
-		drawFace(canvas, title, geometry.NewRect(tx, titleY, tw, palTitle), 15, ink, false, p.theme.UIFont)
-		if row.i != p.at {
+		title := fitTail(canvas, h.Title, tw, size, ink, p.theme.UIFont)
+		drawFace(canvas, title, geometry.NewRect(tx, titleY, tw, titleHeight), size, ink, false, p.theme.UIFont)
+		if row.i != p.at || p.pickChoice != nil {
 			continue
 		}
 		rel := fitMiddle(canvas, h.Rel, tw, 13, muted, p.theme.UIFont)
@@ -225,6 +251,11 @@ func (p *Palette) open() {
 		return
 	}
 	hit := p.hits[p.at]
+	if p.pickChoice != nil && hit.Checked != nil {
+		*hit.Checked = !*hit.Checked
+		p.SetNeedsRedraw(true)
+		return
+	}
 	open := p.onOpen
 	if p.pickChoice != nil {
 		open = p.pickChoice
@@ -258,6 +289,17 @@ func (p *Palette) card() geometry.Rect {
 		}
 	}
 	win := p.Bounds()
+	if p.pickChoice != nil {
+		w = min(300, max(1, win.Width()-16))
+		a := p.anchor.Translate(win.Min.Sub(screenOrigin(p)))
+		x := max(win.Min.X+8, min(a.Min.X, win.Max.X-8-w))
+		y := a.Max.Y + 4
+		if y+h > win.Max.Y-8 && a.Min.Y-win.Min.Y > win.Max.Y-a.Max.Y {
+			y = a.Min.Y - 4 - h
+		}
+		y = max(win.Min.Y+8, min(y, win.Max.Y-8-h))
+		return geometry.NewRect(x, y, w, h)
+	}
 	x := win.Min.X + (win.Width()-w)/2
 	y := win.Min.Y + 64
 	if x < win.Min.X+16 {
@@ -267,6 +309,9 @@ func (p *Palette) card() geometry.Rect {
 }
 
 func (p *Palette) blockH(i int) float32 {
+	if p.pickChoice != nil {
+		return 26
+	}
 	if i == p.at {
 		return 6 + palTitle + palMeta + palMeta + 6
 	}
@@ -312,11 +357,15 @@ func (p *Palette) window() (int, int) {
 	if p.at >= len(p.hits) {
 		p.at = len(p.hits) - 1
 	}
-	start := 0
-	if p.at >= palShow {
-		start = p.at - palShow + 1
+	limit := palShow
+	if p.pickChoice != nil {
+		limit = max(1, min(12, int((p.Bounds().Height()-16-palPad*2-palQuery-12+palGap)/(26+palGap))))
 	}
-	end := start + palShow
+	start := 0
+	if p.at >= limit {
+		start = p.at - limit + 1
+	}
+	end := start + limit
 	if end > len(p.hits) {
 		end = len(p.hits)
 	}
@@ -346,8 +395,9 @@ func fitTail(canvas widget.Canvas, text string, width, size float32, col widget.
 	return "…"
 }
 
-func (p *Palette) Choose(title string, choices []PaletteHit, pick func(PaletteHit)) {
+func (p *Palette) Choose(title string, anchor geometry.Rect, choices []PaletteHit, pick func(PaletteHit)) {
 	p.Show()
+	p.anchor = anchor
 	p.choiceTitle, p.choices, p.pickChoice = title, choices, pick
 	p.updateQuery()
 }

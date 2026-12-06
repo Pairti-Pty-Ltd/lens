@@ -55,6 +55,7 @@ func runBrowser(host *gogpu.App, a *app.App) error {
 }
 
 type browserCanvas struct {
+	paths   map[string]js.Value // Parsed paths for the built-in vector icons.
 	ctx     js.Value
 	offsets []geometry.Point
 	clips   []geometry.Rect // screen coordinates
@@ -70,6 +71,26 @@ func (c *browserCanvas) DrawRect(r geometry.Rect, col widget.Color) {
 	c.ctx.Call("fillRect", r.Min.X, r.Min.Y, r.Width(), r.Height())
 }
 func (c *browserCanvas) FillRectDirect(r geometry.Rect, col widget.Color) { c.DrawRect(r, col) }
+func (c *browserCanvas) FillSVGPath(data string, viewBox float32, bounds geometry.Rect, col widget.Color) {
+	if data == "" || viewBox <= 0 || bounds.IsEmpty() {
+		return
+	}
+	path, ok := c.paths[data]
+	if !ok {
+		if c.paths == nil {
+			c.paths = make(map[string]js.Value)
+		}
+		path = js.Global().Get("Path2D").New(data)
+		c.paths[data] = path
+	}
+	scale := min(bounds.Width(), bounds.Height()) / viewBox
+	c.ctx.Call("save")
+	c.ctx.Call("translate", bounds.Min.X, bounds.Min.Y)
+	c.ctx.Call("scale", scale, scale)
+	c.ctx.Set("fillStyle", cssColor(col))
+	c.ctx.Call("fill", path, "evenodd")
+	c.ctx.Call("restore")
+}
 func (c *browserCanvas) stroke(col widget.Color, w float32) {
 	c.ctx.Set("strokeStyle", cssColor(col))
 	c.ctx.Set("lineWidth", w)

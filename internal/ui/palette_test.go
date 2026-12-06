@@ -110,3 +110,41 @@ func TestPaletteGivesTheTitleADocumentMark(t *testing.T) {
 		t.Fatalf("opened %q", opened)
 	}
 }
+
+func TestPaletteCheckboxChoice(t *testing.T) {
+	p := NewPalette(nil, nil)
+	p.SetBounds(geometry.NewRect(0, 0, 800, 600))
+	checked, applied := false, false
+	p.Choose("Search values", geometry.Rect{}, []PaletteHit{{Title: "Apply"}, {Title: "0.037", Checked: &checked}}, func(PaletteHit) { applied = true })
+	p.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyDown, 0, 0))
+	p.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
+	if !p.Shown() || !checked || applied {
+		t.Fatal("toggling a value should leave the picker open")
+	}
+	r := p.rows(p.card())[1]
+	p.Event(nil, uitest.Click(p.card().Min.X+palPad+8, r.y+12))
+	if checked || applied {
+		t.Fatal("clicking a checked value should clear it")
+	}
+	p.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyUp, 0, 0))
+	p.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyEnter, 0, 0))
+	if !applied || p.Shown() {
+		t.Fatal("Apply should submit and close")
+	}
+}
+
+func TestColumnMenuFollowsAnchorWithinWindow(t *testing.T) {
+	p := NewPalette(nil, nil)
+	p.SetBounds(geometry.NewRect(0, 0, 800, 600))
+	p.SetScreenOrigin(geometry.Pt(60, 90))
+	anchor := geometry.NewRect(360, 250, 16, 16)
+	p.Choose("Price", anchor, []PaletteHit{{Title: "Sort"}}, func(PaletteHit) {})
+	if card := p.card(); card.Min != geometry.Pt(300, 180) {
+		t.Fatalf("menu at %v", card)
+	}
+	p.anchor = geometry.NewRect(840, 650, 16, 16)
+	card := p.card()
+	if card.Max.X > 792 || card.Max.Y != 556 {
+		t.Fatalf("menu at lower right: %v", card)
+	}
+}

@@ -25,6 +25,18 @@ type TableSort struct {
 	Numeric, Desc bool
 }
 
+// FiltersColumn reports whether any filter group contains a rule for the column.
+func (v TableView) FiltersColumn(column int) bool {
+	for _, group := range v.Groups {
+		for _, rule := range group {
+			if rule.Column == column {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TableNumber(s string) (float64, bool) {
 	v, e := strconv.ParseFloat(strings.TrimSpace(s), 64)
 	return v, e == nil && !math.IsNaN(v) && !math.IsInf(v, 0)

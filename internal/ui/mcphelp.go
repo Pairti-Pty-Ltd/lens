@@ -69,8 +69,7 @@ func (m *MCPHelp) Draw(_ widget.Context, canvas widget.Canvas) {
 	card := m.card()
 	canvas.PushClip(card)
 	defer canvas.PopClip()
-	canvas.DrawRoundRect(card, rgb(m.theme.Surface), 12)
-	canvas.StrokeRoundRect(card, rgb(m.theme.Rule), 12, 1)
+	drawPopupCard(canvas, card, m.theme, 12)
 	x, y := card.Min.X+16, card.Min.Y+10
 	w := card.Width() - 32
 	line := func(s string, dy, size float32, color uint32) {

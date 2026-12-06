@@ -192,12 +192,7 @@ func (e *ExportSheet) Draw(_ widget.Context, canvas widget.Canvas) {
 	}
 	card, hits := e.place()
 	e.drawCaret(canvas, card)
-	fill := rgb(e.theme.Surface)
-	canvas.PushClipRoundRect(card, 10)
-	canvas.DrawRect(card, fill)
-	canvas.PopClip()
-	canvas.DrawRoundRect(card, fill, 10)
-	canvas.StrokeRoundRect(card, rgb(e.theme.Rule), 10, 1)
+	drawPopupCard(canvas, card, e.theme, 10)
 	inner := geometry.NewRect(card.Min.X+exportPad, card.Min.Y+exportPad, card.Width()-exportPad*2, exportTitle)
 	title := "Export"
 	label := e.name
@@ -641,7 +636,7 @@ func (e *ExportSheet) drawCaret(canvas widget.Canvas, card geometry.Rect) {
 		tipX = card.Max.X - 16
 	}
 	base := card.Min.Y
-	color := rgb(e.theme.Surface)
+	color := popupSurface(e.theme)
 	for i := float32(0); i < 8; i++ {
 		half := (8 - i)
 		canvas.DrawLine(geometry.Pt(tipX-half, base-8+i), geometry.Pt(tipX+half, base-8+i), color, 1)

@@ -136,7 +136,7 @@ func (s *Split) Draw(ctx widget.Context, canvas widget.Canvas) {
 		if s.right {
 			x = b.Width() - s.width - splitDivider/2
 		}
-		canvas.DrawLine(geometry.Pt(x, 0), geometry.Pt(x, b.Height()), rgb(s.theme.Rule), 1)
+		canvas.DrawRect(geometry.NewRect(x-0.5, 0, 1, b.Height()), rgb(s.theme.Rule))
 	}
 	canvas.PopTransform()
 }

@@ -41,7 +41,8 @@ const (
 // Page is the rendered Markdown. The first heading is the document title,
 // so the caller does not paint that title again above the page.
 type Page struct {
-	OnTableColumn func(*TableSelection, int)
+	OnApplyTable  func(*TableSelection, geometry.Rect)
+	OnTableColumn func(*TableSelection, int, geometry.Rect)
 	tableViews    map[string]*TableSelection
 	anchor        Passage
 	readingWidth  theme.ReadingWidth
@@ -63,11 +64,12 @@ type Page struct {
 	// measure is the width of a run in the face that draws it. Layout before
 	// the first draw uses a stand-in. A short stand-in lets the line run
 	// under the scrollbar.
-	widths   map[runWidthKey]float32
-	measure  func(text string, size float32, bold bool, family string) float32
-	follow   func(string)
-	buf      *edit.Buffer
-	openLine int
+	nativeCode *pageTextCache
+	widths     map[runWidthKey]float32
+	measure    func(text string, size float32, bold bool, family string) float32
+	follow     func(string)
+	buf        *edit.Buffer
+	openLine   int
 
 	onEdit          func()
 	onSave          func()
@@ -330,6 +332,9 @@ func (p *Page) SetSource(dir string, blocks []doc.Block) {
 	p.expandedComment = 0
 	p.dir = dir
 	p.widths = nil
+	if p.nativeCode != nil {
+		p.nativeCode.runs = nil
+	}
 	p.pics = nil
 	p.diagrams = nil
 	p.remoteLeft = maxRemote
@@ -444,23 +449,21 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 		width = 1
 	}
 	rule := rgb(p.theme.Rule)
+	scale := codeCanvasScale(canvas)
+	if (p.nativeCode != nil && p.nativeCode.scale != scale) || (p.nativeCode == nil && scale > 0) {
+		p.widths = nil
+		p.measure = nil
+		p.nativeCode = nil
+		if scale > 0 {
+			p.nativeCode = &pageTextCache{scale: scale}
+		}
+	}
 	needsWrap := p.measure == nil || p.wrapWidth != width
 	if p.measure == nil {
 		positions, _ := canvas.(widget.TextCaretPositioner)
-		recorder, _ := canvas.(widget.BoundaryRecorder)
-		monoCells := make(map[float32]float32)
 		p.measure = func(text string, size float32, bold bool, family string) float32 {
-			// Go Mono has the same advance in all four registered styles.
-			// Measure the painted cell once per size for ASCII filenames.
-			if recorder != nil && recorder.IsBoundaryRecording() && strings.HasPrefix(family, "Go Mono") && asciiRun(text) {
-				cell := monoCells[size]
-				if cell == 0 {
-					_, cell = measuredSourceFont(canvas, "", size)
-					monoCells[size] = cell
-				}
-				if cell > 0 {
-					return float32(len(text)) * cell
-				}
+			if p.nativeCode != nil && p.isCodeFamily(family) {
+				return p.nativeCode.run(text, pageFace{family, size, bold, false}).width
 			}
 			// Desktop scenes draw shaped glyphs. The last caret offset is their
 			// advance; MeasureStyledText sums independently rounded glyph widths.
@@ -662,6 +665,10 @@ func (p *Page) drawPiece(canvas widget.Canvas, pc piece, rect geometry.Rect) {
 		y := min(rect.Max.Y-1, rect.Center().Y+pc.size*0.43)
 		canvas.DrawLine(geometry.Pt(rect.Min.X, y), geometry.Pt(rect.Max.X-1, y), pc.color, 1)
 	}
+	if p.nativeCode != nil && p.isCodeFamily(pc.family) {
+		p.nativeCode.run(pc.text, pageFace{pc.family, pc.size, pc.bold, pc.italic}).draw(canvas, pc.text, rect, pc.color)
+		return
+	}
 	if pc.italic {
 		if styled, ok := canvas.(widget.StyledTextDrawer); ok {
 			styled.DrawStyledText(pc.text, rect, widget.TextStyle{
@@ -696,10 +703,13 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 		sum += c
 	}
 	if ln.tableCount != "" {
-		width := max(1, sum-64)
+		bar := tableBar(x0, y, sum)
+		canvas.DrawRoundRect(bar.bounds, rgb(p.theme.Surface), 6)
 		ink := rgb(p.theme.Muted)
-		drawFace(canvas, fitTail(canvas, ln.tableCount, width, 13, ink, p.theme.UIFont), geometry.NewRect(x0, y-20, width, 20), 13, ink, false, p.theme.UIFont)
-		drawFace(canvas, "Clear view", geometry.NewRect(x0+sum-58, y-20, 58, 20), 12, rgb(p.theme.Accent), false, p.theme.UIFont)
+		drawFace(canvas, fitTail(canvas, ln.tableCount, bar.summary.Width(), 12, ink, p.theme.UIFont), bar.summary, 12, ink, false, p.theme.UIFont)
+		canvas.DrawRoundRect(bar.apply, mixHex(p.theme.Surface, p.theme.Accent, 0.18), 5)
+		drawCenter(canvas, "Clear view", bar.clear, 12, ink, false, p.theme.UIFont)
+		drawCenter(canvas, "Apply to Markdown", bar.apply, 12, rgb(p.theme.Accent), true, p.theme.UIFont)
 	}
 	if !ln.tableEnd {
 		canvas.DrawLine(geometry.Pt(x0, y+h), geometry.Pt(x0+sum, y+h), rule, 1)
@@ -746,7 +756,11 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 		}
 		canvas.PopClip()
 		if ln.tableMenu != nil {
-			icon.Draw(canvas, icon.Filter, geometry.NewRect(x+col-18, y+cellPadY+2, 16, 16), rgb(p.theme.Accent))
+			mark := icon.Filter
+			if ln.tableMenu.View.FiltersColumn(i) {
+				mark = activeFilterIcon
+			}
+			icon.Draw(canvas, mark, geometry.NewRect(x+col-18, y+cellPadY+2, 16, 16), rgb(p.theme.Accent))
 		}
 		// Keep wiki cells clickable in the whitespace surrounding their text.
 		if i < len(ln.cellLinks) && ln.cellLinks[i] != "" {
@@ -1838,6 +1852,9 @@ func (p *Page) pieceWidth(pc piece) float32 {
 	if pc.text == "" {
 		return 0
 	}
+	if p.nativeCode != nil && p.isCodeFamily(pc.family) {
+		return pc.leftInset + p.nativeCode.run(pc.text, pageFace{pc.family, pc.size, pc.bold, pc.italic}).width + pc.rightInset
+	}
 	return pc.leftInset + p.advText(pc.text, pc.size, pc.bold, pc.family) + pc.rightInset
 }
 
@@ -1873,13 +1890,8 @@ func (p *Page) advText(text string, size float32, bold bool, family string) floa
 	return float32(len([]rune(text))) * size * em
 }
 
-func asciiRun(text string) bool {
-	for i := 0; i < len(text); i++ {
-		if text[i] < ' ' || text[i] > '~' {
-			return false
-		}
-	}
-	return true
+func (p *Page) isCodeFamily(family string) bool {
+	return family != "" && (family == p.theme.CodeFont || strings.HasPrefix(family, "Go Mono"))
 }
 
 const inlineInset float32 = 3
