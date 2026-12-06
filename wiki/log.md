@@ -187,3 +187,10 @@ Changed: editor-keymap.md
 ## [2026-12-06T11:30:00+11:00] maintain
 Synced wiki with updated `doc/editor-keymap.md` (Formatted-view inline editing for rectangular Pandoc grid-table cells: click text/padding to edit Markdown, `Enter` newline inside cell, `Tab`/`Shift-Tab` finish and select next/previous cell, `Esc` cancel current cell, and single-step Undo restoring original Markdown, borders, and padding).
 Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/entities/lens-editor.md`, `wiki/entities/goldmark-and-markdown.md`, `wiki/index.md`.
+
+## [2026-12-06T01:47:03.300683+00:00] scan
+Changed: editor-keymap.md
+
+## [2026-12-06T12:48:00+11:00] maintain
+Synced wiki with updated `doc/editor-keymap.md` (removed the Formatted-view Pandoc grid-table inline cell editing notes that were removed from `doc/editor-keymap.md`).
+Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/entities/lens-editor.md`, `wiki/entities/goldmark-and-markdown.md`, `wiki/index.md`.
