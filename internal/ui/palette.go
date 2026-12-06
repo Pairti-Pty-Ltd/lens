@@ -5,6 +5,7 @@ import (
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/widget"
+	"strings"
 
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/theme"
@@ -34,13 +35,16 @@ type PaletteHit struct {
 // Each row leads with the document mark. The open row is the title, one path, and one snippet.
 type Palette struct {
 	widget.WidgetBase
-	theme   theme.Theme
-	on      bool
-	query   string
-	hits    []PaletteHit
-	at      int
-	onQuery func(string)
-	onOpen  func(PaletteHit)
+	theme       theme.Theme
+	on          bool
+	query       string
+	hits        []PaletteHit
+	at          int
+	onQuery     func(string)
+	onOpen      func(PaletteHit)
+	choiceTitle string
+	choices     []PaletteHit
+	pickChoice  func(PaletteHit)
 }
 
 // NewPalette returns a hidden palette.
@@ -72,6 +76,9 @@ func (p *Palette) Hide() {
 		return
 	}
 	p.on = false
+	p.choices = nil
+	p.pickChoice = nil
+	p.choiceTitle = ""
 	p.SetNeedsRedraw(true)
 }
 
@@ -80,6 +87,9 @@ func (p *Palette) Shown() bool { return p.on }
 
 // SetHits replaces the rows for the current query.
 func (p *Palette) SetHits(hits []PaletteHit) {
+	if p.pickChoice != nil {
+		return
+	}
 	p.hits = hits
 	if p.at >= len(hits) {
 		p.at = 0
@@ -107,6 +117,9 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 	col := rgb(p.theme.Ink)
 	if q == "" {
 		q = "Search notes"
+		if p.pickChoice != nil {
+			q = p.choiceTitle
+		}
 		col = rgb(p.theme.Muted)
 	}
 	qx := card.Min.X + palPad
@@ -131,7 +144,9 @@ func (p *Palette) Draw(_ widget.Context, canvas widget.Canvas) {
 			titleY = row.y + 6
 			iconY = titleY + (palTitle-palIcon)/2
 		}
-		p.mark(canvas, h.Path, qx, iconY)
+		if p.pickChoice == nil {
+			p.mark(canvas, h.Path, qx, iconY)
+		}
 		title := fitTail(canvas, h.Title, tw, 15, ink, p.theme.UIFont)
 		drawFace(canvas, title, geometry.NewRect(tx, titleY, tw, palTitle), 15, ink, false, p.theme.UIFont)
 		if row.i != p.at {
@@ -171,17 +186,13 @@ func (p *Palette) Event(ctx widget.Context, ev event.Event) bool {
 			if len(r) > 0 {
 				p.query = string(r[:len(r)-1])
 				p.at = 0
-				if p.onQuery != nil {
-					p.onQuery(p.query)
-				}
+				p.updateQuery()
 			}
 		default:
 			if ke.Rune >= 32 && !ke.IsSuper() && !ke.IsCtrl() {
 				p.query += string(ke.Rune)
 				p.at = 0
-				if p.onQuery != nil {
-					p.onQuery(p.query)
-				}
+				p.updateQuery()
 			}
 		}
 		p.SetNeedsRedraw(true)
@@ -214,9 +225,13 @@ func (p *Palette) open() {
 		return
 	}
 	hit := p.hits[p.at]
+	open := p.onOpen
+	if p.pickChoice != nil {
+		open = p.pickChoice
+	}
 	p.Hide()
-	if p.onOpen != nil {
-		p.onOpen(hit)
+	if open != nil {
+		open(hit)
 	}
 }
 
@@ -329,4 +344,25 @@ func fitTail(canvas widget.Canvas, text string, width, size float32, col widget.
 		}
 	}
 	return "…"
+}
+
+func (p *Palette) Choose(title string, choices []PaletteHit, pick func(PaletteHit)) {
+	p.Show()
+	p.choiceTitle, p.choices, p.pickChoice = title, choices, pick
+	p.updateQuery()
+}
+func (p *Palette) updateQuery() {
+	if p.pickChoice == nil {
+		if p.onQuery != nil {
+			p.onQuery(p.query)
+		}
+		return
+	}
+	p.hits = nil
+	query := strings.ToLower(p.query)
+	for _, h := range p.choices {
+		if strings.Contains(strings.ToLower(h.Title), query) {
+			p.hits = append(p.hits, h)
+		}
+	}
 }

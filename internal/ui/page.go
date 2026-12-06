@@ -40,8 +40,10 @@ const (
 // Page is the rendered Markdown. The first heading is the document title,
 // so the caller does not paint that title again above the page.
 type Page struct {
-	anchor       Passage
-	readingWidth theme.ReadingWidth
+	OnTableColumn func(*TableSelection, int)
+	tableViews    map[string]*TableSelection
+	anchor        Passage
+	readingWidth  theme.ReadingWidth
 	widget.WidgetBase
 	wrapWidth       float32
 	lineNumbers     bool
@@ -106,6 +108,8 @@ type piece struct {
 }
 
 type rendered struct {
+	tableMenu                *TableSelection
+	tableCount               string
 	prose                    bool
 	top, bottom              float32
 	quoteStart, quoteEnd     int
@@ -604,6 +608,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 			}
 		}
 	}
+	p.drawPinnedHeader(canvas, first, viewTop, viewBottom)
 }
 
 func (p *Page) drawDisclosure(canvas widget.Canvas, x, y, h float32, label string, expanded bool) {
@@ -689,6 +694,12 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 	for _, c := range ln.cols {
 		sum += c
 	}
+	if ln.tableCount != "" {
+		width := max(1, sum-64)
+		ink := rgb(p.theme.Muted)
+		drawFace(canvas, fitTail(canvas, ln.tableCount, width, 13, ink, p.theme.UIFont), geometry.NewRect(x0, y-20, width, 20), 13, ink, false, p.theme.UIFont)
+		drawFace(canvas, "Clear view", geometry.NewRect(x0+sum-58, y-20, 58, 20), 12, rgb(p.theme.Accent), false, p.theme.UIFont)
+	}
 	if !ln.tableEnd {
 		canvas.DrawLine(geometry.Pt(x0, y+h), geometry.Pt(x0+sum, y+h), rule, 1)
 	}
@@ -733,6 +744,9 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 			}
 		}
 		canvas.PopClip()
+		if ln.tableMenu != nil {
+			drawFace(canvas, "▾", geometry.NewRect(x+col-17, y+cellPadY, 16, 20), 14, rgb(p.theme.Accent), false, p.theme.UIFont)
+		}
 		// Keep wiki cells clickable in the whitespace surrounding their text.
 		if i < len(ln.cellLinks) && ln.cellLinks[i] != "" {
 			p.hits = append(p.hits, linkHit{url: ln.cellLinks[i], rect: geometry.NewRect(x, y, col, h)})
@@ -821,6 +835,9 @@ func (p *Page) Event(ctx widget.Context, e event.Event) bool {
 	if me.MouseType != event.MousePress || me.Button != event.ButtonLeft {
 		return false
 	}
+	if p.openTableColumn(me.Position) {
+		return true
+	}
 	if i := p.rowAtY(me.Position.Y - p.Bounds().Min.Y); i < len(p.lines) && p.lines[i].comment && p.buf != nil {
 		ln := p.lines[i]
 		left := p.Bounds().Min.X + p.gutterWidth() + ln.inset + ln.textInset()
@@ -885,6 +902,7 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 	var lines []rendered
 	last := 0
 	prose := p.proseWidth(width)
+	tableOrdinal := 0
 	for i := 0; i < len(p.blocks); i++ {
 		b := p.blocks[i]
 		inner := prose
@@ -909,8 +927,9 @@ func (p *Page) layoutBlocks(width float32) []rendered {
 			if p.covers(b.Line, last) && (p.buf == nil || p.buf.Modal.Mode == edit.ModeVisual || p.buf.Modal.Mode == edit.ModeVisualLine) {
 				rows = p.layoutRawSpan(b.Line, last, "p", inner)
 			} else {
-				rows = p.layoutTable(p.blocks[i:j], inner)
+				rows = p.viewTable(p.blocks[i:j], inner, tableOrdinal)
 			}
+			tableOrdinal++
 			i = j - 1
 		} else {
 			rows = p.layoutOne(b, inner, th)
@@ -994,6 +1013,10 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 				spans = row.CellSpans[c]
 			}
 			runs := p.tableRuns(spans, row.Kind == "th")
+			if row.Kind == "th" && p.OnTableColumn != nil {
+				nat[c] = max(nat[c], p.piecesWidth(runs)+2*cellPad+20)
+				mins[c] = max(mins[c], min(share, 38))
+			}
 			all[i][c] = runs
 			nat[c] = max(nat[c], p.piecesWidth(runs)+2*cellPad)
 			for _, run := range runs {
@@ -1011,7 +1034,7 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 		}
 	}
 	cols := fitColumns(nat, mins, width)
-	hideHeader := len(rows) > 1 && rows[0].Kind == "th" && len(rows[0].CellColumns) > 0 && strings.TrimSpace(strings.Join(rows[0].Cells, "")) == "" && !p.covers(rows[0].Line, rows[0].Line+1)
+	hideHeader := p.OnTableColumn == nil && len(rows) > 1 && rows[0].Kind == "th" && len(rows[0].CellColumns) > 0 && strings.TrimSpace(strings.Join(rows[0].Cells, "")) == "" && !p.covers(rows[0].Line, rows[0].Line+1)
 	var out []rendered
 	for i, r := range rows {
 		if hideHeader && i == 0 {
@@ -1019,7 +1042,11 @@ func (p *Page) layoutTable(rows []doc.Block, width float32) []rendered {
 		}
 		lines := make([][][]piece, n)
 		for c, runs := range all[i] {
-			lines[c] = p.wrapTableRuns(runs, max(float32(1), cols[c]-2*cellPad))
+			space := cols[c] - 2*cellPad
+			if i == 0 && r.Kind == "th" && p.OnTableColumn != nil {
+				space -= 20
+			}
+			lines[c] = p.wrapTableRuns(runs, max(float32(1), space))
 		}
 		ln := rendered{cols: cols, cellLines: lines, cellLinks: r.CellLinks, src: r.Line}
 		if i > 0 && r.Line == 0 && rows[0].Line > 0 {

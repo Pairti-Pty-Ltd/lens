@@ -44,6 +44,10 @@ func (s *shell) externalPath(path string) (string, bool) {
 }
 
 func (s *shell) openExternalHere(path string) {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		s.openProjectFolder(path)
+		return
+	}
 	path, _ = s.externalPath(path)
 	s.externalFile = path
 	root, _, _ := s.placeOf(path)

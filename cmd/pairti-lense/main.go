@@ -68,6 +68,15 @@ func (s *shell) initWidgets() {
 	s.foot = state.NewSignal("")
 	s.holdSave = true
 	s.restoreDocs(s.boot)
+	if s.boot.RestoreTree {
+		s.expanded = map[string]bool{}
+		for _, p := range s.boot.Expanded {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				s.expanded[p] = true
+			}
+		}
+	}
 	s.holdSave = false
 	s.act = ui.NewAction(s.pick)
 	s.act.SetTheme(look)
@@ -251,20 +260,36 @@ func (s *shell) rescan() {
 	s.projects = s.projects[:0]
 	s.cache = map[string][]doc.DirEntry{}
 	s.expanded = map[string]bool{}
-	for _, p := range s.lib.Paths {
-		proj := doc.Project{Name: filepath.Base(p), Root: p}
-		if library.Absent(p) {
-			proj.Absent = true
-		} else if entries, err := doc.ReadDir(p, p, s.listOf(p)); err != nil {
-			proj.Absent = true
-		} else {
-			s.cache[p] = entries
-			s.expanded[p] = true
-		}
-		s.projects = append(s.projects, proj)
-	}
+	s.syncProjectList()
 	s.kickIndex()
 	s.syncWatch()
+}
+
+// syncProjectList retains each loaded tree and initializes only new or returning roots.
+func (s *shell) syncProjectList() {
+	known := make(map[string]doc.Project, len(s.projects))
+	for _, project := range s.projects {
+		known[project.Root] = project
+	}
+	projects := make([]doc.Project, 0, len(s.lib.Paths))
+	for _, root := range s.lib.Paths {
+		project, exists := known[root]
+		if !exists || project.Absent {
+			entries, err := s.readDirFn()(root, root, s.listOf(root))
+			project = doc.Project{Name: filepath.Base(root), Root: root, Absent: err != nil}
+			if err == nil {
+				s.cache[root] = entries
+				if !exists {
+					s.expanded[root] = true
+					if s.searchSaved != nil {
+						s.searchSaved[root] = true
+					}
+				}
+			}
+		}
+		projects = append(projects, project)
+	}
+	s.projects = projects
 }
 
 func (s *shell) save() {
@@ -378,7 +403,7 @@ func (s *shell) fileMatch(e doc.DirEntry, q string) bool {
 	return strings.Contains(blob, q)
 }
 
-func (s *shell) add(dir string) {
+func (s *shell) openProjectFolder(dir string) {
 	if dir == "" {
 		return
 	}
@@ -393,14 +418,21 @@ func (s *shell) add(dir string) {
 		return
 	}
 	if err := s.lib.Add(dir); err != nil {
-		s.showMessage(err.Error())
+		s.fileError(err)
 		return
 	}
-	s.chosen = filepath.Clean(dir)
+	s.chosen = dir
+	s.syncProjectList()
+	if s.searchSaved != nil {
+		s.cancelFilterScan()
+		s.startFilterScan()
+	}
+	s.invalidateMenus()
+	s.kickIndex()
+	s.syncWatch()
 	s.save()
-	s.rescan()
 	s.refresh()
-	s.rememberPath(s.chosen)
+	s.rememberPath(dir)
 }
 
 func (s *shell) removeChosen() {
@@ -511,6 +543,10 @@ func (s *shell) onItem(it ui.Item) {
 // openReplacing shows the file in the focused tab.
 // A file that is already open is shown. A dirty tab is left in place and the file opens beside it.
 func (s *shell) openReplacing(it ui.Item) {
+	if doc.IsPDF(it.Path) {
+		s.openPDF(it)
+		return
+	}
 	if s.awaitDocument(it, s.openReplacing) {
 		return
 	}
@@ -530,7 +566,7 @@ func (s *shell) openReplacing(it ui.Item) {
 		return
 	}
 	s.remember()
-	if s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
+	if doc.IsPDF(s.docs[i].path) || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
 		s.open(it)
 		return
 	}
@@ -629,6 +665,10 @@ func (s *shell) syncWatch() {
 }
 
 func (s *shell) open(it ui.Item) {
+	if doc.IsPDF(it.Path) {
+		s.openPDF(it)
+		return
+	}
 	if s.awaitDocument(it, s.open) {
 		return
 	}
@@ -815,6 +855,7 @@ func (s *shell) discard() {
 }
 
 func (s *shell) syncAction() {
+	s.syncZoomControl()
 	s.syncNumberButton()
 	if s.act == nil {
 		return
@@ -880,10 +921,17 @@ func (s *shell) tick(ctx widget.Context) {
 			ctx.Invalidate()
 		}
 	}
+	for _, id := range s.layoutTree().Leaves() {
+		for _, review := range s.paneAt(id).pdfViews {
+			review.Pump()
+		}
+	}
 	if s.armFocus {
 		s.armFocus = false
 		if s.console != nil && s.console.Open() && s.console.IsFocused() {
 			ctx.RequestFocus(s.console)
+		} else if pdf := s.activePDF(); pdf != nil {
+			ctx.RequestFocus(pdf)
 		} else if s.diff != nil {
 			ctx.RequestFocus(s.diff.scroll)
 		} else if s.editing {
@@ -1321,7 +1369,7 @@ func (s *shell) walk(dir string, p doc.Project, depth int, q string, hits map[st
 		shown++
 	}
 	if q == "" && shown == 0 {
-		out = append(out, ui.Item{Depth: depth, Label: "No Markdown files"})
+		out = append(out, ui.Item{Depth: depth, Label: "No visible files"})
 	}
 	return out
 }
@@ -1443,6 +1491,9 @@ func (s *shell) branchHitMemo(dir, q string, memo map[string]bool) bool {
 }
 
 func (s *shell) modeLine() string {
+	if doc.IsPDF(s.docPath) {
+		return "PDF"
+	}
 	if i := s.focusedIndex(); i >= 0 && s.docs[i].path == s.docPath && s.docs[i].missing {
 		return "Removed from disk"
 	}
@@ -1843,25 +1894,26 @@ func (s *shell) zoom(dir int) {
 	if s.base.Body < 1 {
 		s.base = theme.WithPairtiType(s.look)
 	}
-	i := s.zoomIndex + dir
+	i := s.paneZoom(s.focus) + dir
 	if i < 0 {
 		i = 0
 	}
 	if i >= theme.ZoomCount() {
 		i = theme.ZoomCount() - 1
 	}
-	s.zoomIndex = i
-	k, fit := theme.ZoomScale(i)
-	if fit {
-		k = s.fitScale()
-	}
-	s.look = s.base.Scale(k)
-	s.applyType()
 	label := theme.ZoomLabel(i)
-	if s.zoomCtl != nil {
-		s.zoomCtl.SetLabel(label)
+	local := s.paneAt(s.focus).zoom != ""
+	if local {
+		s.paneAt(s.focus).zoom = label
+		s.applyPaneType(s.focus)
+		s.saveSession()
+	} else {
+		s.zoomIndex = i
+		s.look = s.zoomTheme(s.focus, i)
+		s.applyType()
 	}
-	if s.themePath != "" {
+	s.syncZoomControl()
+	if !local && s.themePath != "" {
 		if err := theme.WriteZoom(s.themePath, label); err != nil {
 			if s.line3 != nil {
 				s.line3.Set(err.Error())
@@ -1914,9 +1966,9 @@ func (s *shell) applyImageScale() {
 	}
 }
 
-func (s *shell) fitScale() float32 {
+func (s *shell) fitScale(id int) float32 {
 	w := float32(720)
-	if page := s.currentPage(); page != nil && page.Bounds().Width() > 280 {
+	if page := s.paneAt(id).page; page != nil && page.Bounds().Width() > 280 {
 		w = page.Bounds().Width() - 68
 	}
 	body := float32(int(w/36 + 0.5))
@@ -1933,34 +1985,94 @@ func (s *shell) fitScale() float32 {
 	return body / base
 }
 
-func (s *shell) workspaceTheme() theme.Theme { return s.readingPreset.Apply(s.look) }
+func (s *shell) paneZoom(id int) int {
+	if label := s.paneAt(id).zoom; label != "" {
+		return theme.ZoomIndex(label)
+	}
+	return s.zoomIndex
+}
+func (s *shell) zoomTheme(id, index int) theme.Theme {
+	k, fit := theme.ZoomScale(index)
+	if fit {
+		k = s.fitScale(id)
+	}
+	base := s.base
+	if base.Body < 1 {
+		base = theme.WithPairtiType(s.look)
+	}
+	return base.Scale(k)
+}
+func (s *shell) paneTheme(id int) theme.Theme {
+	look := s.look
+	if s.paneAt(id).zoom != "" {
+		look = s.zoomTheme(id, s.paneZoom(id))
+	}
+	return s.readingPreset.Apply(look)
+}
+func (s *shell) syncZoomControl() {
+	if s.zoomCtl != nil {
+		s.zoomCtl.SetLabel(theme.ZoomLabel(s.paneZoom(s.focus)))
+	}
+}
+func (s *shell) togglePaneZoom() {
+	index := s.paneZoom(s.focus)
+	linked := s.paneAt(s.focus).zoom == ""
+	label := ""
+	if linked {
+		label = theme.ZoomLabel(index)
+	}
+	for _, id := range s.layoutTree().Leaves() {
+		s.paneAt(id).zoom = label
+	}
+	if !linked {
+		s.zoomIndex = index
+		s.zoom(0)
+	}
+	s.saveSession()
+	s.syncZoomControl()
+	s.redraw()
+}
+func (s *shell) workspaceTheme() theme.Theme {
+	base := s.base
+	if base.Body < 1 {
+		base = s.look
+	}
+	return s.readingPreset.Apply(base)
+}
 
 func (s *shell) applyType() {
 	if s.cmdLine != nil {
 		s.cmdLine.SetTheme(s.workspaceTheme())
 	}
 	if s.diff != nil {
-		s.diff.view.SetTheme(s.workspaceTheme())
+		s.diff.view.SetTheme(s.readingPreset.Apply(s.look))
 	}
-	look := s.readingPreset.Apply(s.look)
 	for _, id := range s.layoutTree().Leaves() {
-		p := s.paneAt(id)
-		if p.tabs != nil {
-			p.tabs.SetTheme(look)
+		s.applyPaneType(id)
+	}
+}
+func (s *shell) applyPaneType(id int) {
+	look := s.paneTheme(id)
+	p := s.paneAt(id)
+	if p.tabs != nil {
+		p.tabs.SetTheme(s.workspaceTheme())
+	}
+	if p.crumbs != nil {
+		p.crumbs.SetTheme(s.workspaceTheme())
+	}
+	if p.page != nil {
+		p.page.SetTheme(look)
+		for _, view := range p.pdfViews {
+			view.SetTheme(look)
+			view.SetZoom(theme.ZoomScale(s.paneZoom(id)))
 		}
-		if p.crumbs != nil {
-			p.crumbs.SetTheme(look)
-		}
-		if p.page != nil {
-			p.page.SetTheme(look)
-		}
-		if p.editor != nil {
-			p.editor.SetTheme(look)
-		}
-		if p.body != nil {
-			p.body.Background(widget.Hex(look.Canvas))
-			p.body.SetNeedsRedraw(true)
-		}
+	}
+	if p.editor != nil {
+		p.editor.SetTheme(look)
+	}
+	if p.body != nil {
+		p.body.Background(widget.Hex(look.Canvas))
+		p.body.SetNeedsRedraw(true)
 	}
 }
 
@@ -2076,7 +2188,7 @@ func (s *shell) onTool(name string) {
 		if err != nil {
 			return
 		}
-		s.add(dir)
+		s.openProjectFolder(dir)
 	case "Remove":
 		s.removeChosen()
 	default:
@@ -2266,19 +2378,6 @@ func isFile(path string) bool {
 	return err == nil && !info.IsDir()
 }
 
-func openExternal(target string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", target)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", target)
-	default:
-		cmd = exec.Command("xdg-open", target)
-	}
-	_ = cmd.Start()
-}
-
 func fileTitle(path string) string {
 	base := filepath.Base(path)
 	r := []rune(base)
@@ -2362,7 +2461,7 @@ func (s *shell) build() widget.Widget {
 	s.imgScaleCtl.SetLabel(theme.ImageScaleLabel(s.imgScaleIndex))
 	s.zoomCtl = ui.NewZoom(s.zoom)
 	s.zoomCtl.SetTheme(s.workspaceTheme())
-	s.zoomCtl.SetLabel(theme.ZoomLabel(s.zoomIndex))
+	s.syncZoomControl()
 	if s.mode == nil {
 		s.mode = ui.NewViewSegment(s.pick)
 		s.mode.SetTheme(s.workspaceTheme())

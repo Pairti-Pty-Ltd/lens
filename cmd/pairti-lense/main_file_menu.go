@@ -105,7 +105,7 @@ func (s *shell) fileError(err error) {
 }
 
 func (s *shell) chooseOpenPath(directory bool) {
-	opts := gogpu.FileDialogOptions{Title: "Open Document", Multiple: true, Filters: []gogpu.FileTypeFilter{{Name: "Markdown", Extensions: []string{"*.md", "*.markdown"}}}}
+	opts := gogpu.FileDialogOptions{Title: "Open Document", Multiple: true, Filters: []gogpu.FileTypeFilter{{Name: "Documents", Extensions: []string{"*.md", "*.markdown", "*.pdf"}}}}
 	if directory {
 		opts = gogpu.FileDialogOptions{Title: "Open Project Folder", Directory: true}
 	}
@@ -138,11 +138,7 @@ func (s *shell) openPath(path string) {
 		return
 	}
 	if info.IsDir() {
-		s.goToSidebar(ui.SideFiles)
-		s.add(path)
-		if s.side != nil {
-			s.side.Select(path)
-		}
+		s.openProjectFolder(path)
 		return
 	}
 	if !info.Mode().IsRegular() {

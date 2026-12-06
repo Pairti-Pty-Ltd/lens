@@ -121,6 +121,8 @@ func TestProjectEntryNotifications(t *testing.T) {
 			}
 		}
 	}
+	mutate("touch Review.PDF")
+	check(map[string]EntryChange{"Review.PDF": {Absent, Document}})
 	mutate("mkdir folder && printf initial > folder/a.md")
 	check(map[string]EntryChange{"folder": {Absent, Directory}, "folder/a.md": {Absent, Document}})
 	mutate("printf updated-content > folder/a.md")

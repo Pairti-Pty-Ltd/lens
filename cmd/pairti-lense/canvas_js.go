@@ -152,6 +152,18 @@ func (c *browserCanvas) DrawImage(img image.Image, at geometry.Point) {
 	if img == nil || img.Bounds().Empty() {
 		return
 	}
+	c.ctx.Call("drawImage", browserImage(img), at.X, at.Y)
+}
+
+// PreparePDFPage uploads pixels once while the page is resident in the viewer.
+func (c *browserCanvas) PreparePDFPage(img image.Image) func(geometry.Rect) {
+	surface := browserImage(img)
+	return func(r geometry.Rect) { c.ctx.Call("drawImage", surface, r.Min.X, r.Min.Y, r.Width(), r.Height()) }
+}
+func (c *browserCanvas) PDFScale() float32 {
+	return min(2, max(1, float32(js.Global().Get("devicePixelRatio").Float())))
+}
+func browserImage(img image.Image) js.Value {
 	b := img.Bounds()
 	pixels := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	draw.Draw(pixels, pixels.Bounds(), img, b.Min, draw.Src)
@@ -160,7 +172,7 @@ func (c *browserCanvas) DrawImage(img image.Image, at geometry.Point) {
 	data := ctx.Call("createImageData", b.Dx(), b.Dy())
 	js.CopyBytesToJS(data.Get("data"), pixels.Pix)
 	ctx.Call("putImageData", data, 0, 0)
-	c.ctx.Call("drawImage", off, at.X, at.Y)
+	return off
 }
 func (c *browserCanvas) PushClip(r geometry.Rect) { c.PushClipRoundRect(r, 0) }
 func (c *browserCanvas) PushClipRoundRect(r geometry.Rect, radius float32) {

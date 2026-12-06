@@ -94,7 +94,11 @@ func TestZoomGrowsTheReadingSize(t *testing.T) {
 	s.base = theme.WithPairtiType(s.look)
 	s.zoomIndex = theme.ZoomIndex("100%")
 	s.zoomCtl = ui.NewZoom(s.zoom)
+	chrome := s.workspaceTheme()
 	s.zoom(1)
+	if s.workspaceTheme() != chrome {
+		t.Fatal("document zoom changed the workspace theme")
+	}
 	if s.look.Body != 20 || s.zoomCtl.Label() != "125%" || s.line3.Get() != "125%" {
 		t.Fatalf("body %v label %q line %q", s.look.Body, s.zoomCtl.Label(), s.line3.Get())
 	}
@@ -1055,7 +1059,7 @@ func TestFilesSidebarRemembersMissingProject(t *testing.T) {
 	s := testShell()
 	s.lib = &library.Library{}
 	s.libPath = filepath.Join(base, "library.json")
-	s.add(root)
+	s.openProjectFolder(root)
 	s.openSaved(path, true)
 	s.buf.Insert('x')
 	draft := s.buf.Text()
@@ -1230,4 +1234,38 @@ func TestNativeWatchIdleBurstRawFormattedAndDroppedRecovery(t *testing.T) {
 		}
 		return false
 	})
+}
+
+func TestPaneZoomLinksFocusAndInheritance(t *testing.T) {
+	s := testShell()
+	openNote(t, s, "# Zoom\n")
+	s.base = s.look
+	s.zoomIndex = theme.ZoomIndex("100%")
+	s.zoomCtl = ui.NewZoom(s.zoom)
+	s.divide(0, false)
+	right := s.focus
+	s.togglePaneZoom()
+	s.zoom(1)
+	if s.paneTheme(0).Body != 16 || s.paneTheme(right).Body != 20 {
+		t.Fatal("zoom leaked to peer")
+	}
+	s.activatePane(0)
+	if s.zoomCtl.Label() != "100%" {
+		t.Fatal("toolbar did not follow focus")
+	}
+	s.zoom(-1)
+	s.divide(0, true)
+	if s.zoomCtl.Label() != "75%" {
+		t.Fatal("split did not inherit zoom")
+	}
+	s.activatePane(right)
+	s.togglePaneZoom()
+	for _, id := range s.layoutTree().Leaves() {
+		if s.paneTheme(id).Body != 20 || s.paneAt(id).zoom != "" {
+			t.Fatal("relink lost focused zoom")
+		}
+	}
+	if s.workspaceTheme().Meta != s.base.Meta {
+		t.Fatal("workspace chrome scaled")
+	}
 }

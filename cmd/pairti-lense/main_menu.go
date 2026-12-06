@@ -48,6 +48,7 @@ func (s *shell) menuModal() bool {
 
 func (s *shell) menuCommands() []menuCommand {
 	document := s.editableDocument
+	canSplit := func() bool { return document() || s.activePDF() != nil }
 	split := func() bool { return s.pair != nil && s.pair.Split() }
 	tabs := func() bool { return len(s.docs) > 1 }
 	tool := func(group, title, name, key string, mods uintptr, checked func() bool) menuCommand {
@@ -60,12 +61,13 @@ func (s *shell) menuCommands() []menuCommand {
 		tool("View", "Show Line Numbers", "Line numbers", "", 0, s.showingLineNumbers),
 		tool("View", "Show Sidebar", "Files", "s", menuCommandKey|menuControl, func() bool { return s.split != nil && s.split.Shown() }),
 		tool("View", "Show Outline", "Outline", "", 0, func() bool { return s.railSplit != nil && s.railSplit.Shown() }),
-		{"View", "Split Right", "", 0, func() { s.divide(s.focusedIndex(), false) }, document, nil},
-		{"View", "Split Down", "", 0, func() { s.divide(s.focusedIndex(), true) }, document, nil},
+		{"View", "Split Right", "", 0, func() { s.divide(s.focusedIndex(), false) }, canSplit, nil},
+		{"View", "Split Down", "", 0, func() { s.divide(s.focusedIndex(), true) }, canSplit, nil},
 		{"View", "Close Pane", "", 0, s.closePane, split, nil},
 		tool("View", "Show Shell", "Shell", "", 0, func() bool { return s.console != nil && s.console.Open() }),
-		{"View", "Zoom In", "=", menuCommandKey, func() { s.zoom(1) }, func() bool { return s.zoomIndex < theme.ZoomCount()-1 }, nil},
-		{"View", "Zoom Out", "-", menuCommandKey, func() { s.zoom(-1) }, func() bool { return s.zoomIndex > 0 }, nil},
+		{"View", "Link Pane Zoom", "", 0, s.togglePaneZoom, nil, func() bool { return s.paneAt(s.focus).zoom == "" }},
+		{"View", "Zoom In", "=", menuCommandKey, func() { s.zoom(1) }, func() bool { return s.paneZoom(s.focus) < theme.ZoomCount()-1 }, nil},
+		{"View", "Zoom Out", "-", menuCommandKey, func() { s.zoom(-1) }, func() bool { return s.paneZoom(s.focus) > 0 }, nil},
 		{"View", "Larger Images", "", 0, func() { s.scaleImages(1) }, func() bool { return s.imgScaleIndex < theme.ImageScaleCount()-1 }, nil},
 		{"View", "Smaller Images", "", 0, func() { s.scaleImages(-1) }, func() bool { return s.imgScaleIndex > 0 }, nil},
 		tool("Go", "Back", "Back", "[", menuCommandKey, nil),

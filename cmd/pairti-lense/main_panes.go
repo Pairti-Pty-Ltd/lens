@@ -16,15 +16,17 @@ import (
 )
 
 type documentPane struct {
-	active int
-	raw    bool
-	page   *ui.Page
-	editor *ui.Editor
-	frame  *ui.Frame
-	body   *primitives.BoxWidget
-	crumbs *ui.Breadcrumbs
-	tabs   *ui.Tabs
-	scroll state.Signal[float32]
+	zoom     string // Empty when the pane follows workspace zoom.
+	pdfViews map[string]*ui.PDFReview
+	active   int
+	raw      bool
+	page     *ui.Page
+	editor   *ui.Editor
+	frame    *ui.Frame
+	body     *primitives.BoxWidget
+	crumbs   *ui.Breadcrumbs
+	tabs     *ui.Tabs
+	scroll   state.Signal[float32]
 }
 
 func (s *shell) paneAt(id int) *documentPane {
@@ -58,8 +60,9 @@ func (s *shell) initPane(id int) {
 	if p.editor == nil {
 		p.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
 	}
+	p.page.OnTableColumn = func(t *ui.TableSelection, col int) { s.activatePane(id); tableMenu{s, p.page, t, col}.show() }
 	p.page.SetDiagramWorker(s.diagramWorker)
-	look := s.readingPreset.Apply(s.look)
+	look := s.paneTheme(id)
 	p.page.SetTheme(look)
 	p.page.SetReadingWidth(s.readingWidth)
 	p.page.SetImageScale(theme.ImageScaleValue(s.imgScaleIndex))
@@ -85,8 +88,11 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	p.frame = ui.NewFrame(view, p.editor)
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)
+		if v := p.pdfViews[s.docs[p.active].path]; v != nil {
+			p.frame.SetOverlay(v)
+		}
 	}
-	p.body = primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
+	p.body = primitives.Box(primitives.Expanded(p.frame)).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
 	p.crumbs = ui.NewBreadcrumbs(s.workspaceTheme(), func(dir string) { s.activatePane(id); s.revealFolder(dir) })
 	return primitives.Box(p.tabs, p.crumbs, primitives.Expanded(p.body))
 }
@@ -120,6 +126,7 @@ func (s *shell) divide(i int, down bool) {
 		anchor = source.page.Passage()
 	}
 	tree.Find(s.focus).Divide(id, down, false)
+	s.paneAt(id).zoom = source.zoom
 	s.initPane(id)
 	p := s.paneAt(id)
 	p.active = i
@@ -158,6 +165,9 @@ func (s *shell) closePane() {
 	if s.pair != nil {
 		s.pair.Forget(old)
 		s.pair.Changed()
+	}
+	for _, v := range s.paneAt(old).pdfViews {
+		v.Close()
 	}
 	if old != 0 {
 		delete(s.panes, old)

@@ -147,6 +147,7 @@ func TestReadDirKeepsDocumentDirectories(t *testing.T) {
 		}
 	}
 	write(filepath.Join(root, "notes", "a.md"), "# Notes\n")
+	write(filepath.Join(root, "reviews", "archive", "Final.PDF"), "%PDF-1.7")
 	write(filepath.Join(root, "brief", "chapter", "a.typ"), "= Brief\n")
 	write(filepath.Join(root, "src", "pkg", "sub", "main.go"), "package sub\n")
 	write(filepath.Join(root, "web", "main.go"), "package main\n")
@@ -157,8 +158,12 @@ func TestReadDirKeepsDocumentDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := entryNames(got)
-	if !hasName(names, "notes") || !hasName(names, "brief") || hasName(names, "src") || hasName(names, "web") {
+	if !hasName(names, "notes") || !hasName(names, "brief") || !hasName(names, "reviews") || hasName(names, "src") || hasName(names, "web") {
 		t.Fatalf("filtered = %v", names)
+	}
+	pdfs, err := ReadDir(filepath.Join(root, "reviews", "archive"), root, List{})
+	if err != nil || !hasName(entryNames(pdfs), "Final.PDF") {
+		t.Fatalf("filtered PDFs = %v, %v", pdfs, err)
 	}
 	chapter := filepath.Join(root, "brief", "chapter")
 	inside, err := ReadDir(chapter, root, List{})

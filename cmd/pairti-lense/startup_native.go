@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 
 	_ "github.com/gogpu/gg/gpu"
 
@@ -118,15 +117,7 @@ func main() {
 		quarantine(s.sessionPath, err)
 	} else {
 		s.boot = st
-		if st.RestoreTree {
-			s.expanded = map[string]bool{}
-			for _, p := range st.Expanded {
-				p = strings.TrimSpace(p)
-				if p != "" {
-					s.expanded[p] = true
-				}
-			}
-		}
+
 	}
 	s.console = ui.NewConsole()
 	s.initWidgets()
