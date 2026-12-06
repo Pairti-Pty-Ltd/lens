@@ -1055,7 +1055,7 @@ func TestFilesSidebarRemembersMissingProject(t *testing.T) {
 	s := testShell()
 	s.lib = &library.Library{}
 	s.libPath = filepath.Join(base, "library.json")
-	s.add(root)
+	s.openProjectFolder(root)
 	s.openSaved(path, true)
 	s.buf.Insert('x')
 	draft := s.buf.Text()

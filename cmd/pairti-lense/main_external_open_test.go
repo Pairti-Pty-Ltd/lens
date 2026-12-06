@@ -76,3 +76,59 @@ func TestExternalOpenRevealsHiddenFileWithoutChangingProjectFilters(t *testing.T
 	}
 	t.Fatal("external draft is missing from the project tree")
 }
+
+func TestExternalFolderOpenPreservesLibraryTree(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		open func(*shell, string)
+	}{
+		{"Finder", (*shell).openExternalHere},
+		{"OpenPath", (*shell).openPath},
+		{"OpenProjectFolder", (*shell).openProjectFolder},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testShell()
+			closed, open, added := t.TempDir(), t.TempDir(), t.TempDir()
+			for _, root := range []string{closed, open, added} {
+				dir := filepath.Join(root, "notes")
+				if err := os.Mkdir(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				treeNote(t, dir, "draft.md", "# Draft")
+			}
+			s.lib = &library.Library{Paths: []string{closed, open}}
+			s.rescan()
+			s.expanded[closed] = false
+			s.expanded[filepath.Join(open, "notes")] = true
+			tc.open(s, added)
+			if s.expanded[closed] || !s.expanded[open] || !s.expanded[filepath.Join(open, "notes")] || !s.expanded[added] || s.expanded[filepath.Join(added, "notes")] {
+				t.Fatalf("tree after adding folder: %v", s.expanded)
+			}
+			var child, grandchild bool
+			for _, row := range s.items() {
+				if row.ProjectRoot == added {
+					child = child || row.Path == filepath.Join(added, "notes")
+					grandchild = grandchild || row.Path == filepath.Join(added, "notes", "draft.md")
+				}
+			}
+			if !child || grandchild {
+				t.Fatal("new project must show exactly one level")
+			}
+			s.expanded[added] = false
+			tc.open(s, added)
+			if len(s.projects) != 3 || s.expanded[added] {
+				t.Fatal("repeat open changed tree")
+			}
+			s.setFilter("draft")
+			newRoot := t.TempDir()
+			tc.open(s, newRoot)
+			if s.filter != "draft" {
+				t.Fatal("lost active filter")
+			}
+			s.setFilter("")
+			if s.expanded[added] || s.expanded[closed] || !s.expanded[newRoot] || !s.expanded[filepath.Join(open, "notes")] {
+				t.Fatalf("tree after clearing filter: %v", s.expanded)
+			}
+		})
+	}
+}

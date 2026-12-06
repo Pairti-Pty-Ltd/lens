@@ -68,6 +68,15 @@ func (s *shell) initWidgets() {
 	s.foot = state.NewSignal("")
 	s.holdSave = true
 	s.restoreDocs(s.boot)
+	if s.boot.RestoreTree {
+		s.expanded = map[string]bool{}
+		for _, p := range s.boot.Expanded {
+			p = strings.TrimSpace(p)
+			if p != "" {
+				s.expanded[p] = true
+			}
+		}
+	}
 	s.holdSave = false
 	s.act = ui.NewAction(s.pick)
 	s.act.SetTheme(look)
@@ -251,20 +260,36 @@ func (s *shell) rescan() {
 	s.projects = s.projects[:0]
 	s.cache = map[string][]doc.DirEntry{}
 	s.expanded = map[string]bool{}
-	for _, p := range s.lib.Paths {
-		proj := doc.Project{Name: filepath.Base(p), Root: p}
-		if library.Absent(p) {
-			proj.Absent = true
-		} else if entries, err := doc.ReadDir(p, p, s.listOf(p)); err != nil {
-			proj.Absent = true
-		} else {
-			s.cache[p] = entries
-			s.expanded[p] = true
-		}
-		s.projects = append(s.projects, proj)
-	}
+	s.syncProjectList()
 	s.kickIndex()
 	s.syncWatch()
+}
+
+// syncProjectList retains each loaded tree and initializes only new or returning roots.
+func (s *shell) syncProjectList() {
+	known := make(map[string]doc.Project, len(s.projects))
+	for _, project := range s.projects {
+		known[project.Root] = project
+	}
+	projects := make([]doc.Project, 0, len(s.lib.Paths))
+	for _, root := range s.lib.Paths {
+		project, exists := known[root]
+		if !exists || project.Absent {
+			entries, err := s.readDirFn()(root, root, s.listOf(root))
+			project = doc.Project{Name: filepath.Base(root), Root: root, Absent: err != nil}
+			if err == nil {
+				s.cache[root] = entries
+				if !exists {
+					s.expanded[root] = true
+					if s.searchSaved != nil {
+						s.searchSaved[root] = true
+					}
+				}
+			}
+		}
+		projects = append(projects, project)
+	}
+	s.projects = projects
 }
 
 func (s *shell) save() {
@@ -378,7 +403,7 @@ func (s *shell) fileMatch(e doc.DirEntry, q string) bool {
 	return strings.Contains(blob, q)
 }
 
-func (s *shell) add(dir string) {
+func (s *shell) openProjectFolder(dir string) {
 	if dir == "" {
 		return
 	}
@@ -393,14 +418,21 @@ func (s *shell) add(dir string) {
 		return
 	}
 	if err := s.lib.Add(dir); err != nil {
-		s.showMessage(err.Error())
+		s.fileError(err)
 		return
 	}
-	s.chosen = filepath.Clean(dir)
+	s.chosen = dir
+	s.syncProjectList()
+	if s.searchSaved != nil {
+		s.cancelFilterScan()
+		s.startFilterScan()
+	}
+	s.invalidateMenus()
+	s.kickIndex()
+	s.syncWatch()
 	s.save()
-	s.rescan()
 	s.refresh()
-	s.rememberPath(s.chosen)
+	s.rememberPath(dir)
 }
 
 func (s *shell) removeChosen() {
@@ -2098,7 +2130,7 @@ func (s *shell) onTool(name string) {
 		if err != nil {
 			return
 		}
-		s.add(dir)
+		s.openProjectFolder(dir)
 	case "Remove":
 		s.removeChosen()
 	default:

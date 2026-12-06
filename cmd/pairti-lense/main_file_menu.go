@@ -138,11 +138,7 @@ func (s *shell) openPath(path string) {
 		return
 	}
 	if info.IsDir() {
-		s.goToSidebar(ui.SideFiles)
-		s.add(path)
-		if s.side != nil {
-			s.side.Select(path)
-		}
+		s.openProjectFolder(path)
 		return
 	}
 	if !info.Mode().IsRegular() {
