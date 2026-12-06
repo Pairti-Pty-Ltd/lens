@@ -69,8 +69,9 @@ func TestPDFReviewWorkspaceZoom(t *testing.T) {
 	if p.boxes[1].Width() != 1025 || p.first() != 1 || p.scroll != p.boxes[1].Min.Y+p.boxes[1].Height()/2 {
 		t.Fatalf("zoomed page %v, scroll %v", p.boxes[1], p.scroll)
 	}
+	p.Jump(2)
 	p.SetZoom(0, true)
-	if p.boxes[1].Width() != 1168 {
+	if p.first() != 1 || p.boxes[1].Width() != 1168 {
 		t.Fatalf("fit width: %v", p.boxes[1])
 	}
 }

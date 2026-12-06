@@ -170,16 +170,18 @@ func (p *PDFReview) SetZoom(scale float32, fit bool) {
 		return
 	}
 	i := p.first()
-	var offset float32
+	var offset, gap float32
 	if i < len(p.boxes) {
-		offset = (p.scroll - p.boxes[i].Min.Y) / max(1, p.boxes[i].Height())
+		delta := p.scroll - p.boxes[i].Min.Y
+		gap = min(0, delta)
+		offset = max(0, delta) / max(1, p.boxes[i].Height())
 	}
 	p.zoom, p.fitWidth = scale, fit
 	p.width = -1
 	p.pan = 0
 	p.layoutPages()
 	if i < len(p.boxes) {
-		p.scrollTo(p.boxes[i].Min.Y + offset*p.boxes[i].Height())
+		p.scrollTo(p.boxes[i].Min.Y + gap + offset*p.boxes[i].Height())
 	}
 	p.SetNeedsRedraw(true)
 }
