@@ -572,7 +572,7 @@ func (s *shell) saveSession() {
 	}
 	for _, id := range st.Layout.Leaves() {
 		p := s.paneAt(id)
-		v := session.PaneView{Raw: p.raw}
+		v := session.PaneView{Raw: p.raw, Zoom: p.zoom}
 		if p.active >= 0 && p.active < len(s.docs) {
 			v.Path = s.docs[p.active].path
 		}
@@ -636,6 +636,7 @@ func (s *shell) restoreDocs(st session.State) {
 		s.focus = st.Focus
 	}
 	for _, id := range tree.Leaves() {
+		s.paneAt(id).zoom = views[id].Zoom
 		s.initPane(id)
 		p := s.paneAt(id)
 		p.active = max(0, s.indexOf(views[id].Path))

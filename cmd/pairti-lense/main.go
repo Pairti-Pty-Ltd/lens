@@ -855,6 +855,7 @@ func (s *shell) discard() {
 }
 
 func (s *shell) syncAction() {
+	s.syncZoomControl()
 	s.syncNumberButton()
 	if s.act == nil {
 		return
@@ -1368,7 +1369,7 @@ func (s *shell) walk(dir string, p doc.Project, depth int, q string, hits map[st
 		shown++
 	}
 	if q == "" && shown == 0 {
-		out = append(out, ui.Item{Depth: depth, Label: "No Markdown files"})
+		out = append(out, ui.Item{Depth: depth, Label: "No visible files"})
 	}
 	return out
 }
@@ -1893,25 +1894,26 @@ func (s *shell) zoom(dir int) {
 	if s.base.Body < 1 {
 		s.base = theme.WithPairtiType(s.look)
 	}
-	i := s.zoomIndex + dir
+	i := s.paneZoom(s.focus) + dir
 	if i < 0 {
 		i = 0
 	}
 	if i >= theme.ZoomCount() {
 		i = theme.ZoomCount() - 1
 	}
-	s.zoomIndex = i
-	k, fit := theme.ZoomScale(i)
-	if fit {
-		k = s.fitScale()
-	}
-	s.look = s.base.Scale(k)
-	s.applyType()
 	label := theme.ZoomLabel(i)
-	if s.zoomCtl != nil {
-		s.zoomCtl.SetLabel(label)
+	local := s.paneAt(s.focus).zoom != ""
+	if local {
+		s.paneAt(s.focus).zoom = label
+		s.applyPaneType(s.focus)
+		s.saveSession()
+	} else {
+		s.zoomIndex = i
+		s.look = s.zoomTheme(s.focus, i)
+		s.applyType()
 	}
-	if s.themePath != "" {
+	s.syncZoomControl()
+	if !local && s.themePath != "" {
 		if err := theme.WriteZoom(s.themePath, label); err != nil {
 			if s.line3 != nil {
 				s.line3.Set(err.Error())
@@ -1964,9 +1966,9 @@ func (s *shell) applyImageScale() {
 	}
 }
 
-func (s *shell) fitScale() float32 {
+func (s *shell) fitScale(id int) float32 {
 	w := float32(720)
-	if page := s.currentPage(); page != nil && page.Bounds().Width() > 280 {
+	if page := s.paneAt(id).page; page != nil && page.Bounds().Width() > 280 {
 		w = page.Bounds().Width() - 68
 	}
 	body := float32(int(w/36 + 0.5))
@@ -1983,38 +1985,94 @@ func (s *shell) fitScale() float32 {
 	return body / base
 }
 
-func (s *shell) workspaceTheme() theme.Theme { return s.readingPreset.Apply(s.look) }
+func (s *shell) paneZoom(id int) int {
+	if label := s.paneAt(id).zoom; label != "" {
+		return theme.ZoomIndex(label)
+	}
+	return s.zoomIndex
+}
+func (s *shell) zoomTheme(id, index int) theme.Theme {
+	k, fit := theme.ZoomScale(index)
+	if fit {
+		k = s.fitScale(id)
+	}
+	base := s.base
+	if base.Body < 1 {
+		base = theme.WithPairtiType(s.look)
+	}
+	return base.Scale(k)
+}
+func (s *shell) paneTheme(id int) theme.Theme {
+	look := s.look
+	if s.paneAt(id).zoom != "" {
+		look = s.zoomTheme(id, s.paneZoom(id))
+	}
+	return s.readingPreset.Apply(look)
+}
+func (s *shell) syncZoomControl() {
+	if s.zoomCtl != nil {
+		s.zoomCtl.SetLabel(theme.ZoomLabel(s.paneZoom(s.focus)))
+	}
+}
+func (s *shell) togglePaneZoom() {
+	index := s.paneZoom(s.focus)
+	linked := s.paneAt(s.focus).zoom == ""
+	label := ""
+	if linked {
+		label = theme.ZoomLabel(index)
+	}
+	for _, id := range s.layoutTree().Leaves() {
+		s.paneAt(id).zoom = label
+	}
+	if !linked {
+		s.zoomIndex = index
+		s.zoom(0)
+	}
+	s.saveSession()
+	s.syncZoomControl()
+	s.redraw()
+}
+func (s *shell) workspaceTheme() theme.Theme {
+	base := s.base
+	if base.Body < 1 {
+		base = s.look
+	}
+	return s.readingPreset.Apply(base)
+}
 
 func (s *shell) applyType() {
 	if s.cmdLine != nil {
 		s.cmdLine.SetTheme(s.workspaceTheme())
 	}
 	if s.diff != nil {
-		s.diff.view.SetTheme(s.workspaceTheme())
+		s.diff.view.SetTheme(s.readingPreset.Apply(s.look))
 	}
-	look := s.readingPreset.Apply(s.look)
 	for _, id := range s.layoutTree().Leaves() {
-		p := s.paneAt(id)
-		if p.tabs != nil {
-			p.tabs.SetTheme(look)
+		s.applyPaneType(id)
+	}
+}
+func (s *shell) applyPaneType(id int) {
+	look := s.paneTheme(id)
+	p := s.paneAt(id)
+	if p.tabs != nil {
+		p.tabs.SetTheme(s.workspaceTheme())
+	}
+	if p.crumbs != nil {
+		p.crumbs.SetTheme(s.workspaceTheme())
+	}
+	if p.page != nil {
+		p.page.SetTheme(look)
+		for _, view := range p.pdfViews {
+			view.SetTheme(look)
+			view.SetZoom(theme.ZoomScale(s.paneZoom(id)))
 		}
-		if p.crumbs != nil {
-			p.crumbs.SetTheme(look)
-		}
-		if p.page != nil {
-			p.page.SetTheme(look)
-			for _, view := range p.pdfViews {
-				view.SetTheme(look)
-				view.SetZoom(theme.ZoomScale(s.zoomIndex))
-			}
-		}
-		if p.editor != nil {
-			p.editor.SetTheme(look)
-		}
-		if p.body != nil {
-			p.body.Background(widget.Hex(look.Canvas))
-			p.body.SetNeedsRedraw(true)
-		}
+	}
+	if p.editor != nil {
+		p.editor.SetTheme(look)
+	}
+	if p.body != nil {
+		p.body.Background(widget.Hex(look.Canvas))
+		p.body.SetNeedsRedraw(true)
 	}
 }
 
@@ -2403,7 +2461,7 @@ func (s *shell) build() widget.Widget {
 	s.imgScaleCtl.SetLabel(theme.ImageScaleLabel(s.imgScaleIndex))
 	s.zoomCtl = ui.NewZoom(s.zoom)
 	s.zoomCtl.SetTheme(s.workspaceTheme())
-	s.zoomCtl.SetLabel(theme.ZoomLabel(s.zoomIndex))
+	s.syncZoomControl()
 	if s.mode == nil {
 		s.mode = ui.NewViewSegment(s.pick)
 		s.mode.SetTheme(s.workspaceTheme())

@@ -188,7 +188,7 @@ func TestRestoredOpenFolderListsItsNotes(t *testing.T) {
 		if it.Path == note {
 			sawNote = true
 		}
-		if it.Label == "No Markdown files" {
+		if it.Label == "No visible files" {
 			sawEmpty = true
 		}
 	}

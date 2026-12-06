@@ -16,6 +16,7 @@ import (
 )
 
 type documentPane struct {
+	zoom     string // Empty when the pane follows workspace zoom.
 	pdfViews map[string]*ui.PDFReview
 	active   int
 	raw      bool
@@ -59,8 +60,9 @@ func (s *shell) initPane(id int) {
 	if p.editor == nil {
 		p.editor = ui.NewEditor(s.noteEdit, s.saveDoc)
 	}
+	p.page.OnTableColumn = func(t *ui.TableSelection, col int) { s.activatePane(id); tableMenu{s, p.page, t, col}.show() }
 	p.page.SetDiagramWorker(s.diagramWorker)
-	look := s.readingPreset.Apply(s.look)
+	look := s.paneTheme(id)
 	p.page.SetTheme(look)
 	p.page.SetReadingWidth(s.readingWidth)
 	p.page.SetImageScale(theme.ImageScaleValue(s.imgScaleIndex))
@@ -90,7 +92,7 @@ func (s *shell) paneWidget(id int) widget.Widget {
 			p.frame.SetOverlay(v)
 		}
 	}
-	p.body = primitives.Box(primitives.Expanded(p.frame)).PaddingLeft(28).PaddingTop(28).PaddingBottom(28).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
+	p.body = primitives.Box(primitives.Expanded(p.frame)).Background(widget.Hex(s.readingPreset.Apply(s.look).Canvas))
 	p.crumbs = ui.NewBreadcrumbs(s.workspaceTheme(), func(dir string) { s.activatePane(id); s.revealFolder(dir) })
 	return primitives.Box(p.tabs, p.crumbs, primitives.Expanded(p.body))
 }
@@ -124,6 +126,7 @@ func (s *shell) divide(i int, down bool) {
 		anchor = source.page.Passage()
 	}
 	tree.Find(s.focus).Divide(id, down, false)
+	s.paneAt(id).zoom = source.zoom
 	s.initPane(id)
 	p := s.paneAt(id)
 	p.active = i

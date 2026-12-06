@@ -1231,3 +1231,37 @@ func TestNativeWatchIdleBurstRawFormattedAndDroppedRecovery(t *testing.T) {
 		return false
 	})
 }
+
+func TestPaneZoomLinksFocusAndInheritance(t *testing.T) {
+	s := testShell()
+	openNote(t, s, "# Zoom\n")
+	s.base = s.look
+	s.zoomIndex = theme.ZoomIndex("100%")
+	s.zoomCtl = ui.NewZoom(s.zoom)
+	s.divide(0, false)
+	right := s.focus
+	s.togglePaneZoom()
+	s.zoom(1)
+	if s.paneTheme(0).Body != 16 || s.paneTheme(right).Body != 20 {
+		t.Fatal("zoom leaked to peer")
+	}
+	s.activatePane(0)
+	if s.zoomCtl.Label() != "100%" {
+		t.Fatal("toolbar did not follow focus")
+	}
+	s.zoom(-1)
+	s.divide(0, true)
+	if s.zoomCtl.Label() != "75%" {
+		t.Fatal("split did not inherit zoom")
+	}
+	s.activatePane(right)
+	s.togglePaneZoom()
+	for _, id := range s.layoutTree().Leaves() {
+		if s.paneTheme(id).Body != 20 || s.paneAt(id).zoom != "" {
+			t.Fatal("relink lost focused zoom")
+		}
+	}
+	if s.workspaceTheme().Meta != s.base.Meta {
+		t.Fatal("workspace chrome scaled")
+	}
+}

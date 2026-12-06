@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/gogpu/gg/scene"
 	"image"
+	"image/draw"
 	"image/png"
 	"math"
 	"runtime"
@@ -22,8 +24,9 @@ const pdfBar = float32(48)
 
 type pdfTile struct{ page, size int }
 type pdfRaster struct {
-	image image.Image
-	paint func(geometry.Rect)
+	image   image.Image
+	texture *scene.Image
+	paint   func(geometry.Rect)
 }
 type pdfSurface interface {
 	PreparePDFPage(image.Image) func(geometry.Rect)
@@ -144,17 +147,10 @@ func (p *PDFReview) layoutPages() {
 	}
 	p.width = w
 	p.boxes = nil
-	y := float32(12)
-	pageWidth := max(1, w-32)
-	if !p.fitWidth {
-		pageWidth = min(pageWidth, 820)
-	}
+	y := float32(0)
+	pw := max(1, w*p.zoom)
 	for _, page := range p.doc.Pages {
-		ratio := page.Height / page.Width
-		size := int(math.Round(float64(pageWidth*p.zoom) * max(1, ratio)))
-		size = max(1, size)
-		pw := float32(math.Round(float64(size) / max(1, ratio)))
-		ph := float32(math.Round(float64(size) * min(1, ratio)))
+		ph := pw * float32(page.Height/page.Width)
 		p.boxes = append(p.boxes, geometry.NewRect((w-pw)/2, y, pw, ph))
 		y += ph + 12
 	}
@@ -189,7 +185,7 @@ func (p *PDFReview) SetZoom(scale float32, fit bool) {
 func (p *PDFReview) scrollTo(y float32) {
 	limit := float32(0)
 	if n := len(p.boxes); n > 0 {
-		limit = max(0, p.boxes[n-1].Max.Y+12-p.Bounds().Height()+pdfBar)
+		limit = max(0, p.boxes[n-1].Max.Y-p.Bounds().Height()+pdfBar)
 	}
 	p.scroll = max(0, min(limit, y))
 }
@@ -245,7 +241,7 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 	}
 	keyFor := func(i int) pdfTile {
 		r := p.boxes[i]
-		return pdfTile{i + 1, min(2048, int(max(r.Width(), r.Height())*scale))}
+		return pdfTile{i + 1, max(80, min(2048, int(max(r.Width(), r.Height())*scale)))}
 	}
 	for k := range p.cache {
 		if k.page < first-1 || k.page > last+2 || k != keyFor(k.page-1) {
@@ -271,6 +267,21 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 			}
 			if img.paint != nil {
 				img.paint(r)
+			} else if native, ok := c.(interface {
+				Scene() *scene.Scene
+				TransformOffset() geometry.Point
+			}); ok {
+				if img.texture == nil {
+					bounds := img.image.Bounds()
+					rgba, ok := img.image.(*image.RGBA)
+					if !ok {
+						rgba = image.NewRGBA(bounds)
+						draw.Draw(rgba, bounds, img.image, bounds.Min, draw.Src)
+					}
+					img.texture = &scene.Image{Width: bounds.Dx(), Height: bounds.Dy(), Data: rgba.Pix}
+				}
+				at := r.Min.Add(native.TransformOffset())
+				native.Scene().DrawImage(img.texture, scene.NewAffine(r.Width()/float32(img.texture.Width), 0, at.X, 0, r.Height()/float32(img.texture.Height), at.Y))
 			} else {
 				c.DrawImage(img.image, r.Min)
 			}
@@ -322,7 +333,7 @@ func (p *PDFReview) action(label string) {
 			} else {
 				i++
 			}
-			p.scrollTo(p.boxes[min(len(p.boxes)-1, max(0, i))].Min.Y - 12)
+			p.scrollTo(p.boxes[min(len(p.boxes)-1, max(0, i))].Min.Y)
 		}
 	case "Add note":
 		if !p.saving && len(p.boxes) > 0 {
@@ -440,7 +451,7 @@ func (p *PDFReview) Saving() bool { return p.saving }
 func (p *PDFReview) Jump(page int) {
 	p.layoutPages()
 	if page > 0 && page <= len(p.boxes) {
-		p.scrollTo(p.boxes[page-1].Min.Y - 12)
+		p.scrollTo(p.boxes[page-1].Min.Y)
 		p.SetNeedsRedraw(true)
 	}
 }

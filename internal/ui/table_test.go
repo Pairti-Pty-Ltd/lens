@@ -186,3 +186,34 @@ func TestFormattedTableHTMLBreaks(t *testing.T) {
 		t.Fatal("formatted table changed the Markdown source")
 	}
 }
+
+func TestTableViewEditingUsesOriginalRow(t *testing.T) {
+	src := "| Item | Score |\n| --- | --- |\n| First | 10 |\n| Second | 2 |\n"
+	p := NewPage()
+	p.buf = edit.New(src)
+	p.OnTableColumn = func(*TableSelection, int) {}
+	p.SetBlocks(doc.Blocks([]byte(src)))
+	render := func() []rendered { p.lines = p.layoutBlocks(500); return p.lines }
+	rows := render()
+	table := rows[0].tableMenu
+	v := doc.TableView{Groups: [][]doc.TableRule{{{Column: 1, Op: "<", Values: []string{"5"}}}}, Sort: []doc.TableSort{{Column: 1, Numeric: true}}}
+	p.ApplyTableView(table, v)
+	rows = render()
+	if len(rows) < 2 || rows[1].src != 4 || p.buf.Dirty() {
+		t.Fatal("wrong source row or dirtied buffer")
+	}
+	p.openLine = 4
+	p.buf.Place(3, 2)
+	// Simulate a cell change that puts the current row outside the predicate.
+	changed := strings.Replace(src, "Second | 2", "Second | 20", 1)
+	p.SetBlocks(doc.Blocks([]byte(changed)))
+	rows = render()
+	if len(rows) < 2 || rows[1].src != 4 {
+		t.Fatal("edited row disappeared early")
+	}
+	p.openLine = 0
+	rows = render()
+	if rows[0].tableMenu.Visible() != 0 {
+		t.Fatal("finished edit did not reapply filter")
+	}
+}

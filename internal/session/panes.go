@@ -56,6 +56,7 @@ func (p *Pane) Remove(id int) (int, bool) {
 }
 
 type PaneView struct {
+	Zoom   string  `json:"zoom,omitempty"`
 	Raw    bool    `json:"raw,omitempty"`
 	Path   string  `json:"path"`
 	Scroll float32 `json:"scroll,omitempty"`
