@@ -2,7 +2,7 @@
 APP_NAME := Lens
 BINARY := pairti-lense
 BUNDLE_ID := pairti.lens
-VERSION := 0.4.0
+VERSION := 0.4.1
 BUILD := build
 GO_TAGS := -tags nofakecgo
 LIBRARY ?= $(CURDIR)
