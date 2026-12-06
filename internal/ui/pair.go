@@ -272,6 +272,9 @@ func (p *Pair) Event(ctx widget.Context, e event.Event) bool {
 	}
 	if n := p.leaf(pt); n != nil && p.Split() {
 		r := p.boxes[n]
+		if press && pt.Y >= r.Min.Y+tabH && p.OnFocus != nil {
+			p.OnFocus(n.ID)
+		}
 		if grip(r).Contains(pt) && m.MouseType == event.MouseMove {
 			offerTip(ctx, p.theme, "Drag to move pane", grip(r).Translate(screenOrigin(p)))
 			return true

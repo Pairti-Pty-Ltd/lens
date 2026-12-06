@@ -2472,10 +2472,10 @@ func (s *shell) build() widget.Widget {
 	toolbar := primitives.Box(
 		tools,
 		primitives.Expanded(primitives.Box()),
-		s.imgScaleCtl,
-		s.zoomCtl,
 		s.mode,
 		s.act,
+		s.imgScaleCtl,
+		s.zoomCtl,
 		exportBtn,
 		railBtn,
 	).SetDirection(primitives.DirectionHorizontal).Padding(4).Gap(12).Background(widget.Hex(s.look.Surface))

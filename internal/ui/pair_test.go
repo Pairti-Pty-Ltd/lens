@@ -58,3 +58,19 @@ func TestInactiveTabOutline(t *testing.T) {
 		t.Fatalf("inactive outline overlaps active tab or grip: %+v", border)
 	}
 }
+
+func TestPaneFocusOnEmptyBody(t *testing.T) {
+	p := NewPair(NewPage(), NewPage())
+	p.SetSplit(true)
+	uitest.LayoutWidget(p, 800, 420)
+	focus := -1
+	p.OnFocus = func(id int) { focus = id }
+	ctx := uitest.NewMockContext()
+	for _, id := range []int{1, 0} {
+		r := p.boxes[p.Tree.Find(id)]
+		p.Event(ctx, uitest.Click(r.Min.X+20, r.Max.Y-30))
+		if focus != id {
+			t.Fatalf("clicked empty body of pane %d, focused %d", id, focus)
+		}
+	}
+}

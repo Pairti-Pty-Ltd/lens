@@ -931,7 +931,11 @@ func (s *shell) documentColumn() widget.Widget {
 		s.pair.Attach(id, s.paneWidget(id))
 	}
 	s.pair.OnChange = s.saveSession
-	s.pair.OnFocus = s.activatePane
+	s.pair.OnFocus = func(id int) {
+		if id != s.focus {
+			s.activatePane(id)
+		}
+	}
 	s.cmdLine = ui.NewCommandLine()
 	s.cmdLine.SetTheme(s.workspaceTheme())
 	children := []widget.Widget{primitives.Expanded(s.pair)}

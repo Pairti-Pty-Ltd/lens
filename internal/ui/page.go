@@ -13,6 +13,7 @@ import (
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/icon"
 	"github.com/gogpu/ui/widget"
 
 	"pairti-lense/internal/diagram"
@@ -745,7 +746,7 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 		}
 		canvas.PopClip()
 		if ln.tableMenu != nil {
-			drawFace(canvas, "▾", geometry.NewRect(x+col-17, y+cellPadY, 16, 20), 14, rgb(p.theme.Accent), false, p.theme.UIFont)
+			icon.Draw(canvas, icon.Filter, geometry.NewRect(x+col-18, y+cellPadY+2, 16, 16), rgb(p.theme.Accent))
 		}
 		// Keep wiki cells clickable in the whitespace surrounding their text.
 		if i < len(ln.cellLinks) && ln.cellLinks[i] != "" {
