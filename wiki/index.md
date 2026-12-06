@@ -27,7 +27,7 @@ Catalog of all wiki pages for Pairti Lens.
 ## Topics
 - [[Single-Compile Rendering]] (`topics/single-compile-rendering.md`) — Report ownership (`.pairti-reports.json`), project Typst templates, identical PDF preview/download, Pandoc `.docx` export, and publication checks.
 - [[Viewer Verification Plan]] (`topics/viewer-verification-plan.md`) — 13-surface verification matrix separating automated canvas assertions from recorded live-window checks.
-- [[Editor Keymap and Modes]] (`topics/editor-keymap-and-modes.md`) — View/Edit modes, motions, operators, text objects, Visual selections, Ex commands, `Ctrl-W` behavior, and pane splits/navigation.
+- [[Editor Keymap and Modes]] (`topics/editor-keymap-and-modes.md`) — View/Edit modes, Formatted Pandoc grid-table cell editing, motions, operators, text objects, Visual selections, Ex commands, `Ctrl-W` behavior, and pane splits/navigation.
 - [[UI Layout and Surfaces]] (`topics/ui-layout-and-surfaces.md`) — Shared sidebar, tabs, split panes, outline rail, single-line footer, and custom GoGPU surfaces.
 - [[macOS Native Integration]] (`topics/macos-native-integration.md`) — Pure-Go AppKit menus via `goffi`, `OnUpdate` thread ownership, shortcut deduplication, Finder `Open With`, and hierarchical Reports menus.
 - [[macOS Startup Performance]] (`topics/macos-startup-performance.md`) — Native launch-to-first-frame benchmarks, pre-`main` cold-launch overhead, and batched per-directory Git ignore filtering.
