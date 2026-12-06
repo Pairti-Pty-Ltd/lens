@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 
+	"pairti-lense/internal/theme"
 	"pairti-lense/internal/ui"
 )
 
@@ -52,6 +53,7 @@ func (s *shell) loadPDF(id int, d openDoc) {
 			}
 		}
 		v.Show(filepath.Base(d.path), src, release, s.workspaceTheme(), s.promptPDFNote)
+		v.SetZoom(theme.ZoomScale(s.zoomIndex))
 	}
 	if p.frame != nil {
 		p.frame.SetOverlay(v)

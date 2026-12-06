@@ -44,6 +44,7 @@ type PDFReview struct {
 	doc            pdfreview.Document
 	pan, scroll    float32
 	zoom           float32
+	fitWidth       bool
 	cache          map[pdfTile]*pdfRaster
 	jobs           map[pdfTile]context.CancelFunc
 	failed         map[pdfTile]bool
@@ -144,10 +145,14 @@ func (p *PDFReview) layoutPages() {
 	p.width = w
 	p.boxes = nil
 	y := float32(12)
+	pageWidth := max(1, w-32)
+	if !p.fitWidth {
+		pageWidth = min(pageWidth, 820)
+	}
 	for _, page := range p.doc.Pages {
 		ratio := page.Height / page.Width
-		size := int(math.Round(float64(min(max(80, w-32), 820)*p.zoom) * max(1, ratio)))
-		size = min(2048, max(80, size))
+		size := int(math.Round(float64(pageWidth*p.zoom) * max(1, ratio)))
+		size = max(1, size)
 		pw := float32(math.Round(float64(size) / max(1, ratio)))
 		ph := float32(math.Round(float64(size) * min(1, ratio)))
 		p.boxes = append(p.boxes, geometry.NewRect((w-pw)/2, y, pw, ph))
@@ -155,6 +160,30 @@ func (p *PDFReview) layoutPages() {
 	}
 	p.scrollTo(p.scroll)
 }
+
+// SetZoom keeps the top visible passage on the same page as its size changes.
+func (p *PDFReview) SetZoom(scale float32, fit bool) {
+	if fit {
+		scale = 1
+	}
+	if p.zoom == scale && p.fitWidth == fit {
+		return
+	}
+	i := p.first()
+	var offset float32
+	if i < len(p.boxes) {
+		offset = (p.scroll - p.boxes[i].Min.Y) / max(1, p.boxes[i].Height())
+	}
+	p.zoom, p.fitWidth = scale, fit
+	p.width = -1
+	p.pan = 0
+	p.layoutPages()
+	if i < len(p.boxes) {
+		p.scrollTo(p.boxes[i].Min.Y + offset*p.boxes[i].Height())
+	}
+	p.SetNeedsRedraw(true)
+}
+
 func (p *PDFReview) scrollTo(y float32) {
 	limit := float32(0)
 	if n := len(p.boxes); n > 0 {
@@ -257,7 +286,7 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 	if len(p.boxes) > 0 {
 		label += fmt.Sprintf("   %d / %d", first+1, len(p.boxes))
 	}
-	c.DrawText(label, geometry.NewRect(12, 0, max(0, w-340), pdfBar), 14, rgb(p.theme.Ink), true, widget.TextAlignLeft)
+	c.DrawText(label, geometry.NewRect(12, 0, max(0, w-204), pdfBar), 14, rgb(p.theme.Ink), true, widget.TextAlignLeft)
 	if p.status != "" {
 		c.DrawRect(geometry.NewRect(0, h-36, w, 36), rgb(p.theme.Surface))
 		c.DrawText(p.status, geometry.NewRect(12, h-36, w-24, 36), 14, rgb(p.theme.Ink), false, widget.TextAlignLeft)
@@ -275,7 +304,7 @@ func (p *PDFReview) buttons() []pdfButton {
 	for _, v := range []struct {
 		label string
 		width float32
-	}{{"Add note", 80}, {"+", 36}, {"−", 36}, {"Next", 54}, {"Prev", 54}} {
+	}{{"Add note", 80}, {"Next", 54}, {"Prev", 54}} {
 		w -= v.width
 		out = append(out, pdfButton{v.label, geometry.NewRect(w, 0, v.width, pdfBar)})
 	}
@@ -292,18 +321,6 @@ func (p *PDFReview) action(label string) {
 				i++
 			}
 			p.scrollTo(p.boxes[min(len(p.boxes)-1, max(0, i))].Min.Y - 12)
-		}
-	case "+", "−":
-		if i < len(p.boxes) {
-			factor := float32(1.25)
-			if label == "−" {
-				factor = 1 / factor
-			}
-			p.zoom = max(.5, min(2, p.zoom*factor))
-			p.width = 0
-			p.pan = 0
-			p.layoutPages()
-			p.scrollTo(p.boxes[i].Min.Y - 12)
 		}
 	case "Add note":
 		if !p.saving && len(p.boxes) > 0 {

@@ -42,7 +42,7 @@ func SkipName(name string) bool {
 
 // List is how one project wants its tree filtered.
 // The zero value hides dot-leading names, gitignored names, and directories
-// that contain no Markdown or Typst document.
+// that contain no Markdown, Typst, or PDF document.
 type List struct {
 	ShowDot     bool
 	ShowIgnored bool
@@ -80,7 +80,7 @@ func readDir(dir, projectRoot string, list List, show, sniff int) ([]DirEntry, e
 			dirs = append(dirs, DirEntry{Name: name, Abs: abs, Rel: rel, IsDir: true, Title: name})
 			continue
 		}
-		if !IsDocument(name) && !IsSource(name) && !IsPDF(name) {
+		if !IsDocument(name) && !IsSource(name) {
 			continue
 		}
 		files = append(files, DirEntry{Name: name, Abs: abs, Rel: rel, Title: name})

@@ -1973,6 +1973,7 @@ func (s *shell) applyType() {
 			p.page.SetTheme(look)
 			for _, view := range p.pdfViews {
 				view.SetTheme(look)
+				view.SetZoom(theme.ZoomScale(s.zoomIndex))
 			}
 		}
 		if p.editor != nil {

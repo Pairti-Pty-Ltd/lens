@@ -26,9 +26,9 @@ func IsTypst(path string) bool {
 	return strings.HasSuffix(strings.ToLower(filepath.Base(path)), ".typ")
 }
 
-// IsDocument reports a Markdown or Typst file.
+// IsDocument reports a Markdown, Typst, or PDF file.
 func IsDocument(path string) bool {
-	return IsMarkdown(path) || IsTypst(path)
+	return IsMarkdown(path) || IsTypst(path) || IsPDF(path)
 }
 
 // IsSource reports a file the highlighter knows, other than Markdown.
