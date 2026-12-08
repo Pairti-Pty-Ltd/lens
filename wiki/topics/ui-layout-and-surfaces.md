@@ -3,7 +3,7 @@ title: UI Layout and Surfaces
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
 related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-04
+updated: 2026-12-09
 ---
 
 # UI Layout and Surfaces
@@ -40,6 +40,9 @@ updated: 2026-12-04
   - `theme.ReadingPreset` (`internal/theme/reading.go`) provides `Configured` (zero value), `Paper` (warm light), and `HighContrast` (pure black/white dark) presets. `preset.Apply(t)` overrides only semantic color tokens (`Canvas`, `Surface`, `CodeFill`, `Ink`, `Muted`, `Rule`, `Accent`, `String`, `Number`, `Selection`) while preserving the writer's configured typography and zoom.
   - **Pane-only scoping**: `shell.applyType()`, `shell.initPane()`, and `shell.paneWidget()` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_panes.go`) apply `s.readingPreset.Apply(s.look)` only to document panes (`p.page`, `p.editor`, and `p.body` background), keeping workspace chrome (`s.cmdLine`, `s.diff.view`, `p.tabs`, outer pane container) on `s.look`. Switching via **View → Reading Theme · Configured / Paper / High Contrast** (`cmd/pairti-lense/main_menu.go`) updates `s.readingPreset`, calls `s.applyType()`, and redraws.
   - **Automated contrast verification**: `TestReadingPresetContrast` (`internal/theme/reading_test.go`) enforces WCAG contrast ratios across every `(Ink, Muted, Accent, String, Number)` × `(Canvas, Surface, CodeFill)` pair (`>= 4.5:1` for `Paper`, `>= 7.0:1` for `HighContrast`).
+- **Steady split panes and tree reveal on project removal and refocus** (`lens-pxl.15`, `a29278f`):
+  - `shell.removeChosen()` (`cmd/pairti-lense/main.go`) previously tore down `s.layout` into a single `&session.Pane{}`, forgot all `s.pair` leaves, and cleared `s.panes`, collapsing multi-pane workspaces whenever any project was removed. It now delegates to `s.dropDocs(root)` so only the removed project's tabs close while other panes retain their split layout and focus.
+  - `shell.panels()` (`cmd/pairti-lense/main_docs.go`) records `s.shownPath` and calls `s.showFile(s.docPath)` only when the active document changes, preventing `applyFocus()` from re-expanding folders the writer manually collapsed. See [[Library and Projects]].
 
 ## See Also
 - [[GoGPU]]

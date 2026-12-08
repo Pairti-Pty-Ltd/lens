@@ -3,7 +3,7 @@ title: Goldmark and Markdown
 type: entity
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
 related: [entities/pairti-lens.md, entities/library-and-projects.md, entities/lens-editor.md, topics/ui-layout-and-surfaces.md, topics/editor-keymap-and-modes.md]
-updated: 2026-12-06
+updated: 2026-12-09
 ---
 
 # Goldmark and Markdown
@@ -51,6 +51,9 @@ Added in `lens-ckd` and `lens-ry4` for faithful Markdown rendering in `internal/
   - `layoutFlow` (`internal/ui/page.go`) replaced `strings.Fields` + synthetic-space heuristics (`tightPunct`, `stuckTo`) with explicit `gap` (whitespace ` \t`) and `word` (non-whitespace) buffers scanned directly from source spans. Adjacent non-whitespace pieces across span boundaries (e.g. `` (`identifier`) `` or inline code meeting punctuation) accumulate into one `word` and wrap together while keeping each piece's resolved font and color.
   - `Draw` now uses `p.pieceWidth(pc)` directly (removing the separate `p.advance` helper) so layout wrapping and painting always share identical glyph advances across proportional prose and monospace code faces.
   - Regression coverage: `TestInlineCodeSpacing` (`internal/ui/page_test.go`) across paragraphs and blockquotes at 265px/850px and 100%/150% type scale.
+- **Standalone and consecutive HTML `<br>` breaks (`lens-pxl.10`, `e47e12d`)**:
+  - **Goldmark HTML block trap (`internal/doc/render.go`)**: Inline `*ast.RawHTML` `<br>` tags inside a paragraph convert to `Span{Text: "\n"}` via `inlineBreakRE`, but a line containing only `<br>` / `<BR />` triggers Goldmark's HTML block parser, swallowing the break and any immediately following prose lines as raw HTML. Registering `breakParagraph{parser.NewParagraphParser()}` at priority `189` (triggered on `'<'`, matching `breakOnly = regexp.MustCompile("(?i)^(?:<br[ \\t]*/?>[ \\t]*)+$")`) routes break-only lines through the paragraph parser so subsequent prose still parses as inline Markdown.
+  - **Consecutive `<br><br>` blank-line preservation (`internal/ui/page.go`)**: In `Page.layoutFlow`, splitting spans on `"\n"` previously dropped empty visual rows when `cur` was empty. Appending an empty spacer `piece{size: size}` when `len(cur) == 0` before `flush()` preserves vertical spacing for consecutive breaks (verified by `TestFormattedProseHTMLBreaks` in `internal/ui/page_test.go`, including preserving literal `` `<br>` `` inline code).
 
 ## Relationships
 - Parsed blocks are rendered in [[UI Layout and Surfaces]].

@@ -201,3 +201,10 @@ Changed: editor-keymap.md
 ## [2026-12-06T12:52:21+11:00] maintain
 Synced wiki with updated `doc/editor-keymap.md` (added Formatted-view rectangular Pandoc grid-table inline cell editing behavior: click text/padding, `Enter`, `Tab`/`Shift-Tab`, `Esc`, and single-step Undo restoring borders/padding).
 Updated: `wiki/topics/editor-keymap-and-modes.md`, `wiki/entities/lens-editor.md`, `wiki/entities/goldmark-and-markdown.md`, `wiki/index.md`.
+
+
+## [2026-12-09T10:38:00+11:00] learn
+Reviewed 3 closed beads (`lens-pxl.13`, `lens-pxl.10`, `lens-pxl.15`).
+- Wiki-worthy: `lens-pxl.10` (`breakParagraph` priority-189 Goldmark block parser in `internal/doc/render.go` preventing standalone `<br>` lines from triggering HTML block parsing and swallowing following prose, plus empty spacer `piece{size: size}` in `Page.layoutFlow` in `internal/ui/page.go` so consecutive `<br><br>` breaks preserve blank visual rows), `lens-pxl.13` and `lens-pxl.15` (replacing `shell.rescan()` in `openProjectFolder`/`removeChosen`/`newDocIn` with `reloadProjects()` + `syncProjectList()` and scoped `s.cache` invalidation in `cmd/pairti-lense/main.go`, delegating project removal tab cleanup to `s.dropDocs(root)` to preserve split panes, and guarding `s.showFile` with `s.shownPath` in `shell.panels()` in `cmd/pairti-lense/main_docs.go`).
+- Git evidence used: commits `e47e12d` (`internal/doc/render.go`, `internal/ui/page.go`, `internal/ui/page_test.go`), `39ffc68` (`cmd/pairti-lense/main.go`), and `a29278f` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`).
+- Updated: `wiki/entities/goldmark-and-markdown.md`, `wiki/entities/library-and-projects.md`, `wiki/topics/ui-layout-and-surfaces.md`.

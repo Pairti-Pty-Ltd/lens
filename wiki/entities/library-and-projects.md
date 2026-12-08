@@ -3,7 +3,7 @@ title: Library and Projects
 type: entity
 sources: [doc:///concept.md, beads]
 related: [entities/pairti-lens.md, entities/lens-toml.md, entities/goldmark-and-markdown.md, topics/ui-layout-and-surfaces.md, topics/browser-wasm-editor.md, topics/macos-startup-performance.md]
-updated: 2026-12-02
+updated: 2026-12-09
 ---
 
 # Library and Projects
@@ -26,3 +26,8 @@ Use the tree filter for project names, titles, and relative paths. Use body sear
 ## Session Restoration
 - **Apply saved folder tree *after* restoring open tabs (`lens-pxl.8`, `9a9ae57`)**: Opening a tab reveals its ancestor directories, so restoring `s.expanded` from `s.boot.Expanded` (when `s.boot.RestoreTree` is set) *before* `s.restoreDocs(s.boot)` caused collapsed folders with open tabs to re-expand on launch. Restoration now runs in `shell.initWidgets()` (`cmd/pairti-lense/main.go`) immediately after `s.restoreDocs(s.boot)` (under `s.holdSave = true` and before `s.side.SetItems(s.items())`) rather than in `cmd/pairti-lense/startup_native.go`.
 - **Persist folder collapses immediately (`lens-pxl.8`, `9a9ae57`)**: `shell.toggle` (`cmd/pairti-lense/main.go`) calls `s.saveSession()` on both the collapse and expand branches so collapsing a folder writes to `session.json` right away.
+
+## Preserving Tree State Across Library Changes
+- **Incremental project sync instead of `rescan()` (`lens-pxl.13`, `lens-pxl.15`, `39ffc68`, `a29278f`)**: `shell.rescan()` clears `s.cache` and `s.expanded`, resetting all projects to level-1 expansion. `openProjectFolder`, `removeChosen`, and `newDocIn` (`cmd/pairti-lense/main.go`) now call `shell.reloadProjects()`, which uses `syncProjectList()` to retain already-loaded project trees and initialize/expand only newly added or returning roots (mirroring new roots into `s.searchSaved` while a filter scan is active).
+- **Scoped `s.cache` invalidation (`lens-pxl.15`, `a29278f`)**: `removeChosen()` deletes only `s.cache` entries matching `underPath(dir, root)`. `newDocIn(dir)` invalidates `s.cache` for `dir` and its ancestor directories up to the project root because folders without documents are hidden, so creating the first note inside a nested directory can surface previously hidden ancestors.
+- **One-shot tree reveal on focus change (`lens-pxl.15`, `a29278f`)**: `shell.panels()` (`cmd/pairti-lense/main_docs.go`) tracks `s.shownPath` (the last document revealed in the tree) and calls `s.showFile(s.docPath)` only when `s.docPath != s.shownPath`; refocusing an already-active document only updates `s.side.Select(s.docPath)` so folders collapsed by the writer stay closed.
