@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"pairti-lense/internal/library"
+	"pairti-lense/internal/ui"
 )
 
 func TestExternalOpenReturnsToDirtyDraftInNestedProject(t *testing.T) {
@@ -130,5 +131,59 @@ func TestExternalFolderOpenPreservesLibraryTree(t *testing.T) {
 				t.Fatalf("tree after clearing filter: %v", s.expanded)
 			}
 		})
+	}
+}
+
+func TestLibraryChangesPreserveTree(t *testing.T) {
+	s := testShell()
+	closed, open, gone := t.TempDir(), t.TempDir(), t.TempDir()
+	notes := filepath.Join(open, "notes")
+	for _, root := range []string{closed, open, gone} {
+		if err := os.Mkdir(filepath.Join(root, "notes"), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := treeNote(t, notes, "kept.md", "# Kept")
+	other := treeNote(t, notes, "other.md", "# Other")
+	dropped := treeNote(t, filepath.Join(gone, "notes"), "dropped.md", "# Dropped")
+	s.lib = &library.Library{Paths: []string{closed, open, gone}}
+	s.rescan()
+	s.open(kept)
+	s.open(other)
+	s.open(dropped)
+	s.paneAt(1).page = ui.NewPage()
+	s.paneAt(1).editor = ui.NewEditor(nil, nil)
+	s.paneAt(1).frame = ui.NewFrame(s.paneAt(1).page, s.paneAt(1).editor)
+	s.splitDoc(1)
+	s.expanded[closed] = false
+	s.expanded[notes] = true
+	check := func(step string) {
+		t.Helper()
+		if s.expanded[closed] || !s.expanded[open] || !s.expanded[notes] {
+			t.Fatalf("tree after %s: %v", step, s.expanded)
+		}
+	}
+	s.chosen = gone
+	s.removeChosen()
+	check("removing a project")
+	if len(s.projects) != 2 || len(s.docs) != 2 {
+		t.Fatalf("projects = %v, tabs = %d", s.projects, len(s.docs))
+	}
+	if s.layoutTree().First == nil || s.docPath != other.Path {
+		t.Fatalf("removing a project reset the panes: focus %q", s.docPath)
+	}
+	s.newDocIn(notes)
+	check("adding a note")
+	found := false
+	for _, row := range s.items() {
+		found = found || row.Path == filepath.Join(notes, "untitled.md")
+	}
+	if !found {
+		t.Fatal("new note is missing from the tree")
+	}
+	s.expanded[open] = false
+	s.applyFocus()
+	if s.expanded[open] {
+		t.Fatal("refocusing the active note reopened its collapsed project")
 	}
 }

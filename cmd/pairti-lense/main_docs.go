@@ -375,7 +375,13 @@ func (s *shell) panels() {
 		s.railPath = s.docPath
 	}
 	s.fillRail()
-	s.showFile(s.docPath)
+	// Reveal a document once when it becomes active; refocusing it keeps folders the writer closed.
+	if s.docPath != s.shownPath {
+		s.shownPath = s.docPath
+		s.showFile(s.docPath)
+	} else if s.side != nil && s.docPath != "" && s.side.Selected() != s.docPath {
+		s.side.Select(s.docPath)
+	}
 }
 
 // showFile marks path in the tree and opens the folders that hide it.

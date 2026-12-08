@@ -102,6 +102,7 @@ type consolePanel interface {
 
 type shell struct {
 	revealedFolder   string
+	shownPath        string // document last revealed in the tree
 	applyChrome      func(theme.Theme)
 	platformChrome   func(theme.Theme)
 	readingPreset    theme.ReadingPreset
@@ -424,6 +425,14 @@ func (s *shell) openProjectFolder(dir string) {
 		return
 	}
 	s.chosen = dir
+	s.reloadProjects()
+	s.save()
+	s.refresh()
+	s.rememberPath(dir)
+}
+
+// reloadProjects applies a library or file change without resetting the writer's open folders.
+func (s *shell) reloadProjects() {
 	s.syncProjectList()
 	if s.searchSaved != nil {
 		s.cancelFilterScan()
@@ -432,9 +441,6 @@ func (s *shell) openProjectFolder(dir string) {
 	s.invalidateMenus()
 	s.kickIndex()
 	s.syncWatch()
-	s.save()
-	s.refresh()
-	s.rememberPath(dir)
 }
 
 func (s *shell) removeChosen() {
@@ -451,58 +457,15 @@ func (s *shell) removeChosen() {
 	s.lib.Remove(root)
 	s.chosen = ""
 	s.save()
-	s.rescan()
+	for dir := range s.cache {
+		if underPath(dir, root) {
+			delete(s.cache, dir)
+		}
+	}
+	s.reloadProjects()
 	s.refresh()
-	var keep []openDoc
-	for _, d := range s.docs {
-		if d.path == root || strings.HasPrefix(d.path, root+string(filepath.Separator)) {
-			continue
-		}
-		keep = append(keep, d)
-	}
-	s.docs = keep
-	s.syncDocuments()
-	s.active = -1
-	if s.pair != nil {
-		for _, id := range s.layoutTree().Leaves() {
-			s.pair.Forget(id)
-		}
-	}
-	s.layout = &session.Pane{}
-	s.panes = nil
-	s.focus = 0
-	if s.pair != nil {
-		s.pair.Tree = s.layout
-		s.pair.Attach(0, s.paneWidget(0))
-		s.pair.Changed()
-	}
-	if len(s.docs) > 0 {
-		s.active = 0
-		s.loadPane(0)
-		s.applyFocus()
-		return
-	}
-	s.docPath = ""
-	s.buf = nil
-	s.editing = false
-	if s.line1 != nil {
-		s.line1.Set(s.idleLine())
-	}
-	if s.line2 != nil {
-		s.line2.Set("")
-	}
-	s.noteMCP()
-	if s.words != nil {
-		s.words.Set("")
-	}
-	if s.page != nil {
-		s.page.UseBuffer(nil)
-		s.page.SetBlocks(nil)
-	}
-	if s.editor != nil {
-		s.editor.UseBuffer(nil)
-	}
-	s.syncAction()
+	// Close only this project's tabs so the other panes keep their layout and focus.
+	s.dropDocs(root)
 }
 
 func (s *shell) idleLine() string {
@@ -1722,8 +1685,13 @@ func (s *shell) newDocIn(dir string) {
 		s.showMessage(err.Error())
 		return
 	}
+	// Folders without documents are hidden, so the new note can surface its ancestors.
+	root, _, _ := s.placeOf(dir)
 	delete(s.cache, dir)
-	s.rescan()
+	for d := dir; d != root && underPath(d, root); d = filepath.Dir(d) {
+		delete(s.cache, filepath.Dir(d))
+	}
+	s.reloadProjects()
 	s.refresh()
 	s.openPath(path)
 	s.showFile(path)
