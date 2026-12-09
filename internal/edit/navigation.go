@@ -48,6 +48,18 @@ func (m *Modal) submit(b *Buffer, cmd string) Result {
 			return m.lineOp(b, cmd[len(cmd)-1], last-first+1)
 		}
 	}
+	// Vim fills in '<,'> when : is typed from Visual, and a range may be
+	// typed by hand. These commands act on the whole file, so drop it.
+	for _, name := range []string{"wq!", "w!", "x!", "q!", "wq", "w", "q", "x"} {
+		spec, ok := strings.CutSuffix(cmd, name)
+		if !ok || strings.TrimSpace(spec) == "" {
+			continue
+		}
+		if _, _, ok := m.lineRange(b, strings.TrimSpace(spec)); ok {
+			cmd = name
+			break
+		}
+	}
 	if cmd == "$" {
 		b.LastLine()
 		return Result{Moved: true}

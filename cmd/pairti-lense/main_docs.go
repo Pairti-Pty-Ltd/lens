@@ -227,8 +227,13 @@ func (s *shell) runCmd(cmd string) {
 	switch strings.TrimSpace(cmd) {
 	case "w":
 		s.saveDoc()
+	case "w!":
+		s.writeDoc(true)
 	case "wq", "x":
 		s.saveDoc()
+		s.leaveModal()
+	case "wq!", "x!":
+		s.writeDoc(true)
 		s.leaveModal()
 	case "q":
 		if s.buf != nil && s.buf.Dirty() {

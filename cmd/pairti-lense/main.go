@@ -712,6 +712,12 @@ func (s *shell) noteEdit() {
 }
 
 func (s *shell) saveDoc() {
+	s.writeDoc(false)
+}
+
+// writeDoc saves the focused document. force is :w!, which overwrites a file
+// that changed on disk instead of stopping at the conflict.
+func (s *shell) writeDoc(force bool) {
 	if s.docPath == "" || s.buf == nil {
 		return
 	}
@@ -732,7 +738,7 @@ func (s *shell) saveDoc() {
 	if s.watch != nil {
 		s.watch.Observed(s.docPath, watch.File{Text: current})
 	}
-	if current != s.buf.Saved() && current != text {
+	if !force && current != s.buf.Saved() && current != text {
 		s.receiveFile(s.docPath, watch.File{Text: current})
 		return
 	}
