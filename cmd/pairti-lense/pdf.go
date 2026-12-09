@@ -14,7 +14,9 @@ func (s *shell) activePDF() *ui.PDFReview {
 	}
 	return p.pdfViews[s.docs[p.active].path]
 }
-func (s *shell) openPDF(it ui.Item) {
+
+// openViewed opens a PDF or an image in its own tab. Neither has a text buffer.
+func (s *shell) openViewed(it ui.Item) {
 	if s.remote != nil {
 		s.remote.request++
 	}

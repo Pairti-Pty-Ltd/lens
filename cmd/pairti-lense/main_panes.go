@@ -16,17 +16,18 @@ import (
 )
 
 type documentPane struct {
-	zoom     string // Empty when the pane follows workspace zoom.
-	pdfViews map[string]*ui.PDFReview
-	active   int
-	raw      bool
-	page     *ui.Page
-	editor   *ui.Editor
-	frame    *ui.Frame
-	body     *primitives.BoxWidget
-	crumbs   *ui.Breadcrumbs
-	tabs     *ui.Tabs
-	scroll   state.Signal[float32]
+	zoom       string // Empty when the pane follows workspace zoom.
+	pdfViews   map[string]*ui.PDFReview
+	imageViews map[string]*ui.ImageView
+	active     int
+	raw        bool
+	page       *ui.Page
+	editor     *ui.Editor
+	frame      *ui.Frame
+	body       *primitives.BoxWidget
+	crumbs     *ui.Breadcrumbs
+	tabs       *ui.Tabs
+	scroll     state.Signal[float32]
 }
 
 func (s *shell) paneAt(id int) *documentPane {
@@ -96,6 +97,9 @@ func (s *shell) paneWidget(id int) widget.Widget {
 	if p.active >= 0 && p.active < len(s.docs) {
 		p.frame.ShowB(p.raw)
 		if v := p.pdfViews[s.docs[p.active].path]; v != nil {
+			p.frame.SetOverlay(v)
+		}
+		if v := p.imageViews[s.docs[p.active].path]; v != nil {
 			p.frame.SetOverlay(v)
 		}
 	}
@@ -174,6 +178,9 @@ func (s *shell) closePane() {
 		s.pair.Changed()
 	}
 	for _, v := range s.paneAt(old).pdfViews {
+		v.Close()
+	}
+	for _, v := range s.paneAt(old).imageViews {
 		v.Close()
 	}
 	if old != 0 {

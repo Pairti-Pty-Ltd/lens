@@ -201,7 +201,7 @@ function fillMenu(label,panel) {
     }
     action(parent,(item.checked?'✓ ':'') + item.title,item.enabled,()=>invokeMenu(item.group,item.title));
   }
-  if (label==='File') action(panel,'Download Markdown',!!activePath() && !activePath().toLowerCase().endsWith('.pdf'),()=>libraryMode ? download(activePath(),markdownText()) : invokeMenu('File','Save'));
+  if (label==='File') action(panel,'Download Markdown',!!activePath() && !/\.(pdf|png|jpe?g|gif|webp)$/i.test(activePath()),()=>libraryMode ? download(activePath(),markdownText()) : invokeMenu('File','Save'));
 }
 function installMenus() {
   const labels = new Set(menuItems().map(item=>item.group.split('\0')[0]));

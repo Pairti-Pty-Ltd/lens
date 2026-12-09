@@ -36,7 +36,7 @@ func TestReadDirOneLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("entries = %+v", got)
 	}
 	if !got[0].IsDir || got[0].Name != "notes" {
@@ -47,6 +47,9 @@ func TestReadDirOneLevel(t *testing.T) {
 	}
 	if got[2].IsDir || got[2].Title != "Hello" {
 		t.Fatalf("markdown = %+v", got[2])
+	}
+	if got[3].IsDir || got[3].Name != "shot.png" {
+		t.Fatalf("image = %+v", got[3])
 	}
 	for _, e := range got {
 		if strings.Contains(e.Rel, "keep") || strings.Contains(e.Name, "node_modules") {
@@ -222,5 +225,25 @@ func TestReadDirCaps(t *testing.T) {
 	}
 	if len(got) != 3 || !got[2].More {
 		t.Fatalf("capped = %+v", got)
+	}
+}
+
+func TestFolderWithOnlyImagesIsListed(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "figures", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "figures", "deep", "plate.webp"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "readme.md"), []byte("# Hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadDir(root, root, List{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "figures" || !got[0].IsDir {
+		t.Fatalf("entries = %+v", got)
 	}
 }

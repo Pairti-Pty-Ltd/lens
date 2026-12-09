@@ -48,7 +48,7 @@ func (s *shell) menuModal() bool {
 
 func (s *shell) menuCommands() []menuCommand {
 	document := s.editableDocument
-	canSplit := func() bool { return document() || s.activePDF() != nil }
+	canSplit := func() bool { return document() || s.activePDF() != nil || s.activeImage() != nil }
 	split := func() bool { return s.pair != nil && s.pair.Split() }
 	tabs := func() bool { return len(s.docs) > 1 }
 	tool := func(group, title, name, key string, mods uintptr, checked func() bool) menuCommand {

@@ -86,3 +86,19 @@ func TestFenceLanguageHighlights(t *testing.T) {
 		t.Fatalf("rows %+v", rows)
 	}
 }
+
+func TestImageFilesOpenInTheirOwnPane(t *testing.T) {
+	for _, name := range []string{"a.png", "A.PNG", "b.jpg", "b.jpeg", "c.gif", "d.webp", "dir/e.Png"} {
+		if !IsImage(name) || !IsViewed(name) || !IsDocument(name) || IsSource(name) {
+			t.Errorf("%s should be an image", name)
+		}
+	}
+	for _, name := range []string{"a.svg", "a.pdf", "note.md", "png", "a.png.txt", "a.bmp"} {
+		if IsImage(name) {
+			t.Errorf("%s is not an image the pane decodes", name)
+		}
+	}
+	if IsImage("a.pdf") || !IsViewed("a.pdf") || IsViewed("note.md") {
+		t.Fatal("viewed files are PDFs and images only")
+	}
+}

@@ -107,7 +107,7 @@ func (l *library) api(w http.ResponseWriter, r *http.Request) {
 	var names []string
 	var err error
 	if r.URL.Path == "/api/documents" {
-		names, err = l.tracked(r.Context(), path, func(name string) bool { return doc.IsMarkdown(name) || doc.IsPDF(name) })
+		names, err = l.tracked(r.Context(), path, func(name string) bool { return doc.IsMarkdown(name) || doc.IsViewed(name) })
 	} else {
 		names, err = l.documents(r.Context(), path)
 	}
@@ -183,6 +183,7 @@ func (l *library) handler(assets string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/history/{action}", l.history)
 	mux.HandleFunc("GET /api/mentions", l.mentions)
+	mux.HandleFunc("GET /api/image", l.image)
 	mux.HandleFunc("GET /api/pdf", l.pdf)
 	mux.HandleFunc("POST /api/pdf", l.pdf)
 	mux.HandleFunc("GET /api/documents", l.api)

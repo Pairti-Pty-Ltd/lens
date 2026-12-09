@@ -33,6 +33,45 @@ type pdfSurface interface {
 	PDFScale() float32
 }
 
+// rasterScale is the device pixels per logical pixel, so a raster is cut to
+// the size it will be shown at.
+func rasterScale(c widget.Canvas) float32 {
+	if surface, ok := c.(pdfSurface); ok {
+		return surface.PDFScale()
+	}
+	return 1
+}
+
+// paintAt draws the raster into r. A canvas that can keep pixels resident
+// uploads them once and drops the CPU copy.
+func (img *pdfRaster) paintAt(c widget.Canvas, r geometry.Rect) {
+	surface, accelerated := c.(pdfSurface)
+	if accelerated && img.paint == nil {
+		img.paint = surface.PreparePDFPage(img.image)
+		img.image = nil
+	}
+	if img.paint != nil {
+		img.paint(r)
+	} else if native, ok := c.(interface {
+		Scene() *scene.Scene
+		TransformOffset() geometry.Point
+	}); ok {
+		if img.texture == nil {
+			bounds := img.image.Bounds()
+			rgba, ok := img.image.(*image.RGBA)
+			if !ok {
+				rgba = image.NewRGBA(bounds)
+				draw.Draw(rgba, bounds, img.image, bounds.Min, draw.Src)
+			}
+			img.texture = &scene.Image{Width: bounds.Dx(), Height: bounds.Dy(), Data: rgba.Pix}
+		}
+		at := r.Min.Add(native.TransformOffset())
+		native.Scene().DrawImage(img.texture, scene.NewAffine(r.Width()/float32(img.texture.Width), 0, at.X, 0, r.Height()/float32(img.texture.Height), at.Y))
+	} else {
+		c.DrawImage(img.image, r.Min)
+	}
+}
+
 type PDFReview struct {
 	OnActivate, OnNavigation func()
 	widget.WidgetBase
@@ -234,11 +273,7 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 	c.DrawRect(b, rgb(p.theme.CodeFill))
 	first := p.first()
 	last := sort.Search(len(p.boxes), func(i int) bool { return p.boxes[i].Min.Y >= p.scroll+h-pdfBar })
-	surface, accelerated := c.(pdfSurface)
-	scale := float32(1)
-	if accelerated {
-		scale = surface.PDFScale()
-	}
+	scale := rasterScale(c)
 	keyFor := func(i int) pdfTile {
 		r := p.boxes[i]
 		return pdfTile{i + 1, max(80, min(2048, int(max(r.Width(), r.Height())*scale)))}
@@ -261,30 +296,7 @@ func (p *PDFReview) Draw(_ widget.Context, c widget.Canvas) {
 		}
 		k := keyFor(i)
 		if img := p.cache[k]; img != nil {
-			if accelerated && img.paint == nil {
-				img.paint = surface.PreparePDFPage(img.image)
-				img.image = nil
-			}
-			if img.paint != nil {
-				img.paint(r)
-			} else if native, ok := c.(interface {
-				Scene() *scene.Scene
-				TransformOffset() geometry.Point
-			}); ok {
-				if img.texture == nil {
-					bounds := img.image.Bounds()
-					rgba, ok := img.image.(*image.RGBA)
-					if !ok {
-						rgba = image.NewRGBA(bounds)
-						draw.Draw(rgba, bounds, img.image, bounds.Min, draw.Src)
-					}
-					img.texture = &scene.Image{Width: bounds.Dx(), Height: bounds.Dy(), Data: rgba.Pix}
-				}
-				at := r.Min.Add(native.TransformOffset())
-				native.Scene().DrawImage(img.texture, scene.NewAffine(r.Width()/float32(img.texture.Width), 0, at.X, 0, r.Height()/float32(img.texture.Height), at.Y))
-			} else {
-				c.DrawImage(img.image, r.Min)
-			}
+			img.paintAt(c, r)
 		} else {
 			c.DrawRect(r, widget.ColorWhite)
 			p.load(k)

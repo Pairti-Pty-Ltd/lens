@@ -127,7 +127,7 @@ func (s *shell) loadPane(pane int) {
 		return
 	}
 	d := s.docs[idx]
-	if doc.IsPDF(d.path) {
+	if doc.IsViewed(d.path) {
 		p.raw = false
 		if editor != nil {
 			editor.UseBuffer(nil)
@@ -136,7 +136,11 @@ func (s *shell) loadPane(pane int) {
 			page.UseBuffer(nil)
 			page.SetBlocks(nil)
 		}
-		s.loadPDF(pane, d)
+		if doc.IsImage(d.path) {
+			s.loadImage(pane, d)
+		} else {
+			s.loadPDF(pane, d)
+		}
 		return
 	}
 	p.raw = d.editing
@@ -500,6 +504,10 @@ func (s *shell) dropDoc(i int) {
 			v.Close()
 			delete(p.pdfViews, s.docs[i].path)
 		}
+		if v := p.imageViews[s.docs[i].path]; v != nil {
+			v.Close()
+			delete(p.imageViews, s.docs[i].path)
+		}
 	}
 	s.docs = append(s.docs[:i], s.docs[i+1:]...)
 	for _, id := range s.layoutTree().Leaves() {
@@ -793,6 +801,13 @@ func (s *shell) fillRail() {
 	}
 	page := s.currentPage()
 	if page == nil {
+		return
+	}
+	if s.activeImage() != nil {
+		s.rail.SetOutline(nil)
+		s.rail.SetLinks(nil)
+		s.rail.SetPictures(nil)
+		s.rail.SetInfo([]string{fileTitle(s.docPath), s.docRel})
 		return
 	}
 	if pdf := s.activePDF(); pdf != nil {

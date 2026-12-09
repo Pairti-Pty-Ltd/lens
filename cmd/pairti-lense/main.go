@@ -508,8 +508,8 @@ func (s *shell) onItem(it ui.Item) {
 // openReplacing shows the file in the focused tab.
 // A file that is already open is shown. A dirty tab is left in place and the file opens beside it.
 func (s *shell) openReplacing(it ui.Item) {
-	if doc.IsPDF(it.Path) {
-		s.openPDF(it)
+	if doc.IsViewed(it.Path) {
+		s.openViewed(it)
 		return
 	}
 	if s.awaitDocument(it, s.openReplacing) {
@@ -531,7 +531,7 @@ func (s *shell) openReplacing(it ui.Item) {
 		return
 	}
 	s.remember()
-	if doc.IsPDF(s.docs[i].path) || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
+	if doc.IsViewed(s.docs[i].path) || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
 		s.open(it)
 		return
 	}
@@ -630,8 +630,8 @@ func (s *shell) syncWatch() {
 }
 
 func (s *shell) open(it ui.Item) {
-	if doc.IsPDF(it.Path) {
-		s.openPDF(it)
+	if doc.IsViewed(it.Path) {
+		s.openViewed(it)
 		return
 	}
 	if s.awaitDocument(it, s.open) {
@@ -899,6 +899,9 @@ func (s *shell) tick(ctx widget.Context) {
 		for _, review := range s.paneAt(id).pdfViews {
 			review.Pump()
 		}
+		for _, view := range s.paneAt(id).imageViews {
+			view.Pump()
+		}
 	}
 	if s.armFocus {
 		s.armFocus = false
@@ -906,6 +909,8 @@ func (s *shell) tick(ctx widget.Context) {
 			ctx.RequestFocus(s.console)
 		} else if pdf := s.activePDF(); pdf != nil {
 			ctx.RequestFocus(pdf)
+		} else if img := s.activeImage(); img != nil {
+			ctx.RequestFocus(img)
 		} else if s.diff != nil {
 			ctx.RequestFocus(s.diff.scroll)
 		} else if s.editing {
@@ -1473,6 +1478,9 @@ func (s *shell) modeLine() string {
 	if doc.IsPDF(s.docPath) {
 		return "PDF"
 	}
+	if doc.IsImage(s.docPath) {
+		return s.imageLine()
+	}
 	if i := s.focusedIndex(); i >= 0 && s.docs[i].path == s.docPath && s.docs[i].missing {
 		return "Removed from disk"
 	}
@@ -1522,8 +1530,8 @@ func (s *shell) stats(text string) {
 
 func (s *shell) setStats(text string, blocks []doc.Block) {
 	s.lastEditorStats.buffer = nil
-	if doc.IsPDF(s.docPath) {
-		// A PDF pane has no text buffer, so there is nothing to count.
+	if doc.IsViewed(s.docPath) {
+		// A PDF or image pane has no text buffer, so there is nothing to count.
 		if s.words != nil {
 			s.words.Set("")
 		}
@@ -2058,6 +2066,10 @@ func (s *shell) applyPaneType(id int) {
 	if p.page != nil {
 		p.page.SetTheme(look)
 		for _, view := range p.pdfViews {
+			view.SetTheme(look)
+			view.SetZoom(theme.ZoomScale(s.paneZoom(id)))
+		}
+		for _, view := range p.imageViews {
 			view.SetTheme(look)
 			view.SetZoom(theme.ZoomScale(s.paneZoom(id)))
 		}

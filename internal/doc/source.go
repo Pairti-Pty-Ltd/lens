@@ -15,6 +15,20 @@ var lexerHit sync.Map
 // IsPDF identifies a project PDF for the review pane.
 func IsPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
 
+// IsImage reports a picture the image pane can show. The formats are the
+// ones the inline renderer decodes.
+func IsImage(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		return true
+	}
+	return false
+}
+
+// IsViewed reports a file shown by its own pane, a PDF or an image, rather
+// than as text in a buffer.
+func IsViewed(path string) bool { return IsPDF(path) || IsImage(path) }
+
 // IsMarkdown reports a Markdown document. Those stay on the reading path.
 func IsMarkdown(path string) bool {
 	lower := strings.ToLower(filepath.Base(path))
@@ -26,9 +40,9 @@ func IsTypst(path string) bool {
 	return strings.HasSuffix(strings.ToLower(filepath.Base(path)), ".typ")
 }
 
-// IsDocument reports a Markdown, Typst, or PDF file.
+// IsDocument reports a Markdown, Typst, PDF, or image file.
 func IsDocument(path string) bool {
-	return IsMarkdown(path) || IsTypst(path) || IsPDF(path)
+	return IsMarkdown(path) || IsTypst(path) || IsViewed(path)
 }
 
 // IsSource reports a file the highlighter knows, other than Markdown.
