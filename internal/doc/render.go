@@ -442,11 +442,29 @@ func walkText(n ast.Node, start, stop *int) {
 	}
 }
 
-// CountWords is the number of words in the rendered text.
+// CountWords is the number of words in the rendered text. Table cells are
+// counted one by one, so the separators drawn between them are not words.
 func CountWords(blocks []Block) int {
 	n := 0
 	for _, b := range blocks {
-		n += len(strings.Fields(b.Text))
+		n += blockWords(b)
+	}
+	return n
+}
+
+func blockWords(b Block) int {
+	n := 0
+	switch {
+	case len(b.GridRows) > 0:
+		for _, row := range b.GridRows {
+			n += blockWords(row)
+		}
+	case len(b.Cells) > 0:
+		for _, cell := range b.Cells {
+			n += len(strings.Fields(cell))
+		}
+	default:
+		n = len(strings.Fields(b.Text))
 	}
 	return n
 }

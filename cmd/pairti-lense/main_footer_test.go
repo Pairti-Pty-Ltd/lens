@@ -133,3 +133,43 @@ func TestCloseLastDocDetachesPageBuffer(t *testing.T) {
 		t.Fatalf("expected empty outline after closing last doc, got %+v", heads)
 	}
 }
+
+func TestPDFPaneFooterOmitsCounts(t *testing.T) {
+	dir := t.TempDir()
+	md := filepath.Join(dir, "brief.md")
+	if err := os.WriteFile(md, []byte("# Brief\n\nBody text.\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(dir, "plan.pdf")
+	if err := os.WriteFile(pdf, []byte("%PDF-1.7\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &shell{
+		documentPane: documentPane{active: -1},
+		line1:        state.NewSignal(""),
+		line2:        state.NewSignal(""),
+		line3:        state.NewSignal(""),
+		words:        state.NewSignal(""),
+		chars:        state.NewSignal(""),
+		caret:        state.NewSignal(""),
+		foot:         state.NewSignal(""),
+	}
+	s.open(ui.Item{Path: md, Rel: "brief.md", ProjectRoot: dir, ProjectName: "proj"})
+	s.writeFooter()
+	if got := s.foot.Get(); !strings.Contains(got, "words") || !strings.Contains(got, "characters") {
+		t.Fatalf("markdown footer lost its counts: %q", got)
+	}
+
+	s.open(ui.Item{Path: pdf, Rel: "plan.pdf", ProjectRoot: dir, ProjectName: "proj"})
+	s.writeFooter()
+	if got := s.foot.Get(); got != "PDF" {
+		t.Fatalf("pdf footer = %q, want %q", got, "PDF")
+	}
+
+	s.show(s.indexOf(md))
+	s.writeFooter()
+	if got := s.foot.Get(); !strings.Contains(got, "3 words") {
+		t.Fatalf("markdown footer after returning from the pdf = %q", got)
+	}
+}

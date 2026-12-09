@@ -1516,6 +1516,17 @@ func (s *shell) stats(text string) {
 
 func (s *shell) setStats(text string, blocks []doc.Block) {
 	s.lastEditorStats.buffer = nil
+	if doc.IsPDF(s.docPath) {
+		// A PDF pane has no text buffer, so there is nothing to count.
+		if s.words != nil {
+			s.words.Set("")
+		}
+		if s.chars != nil {
+			s.chars.Set("")
+		}
+		s.setCaretStatus()
+		return
+	}
 	n := doc.CountWords(blocks)
 	if s.words != nil {
 		s.words.Set(comma(n) + " words")

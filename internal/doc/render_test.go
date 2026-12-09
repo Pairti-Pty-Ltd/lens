@@ -299,3 +299,21 @@ func TestGridFieldsUseDisplayColumns(t *testing.T) {
 		t.Fatalf("cells %q", cells)
 	}
 }
+
+func TestCountWordsSkipsTableSeparators(t *testing.T) {
+	pipe := []byte("| Plant | Notes |\n| --- | --- |\n| Basil | Needs sun |\n| Mint |  |\n")
+	if got := CountWords(Blocks(pipe)); got != 6 {
+		t.Fatalf("pipe table words = %d, want 6", got)
+	}
+	src, err := os.ReadFile("../../testdata/directory-grid.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Heading 2, header 3, Alder row 13, Birch row 4, closing line 3.
+	if got := CountWords(Blocks(src)); got != 25 {
+		t.Fatalf("grid table words = %d, want 25", got)
+	}
+	if got := CountWords(Blocks([]byte("One | two\n"))); got != 3 {
+		t.Fatalf("prose with a bar = %d, want 3", got)
+	}
+}
