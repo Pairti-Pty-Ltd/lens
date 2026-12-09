@@ -150,7 +150,7 @@ func TestClickRevealsHeadingMarksAndTypes(t *testing.T) {
 	}
 }
 
-func TestClickRevealsRawMarkdownInFixedPitch(t *testing.T) {
+func TestClickRevealsRawMarkdownInBodyType(t *testing.T) {
 	src := "see **secret** here\n"
 	p := NewPage()
 	buf := edit.New(src)
@@ -176,8 +176,9 @@ func TestClickRevealsRawMarkdownInFixedPitch(t *testing.T) {
 			continue
 		}
 		raw = true
-		if tx.Style.FontFamily != theme.Pairti().CodeFont {
-			t.Fatalf("family %q", tx.Style.FontFamily)
+		// The revealed source keeps the paragraph's body face and size.
+		if tx.Style.FontFamily != theme.Pairti().UIFont || tx.Style.FontSize != theme.Pairti().Body {
+			t.Fatalf("family %q size %.1f", tx.Style.FontFamily, tx.Style.FontSize)
 		}
 	}
 	if !raw {

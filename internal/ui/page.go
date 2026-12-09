@@ -104,6 +104,7 @@ type piece struct {
 	depth                              int
 	leftInset, rightInset              float32
 	pad                                float32 // blank advance, for a hanging indent
+	baseline                           bool    // a smaller run that sits on the row's baseline
 	color                              widget.Color
 	family                             string
 	img                                image.Image
@@ -120,6 +121,7 @@ type rendered struct {
 	cardStart, cardEnd       int
 	comment, commentExpanded bool
 	inset                    float32 // horizontal inset from the full content column
+	shift                    float32 // x of the first piece from the text column; negative for a hanging marker
 	pieces                   []piece
 	cells                    []string
 	cellLinks                []string
@@ -555,6 +557,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 			gy := y + baselineShift(p.lineSize(ln), p.theme.Meta)
 			drawFace(canvas, ln.gutter, geometry.NewRect(b.Min.X+ln.inset+readNum, gy, readTag, h), p.theme.Meta, rgb(p.theme.Muted), false, p.theme.UIFont)
 		}
+		x0 += p.rowShift(ln)
 		x := x0
 		if p.buf != nil {
 			if lo, hi, selected := p.buf.Modal.VisualColumns(ln.src - 1); selected {
@@ -594,6 +597,9 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 					canvas.DrawRect(geometry.NewRect(x, y+2, adv, pc.size+2), p.inlineCodeFill())
 				}
 				rect := geometry.NewRect(x+pc.leftInset, y, adv-pc.leftInset-pc.rightInset+1, h)
+				if pc.baseline {
+					rect = rect.Translate(geometry.Pt(0, baselineShift(p.lineSize(ln), pc.size)))
+				}
 				p.drawPiece(canvas, pc, rect)
 				if pc.link != "" {
 					p.hits = append(p.hits, linkHit{url: pc.link, rect: geometry.NewRect(x, y, adv, h)})

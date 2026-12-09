@@ -19,8 +19,8 @@ func (p *Page) mapPipeCells(ln *rendered) {
 			ln.activeCell = cell + 1
 			lines := [][]piece{}
 			th := p.theme
-			for _, chunk := range p.wrapRaw(content, ln.cols[cell]-2*cellPad, th.Code, false, th.CodeFont) {
-				lines = append(lines, []piece{{text: chunk.text, sourceLine: ln.src, sourceCol: start + chunk.col, size: th.Code, family: th.CodeFont, color: rgb(th.Ink)}})
+			for _, chunk := range p.wrapRaw(content, ln.cols[cell]-2*cellPad, th.Body, false, th.UIFont) {
+				lines = append(lines, []piece{{text: chunk.text, sourceLine: ln.src, sourceCol: start + chunk.col, size: th.Body, family: th.UIFont, color: rgb(th.Ink)}})
 			}
 			ln.cellLines[cell] = lines
 			continue

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -54,8 +55,10 @@ func (p *Page) rawRows(n int, kind string, first bool, width float32) []rendered
 	th := p.theme
 	ink := rgb(th.Ink)
 	accent := rgb(th.Accent)
-	size := th.Code
-	family := th.CodeFont
+	// A revealed source line keeps the typography of the block it replaces,
+	// so moving the caret onto a line does not resize its text. Code, HTML
+	// and comments stay in the code face, which is how they render.
+	size, family := sourceLineFace(th, kind)
 	bold := false
 	color := ink
 	if kind == "comment" {
@@ -66,6 +69,9 @@ func (p *Page) rawRows(n int, kind string, first bool, width float32) []rendered
 		family = th.UIFont
 		bold = true
 		color = ink
+	}
+	if lead, contentX, quoted, ok := p.hangingSource(n, kind, text); ok {
+		return p.hangingRows(n, kind, first, width, text, lead, contentX, quoted, size, family, color)
 	}
 	chunks := p.wrapRaw(text, width, size, bold, family)
 	var out []rendered
@@ -96,7 +102,7 @@ func (p *Page) rawRows(n int, kind string, first bool, width float32) []rendered
 				ln.fill = rgb(th.CodeFill)
 			}
 			if i == 0 && first {
-				ln.before = 8
+				ln.before = sourceLineBefore(kind)
 			}
 		}
 		out = append(out, ln)
@@ -149,6 +155,138 @@ func (p *Page) wrapRaw(text string, width, size float32, bold bool, family strin
 		i = end
 	}
 	return out
+}
+
+// sourceLineFace is the size and family of a source line revealed in the
+// Formatted view. Prose blocks (paragraphs, lists, quotes, footnotes,
+// alerts, front matter and table rows) use the body face and size, the same
+// as their rendered form. Headings use their heading size. Code, HTML and
+// comments use the code face and size.
+func sourceLineFace(th theme.Theme, kind string) (float32, string) {
+	switch {
+	case doc.IsHeading(kind):
+		return headingSize(th, kind), th.UIFont
+	case kind == "code" || kind == "html" || kind == "comment":
+		return th.Code, th.CodeFont
+	}
+	return th.Body, th.UIFont
+}
+
+// sourceLineBefore is the space above the first row of a revealed block. It
+// matches the rendered block (see layoutOne) so the line does not move.
+func sourceLineBefore(kind string) float32 {
+	switch kind {
+	case "p", "front":
+		return 4
+	case "li", "quote", "fn", "alert":
+		return 2
+	}
+	return 8
+}
+
+// Source markers that the Formatted view draws as a hanging list number,
+// bullet, checkbox, quote bar or footnote label. A revealed line keeps them in
+// front of the content so the content stays where it was drawn.
+var (
+	listLead  = regexp.MustCompile(`^[ \t]*(?:>[ \t]?)*[ \t]*(?:(?:[-+*]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?(?:[ \t]+|$))?`)
+	quoteLead = regexp.MustCompile(`^[ \t]*(?:>[ \t]?)*[ \t]*`)
+	noteLead  = regexp.MustCompile(`^[ \t]*(?:>[ \t]?)*[ \t]*(?:\[\^[^\]]+\]:[ \t]*)?`)
+)
+
+// hangingSource finds the source marker of a revealed prose line and the x,
+// relative to the text column, where the rendered block starts its content.
+// lead is a byte offset into text.
+func (p *Page) hangingSource(n int, kind, text string) (lead int, contentX float32, quoted, ok bool) {
+	if p.buf == nil {
+		return 0, 0, false, false
+	}
+	var b doc.Block
+	found := false
+	for _, blk := range p.blocks {
+		end := blk.Line + max(1, blk.Lines) - 1
+		if blk.Kind == kind && blk.Line > 0 && n >= blk.Line && n <= end {
+			b, found = blk, true
+			break
+		}
+	}
+	if !found {
+		return 0, 0, false, false
+	}
+	re := quoteLead
+	switch kind {
+	case "li":
+		if n == b.Line {
+			re = listLead
+		}
+	case "fn":
+		if n == b.Line {
+			re = noteLead
+		}
+	case "quote", "alert":
+	default:
+		return 0, 0, false, false
+	}
+	lead = len(re.FindString(text))
+	if kind != "quote" {
+		contentX = p.piecesWidth(p.linePrefix(b, p.theme.Body, rgb(p.theme.Muted), p.theme.UIFont))
+	}
+	return lead, contentX, b.QuoteLine != 0, lead > 0 || contentX > 0
+}
+
+// hangingRows lays out a revealed source line with its marker hanging in
+// front of the content column. The first row starts left of contentX by the
+// marker's width. Wrapped rows start at contentX, as the rendered block does.
+// When the gutter is too narrow for the marker, the marker alone is drawn
+// smaller (down to half size) so the content still keeps its place.
+func (p *Page) hangingRows(n int, kind string, first bool, width float32, text string, lead int, contentX float32, quoted bool, size float32, family string, color widget.Color) []rendered {
+	prefix, body := text[:lead], text[lead:]
+	marker := piece{text: prefix, size: size, color: rgb(p.theme.Muted), family: family, baseline: true}
+	fit := contentX + p.hangRoom(0, quoted)
+	for marker.size > 1 && marker.size-1 >= size/2 && p.pieceWidth(marker) > fit {
+		marker.size--
+	}
+	skip := utf8.RuneCountInString(prefix)
+	chunks := p.wrapRaw(body, max(48, width-contentX), size, false, family)
+	out := make([]rendered, len(chunks))
+	for i, ch := range chunks {
+		ln := rendered{src: n, col: skip + ch.col, shift: contentX}
+		ln.pieces = []piece{{text: ch.text, size: size, color: color, family: family}}
+		if i == 0 {
+			ln.num, ln.col = n, 0
+			if prefix != "" {
+				ln.pieces = append([]piece{marker}, ln.pieces...)
+				ln.shift = contentX - p.pieceWidth(marker)
+			}
+			if first {
+				ln.before = sourceLineBefore(kind)
+			}
+		}
+		out[i] = ln
+	}
+	return out
+}
+
+// hangRoom is how far a hanging marker may reach left of the text column:
+// into the gutter, but not over the line numbers.
+func (p *Page) hangRoom(inset float32, quoted bool) float32 {
+	room := p.gutterWidth() - 2
+	if p.lineNumbers {
+		// Line numbers end 8 px before readNum; keep a 4 px gap after them.
+		room = readGutter - (readNum - 8) - 4
+	}
+	room += inset
+	if quoted {
+		room += quotePad
+	}
+	return max(0, room)
+}
+
+// rowShift is the row's horizontal offset from the text column.
+func (p *Page) rowShift(ln rendered) float32 {
+	if ln.shift >= 0 {
+		return ln.shift
+	}
+	return max(ln.shift, -p.hangRoom(ln.inset, ln.quoteLine != 0))
 }
 
 func headingSize(th theme.Theme, kind string) float32 {
@@ -372,7 +510,7 @@ func (p *Page) pointSource(at geometry.Point) (int, int) {
 		line = ln.num
 	}
 	col := ln.col
-	dx := at.X - p.Bounds().Min.X - p.gutterWidth() - ln.inset - ln.textInset()
+	dx := at.X - p.Bounds().Min.X - p.gutterWidth() - ln.inset - ln.textInset() - p.rowShift(ln)
 	pieces := ln.pieces
 	if ln.gridCell || len(ln.pipeCells) > 0 {
 		cell := 0
