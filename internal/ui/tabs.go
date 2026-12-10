@@ -13,12 +13,16 @@ const (
 	tabPad    = float32(8)
 	tabGap    = float32(6)
 	tabCloseW = float32(20)
+	// tabDotW is the room the updated-from-disk dot takes left of the close mark.
+	tabDotW = float32(12)
 )
 
 // Tab is one open document in the tab bar.
 type Tab struct {
 	Label string
 	Dirty bool
+	// Updated marks a document an outside change reached while it was hidden.
+	Updated bool
 }
 
 // Tabs draws the open documents. A drag that ends on the right of the bar
@@ -70,6 +74,9 @@ func (t *Tabs) Set(items []Tab, active, side int) {
 	t.MarkNeedsLayout()
 	t.SetNeedsRedraw(true)
 }
+
+// Items are the tabs last set.
+func (t *Tabs) Items() []Tab { return t.items }
 
 // Layout sizes one row. Tabs share the width.
 func (t *Tabs) Layout(_ widget.Context, c geometry.Constraints) geometry.Size {
@@ -137,12 +144,18 @@ func (t *Tabs) Draw(_ widget.Context, canvas widget.Canvas) {
 			label = "● " + label
 		}
 		textW := tabLabelWidth(w)
+		if tab.Updated {
+			textW = max(0, textW-tabDotW)
+		}
 		label = fitMeasured(canvas, label, textW, t.theme.Meta, t.theme.UIFont, color)
 		textBox := geometry.NewRect(x+tabPad, b.Min.Y, textW, tabH)
 		canvas.PushClip(textBox)
 		drawFace(canvas, label, geometry.NewRect(textBox.Min.X, b.Min.Y+4, textW, 20), t.theme.Meta, color, false, t.theme.UIFont)
 		canvas.PopClip()
 		drawFace(canvas, "×", geometry.NewRect(x+w-tabCloseW, b.Min.Y+4, tabCloseW, 20), t.theme.Meta, muted, false, t.theme.UIFont)
+		if tab.Updated {
+			canvas.DrawRoundRect(geometry.NewRect(x+w-tabCloseW-tabDotW+2, b.Min.Y+tabH/2-3, 6, 6), accent, 3)
+		}
 		x += w
 	}
 

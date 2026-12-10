@@ -41,6 +41,7 @@ const (
 // Page is the rendered Markdown. The first heading is the document title,
 // so the caller does not paint that title again above the page.
 type Page struct {
+	glow          *Glow // outside change fading out
 	grid          *gridEdit
 	OnApplyTable  func(*TableSelection, geometry.Rect)
 	OnTableColumn func(*TableSelection, int, geometry.Rect)
@@ -627,6 +628,7 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 	}
 	p.drawPinnedHeader(canvas, first, viewTop, viewBottom)
+	p.drawGlow(canvas, left, width, first, last, viewTop, viewBottom)
 }
 
 func (p *Page) drawDisclosure(canvas widget.Canvas, x, y, h float32, label string, expanded bool) {

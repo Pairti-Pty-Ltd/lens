@@ -29,6 +29,9 @@ import (
 
 const webRoot = "/Library"
 
+// debugHooks is set by the lensdebug build tag; release builds leave it nil.
+var debugHooks func(*shell)
+
 func main() {
 	page := js.Global()
 	look := theme.Pairti()
@@ -83,6 +86,9 @@ func main() {
 		return cancelClose
 	}
 	s.initWidgets()
+	if debugHooks != nil {
+		debugHooks(s)
+	}
 	window.SetRoot(ui.NewPulse(s.build(), s.tick))
 
 	var names []string

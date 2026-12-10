@@ -124,6 +124,7 @@ func (s *shell) loadPane(pane int) {
 		if frame != nil {
 			frame.ShowB(false)
 		}
+		s.showGlow(pane)
 		return
 	}
 	d := s.docs[idx]
@@ -141,6 +142,7 @@ func (s *shell) loadPane(pane int) {
 		} else {
 			s.loadPDF(pane, d)
 		}
+		s.showGlow(pane)
 		return
 	}
 	p.raw = d.editing
@@ -160,6 +162,7 @@ func (s *shell) loadPane(pane int) {
 			page.Reopen(d.buf.CaretLine() + 1)
 		}
 	}
+	s.showGlow(pane)
 }
 
 func (s *shell) notePage(pane int) {
@@ -776,7 +779,7 @@ func (s *shell) syncTabs() {
 		if i == focus && s.buf != nil {
 			dirty = s.buf.Dirty()
 		}
-		items[i] = ui.Tab{Label: fileTitle(d.path), Dirty: dirty}
+		items[i] = ui.Tab{Label: fileTitle(d.path), Dirty: dirty, Updated: d.glow != nil && !d.glow.Armed()}
 	}
 	for _, id := range s.layoutTree().Leaves() {
 		p := s.paneAt(id)
@@ -1089,6 +1092,9 @@ func (s *shell) receiveFile(path string, file watch.File) bool {
 			s.line3.Set(s.modeLine())
 			s.syncAction()
 		}
+		return true
+	}
+	if s.liveMerge(i, file.Text) {
 		return true
 	}
 	if focused {

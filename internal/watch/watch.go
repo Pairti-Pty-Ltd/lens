@@ -61,6 +61,9 @@ type Watch struct {
 	mu                sync.Mutex
 	files             map[string]*fileState
 	cleanToFile       map[string]string
+	targets           map[string]string      // open path -> resolved symlink target, when different
+	folders           map[string]os.FileInfo // open path -> its folder when subscribed
+	rewatchDocs       bool
 	pendingDocs       map[string]bool
 	docsChanged       bool
 	reconcileAllDocs  bool
@@ -96,6 +99,8 @@ func New(wake func()) *Watch {
 	w := &Watch{
 		files:          make(map[string]*fileState),
 		cleanToFile:    make(map[string]string),
+		targets:        make(map[string]string),
+		folders:        make(map[string]os.FileInfo),
 		pendingDocs:    make(map[string]bool),
 		roots:          make(map[string]bool),
 		newRoots:       make(map[string]bool),
@@ -182,6 +187,8 @@ func (w *Watch) Documents(saved map[string]string) {
 		if _, ok := saved[path]; !ok {
 			delete(w.files, path)
 			delete(w.cleanToFile, filepath.Clean(path))
+			w.forgetTargetLocked(path)
+			delete(w.folders, path)
 			delete(w.changes.Files, path)
 			delete(w.pendingDocs, path)
 			changed = true
@@ -191,6 +198,7 @@ func (w *Watch) Documents(saved map[string]string) {
 		if w.files[path] == nil {
 			w.files[path] = &fileState{reported: File{Text: text}}
 			w.cleanToFile[filepath.Clean(path)] = path
+			w.noteTargetLocked(path)
 			w.pendingDocs[path] = true
 			changed = true
 		}
@@ -296,6 +304,8 @@ func (w *Watch) docLoop() {
 			w.mu.Lock()
 			changed := w.docsChanged
 			w.docsChanged = false
+			rewatch := w.rewatchDocs
+			w.rewatchDocs = false
 			all := w.reconcileAllDocs
 			w.reconcileAllDocs = false
 			pending := w.pendingDocs
@@ -304,12 +314,21 @@ func (w *Watch) docLoop() {
 			for p := range w.files {
 				allPaths = append(allPaths, p)
 			}
+			watched := slices.Clone(allPaths)
+			for _, target := range w.targets {
+				watched = append(watched, target)
+			}
 			w.mu.Unlock()
 
 			// Subscribe before initial reconciliation so startup edits are observed.
-			if changed {
-				slices.Sort(allPaths)
-				w.docWatcher.Set(allPaths)
+			if rewatch {
+				// A folder holding an open document was replaced. Drop the
+				// watches that followed the old folder and take new ones.
+				w.docWatcher.Set(nil)
+			}
+			if changed || rewatch {
+				slices.Sort(watched)
+				w.docWatcher.Set(watched)
 			}
 			var targets []string
 			if all {
@@ -389,6 +408,65 @@ func (w *Watch) reconcileDocs(paths []string, retries map[string]int) {
 	if changed && w.wake != nil {
 		w.wake()
 	}
+}
+
+// noteTargetLocked remembers where a symlinked document points, so a write
+// to the target is seen, and the folder the document sits in, so a replaced
+// folder is noticed. w.mu is held.
+func (w *Watch) noteTargetLocked(path string) {
+	w.forgetTargetLocked(path)
+	if real, err := filepath.EvalSymlinks(path); err == nil && filepath.Clean(real) != filepath.Clean(path) {
+		w.targets[path] = filepath.Clean(real)
+		w.cleanToFile[filepath.Clean(real)] = path
+	}
+	if fi, err := os.Stat(filepath.Dir(path)); err == nil {
+		w.folders[path] = fi
+	}
+}
+
+func (w *Watch) forgetTargetLocked(path string) {
+	if old, ok := w.targets[path]; ok {
+		if w.cleanToFile[old] == path {
+			delete(w.cleanToFile, old)
+		}
+		delete(w.targets, path)
+	}
+}
+
+// checkFolders looks at open documents under directories whose entries
+// changed. When a document's folder is a different folder now, or its
+// symlink points elsewhere, the document watch is renewed and the document
+// read again. It reports whether any folder was replaced.
+func (w *Watch) checkFolders(dirs []string) bool {
+	w.mu.Lock()
+	replaced := false
+	for path := range w.files {
+		under := false
+		for _, dir := range dirs {
+			if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+				under = true
+				break
+			}
+		}
+		if !under {
+			continue
+		}
+		oldTarget, oldFolder := w.targets[path], w.folders[path]
+		w.noteTargetLocked(path)
+		now := w.folders[path]
+		folderMoved := oldFolder != nil && (now == nil || !os.SameFile(oldFolder, now))
+		if folderMoved || w.targets[path] != oldTarget {
+			w.rewatchDocs = true
+			w.pendingDocs[path] = true
+			replaced = replaced || folderMoved
+		}
+	}
+	signal := w.rewatchDocs
+	w.mu.Unlock()
+	if signal {
+		w.signalDocSync()
+	}
+	return replaced
 }
 
 func (w *Watch) treeLoop() {
@@ -554,6 +632,11 @@ func (w *Watch) treeLoop() {
 				checkRoots(roots, dirs, dirs, false)
 			} else if len(dirs) > 0 {
 				w.recordTreeChanges(dirs, nil, false)
+			}
+			if w.checkFolders(batch.Dirs) {
+				// The project root itself may be the replaced folder.
+				lastExisting = nil
+				syncWatches(roots)
 			}
 
 		case batch := <-w.missingBatchCh:

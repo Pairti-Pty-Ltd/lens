@@ -23,6 +23,7 @@ const (
 // Editor draws a buffer and applies key events while it is focused.
 type Editor struct {
 	widget.WidgetBase
+	glow        *Glow // outside change fading out
 	lineNumbers bool
 	buf         *edit.Buffer
 	scroll      float32
@@ -217,6 +218,7 @@ func (e *Editor) Draw(_ widget.Context, canvas widget.Canvas) {
 			drawModalCaret(canvas, geometry.NewRect(cx, y+2, cw, lineH-4), rgb(e.theme.Accent), e.buf.Modal.Mode != edit.ModeEdit)
 		}
 	}
+	e.drawGlow(canvas, rows, x)
 	canvas.PopClip()
 }
 

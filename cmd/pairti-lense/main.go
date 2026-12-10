@@ -194,6 +194,7 @@ type shell struct {
 
 	armFocus      bool
 	wake          func()
+	now           func() time.Time // glow clock; nil is the wall clock
 	railPath      string
 	agent         *agent.Hub
 	mcpSrv        *http.Server
@@ -255,6 +256,7 @@ type openDoc struct {
 	editing            bool
 	pending            *string
 	missing            bool
+	glow               *ui.Glow // outside change still to show or fading
 }
 
 func (s *shell) rescan() {
@@ -740,7 +742,11 @@ func (s *shell) writeDoc(force bool) {
 	}
 	if !force && current != s.buf.Saved() && current != text {
 		s.receiveFile(s.docPath, watch.File{Text: current})
-		return
+		if s.pendingDisk() != nil || s.buf == nil || s.buf.Saved() != current {
+			return
+		}
+		// The outside change merged into the draft. Save the result.
+		text = s.buf.Text()
 	}
 	if current != text {
 		if err := edit.ReplaceChecked(s.docPath, current, text); err != nil {
@@ -936,6 +942,9 @@ func (s *shell) tick(ctx widget.Context) {
 		edited = true
 	}
 	if s.drainAgent() {
+		edited = true
+	}
+	if s.pumpGlows(ctx) {
 		edited = true
 	}
 	if s.watch != nil {
