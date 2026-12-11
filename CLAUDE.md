@@ -4,7 +4,7 @@ Guidance for people and coding agents working in this repository. Do not push un
 
 ## Build and test
 
-macOS is the documented platform. You need Go 1.27.4 or later and Make.
+macOS is the documented platform. You need Go 1.27.5 or later and Make.
 
 ```sh
 make binary

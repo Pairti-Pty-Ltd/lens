@@ -22,7 +22,7 @@ Read and publish the Markdown that you, your editors, and your agents maintain i
 
 ## Requirements
 
-macOS is the documented platform. A build from source needs Go 1.27.4 or later and Make.
+macOS is the documented platform. A build from source needs Go 1.27.5 or later and Make.
 
 The macOS app bundles all three tools below. Packaging verifies the downloaded archives. Installed apps can export and preview offline, including after you move Lens.app. Standalone development builds can download Typst and Pandoc and require a locally available pdftoppm for preview.
 
@@ -50,7 +50,7 @@ If Homebrew prompts for tap trust, run `brew trust --cask pairti-pty-ltd/tap/pai
 
 ## Build and run on macOS
 
-From the repository root, with Go 1.27.4 or later and Make installed:
+From the repository root, with Go 1.27.5 or later and Make installed:
 
 ```sh
 make binary
@@ -88,7 +88,7 @@ If a standalone document window receives the request, it adds the folder to its 
 
 ## Serve Lens in a browser
 
-From the repository root, with Go 1.27.4, Make and Git installed, run:
+From the repository root, with Go 1.27.5, Make and Git installed, run:
 
 ```sh
 make wasm-serve

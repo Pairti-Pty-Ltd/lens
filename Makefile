@@ -28,9 +28,9 @@ help:
 	@printf '  Spotlight name: $(APP_NAME)\n'
 	@printf '  Installed at:   $(DEST)\n\n'
 
-# gg v0.52.6 can place glyphs on four textures. Apply the native multi-page
+# gg v0.52.9 can place glyphs on four textures. Apply the native multi-page
 # draw fix to a private copy until the pinned release includes it.
-GG_PATCH := patches/gg-v0.52.6-glyph-pages.patch
+GG_PATCH := patches/gg-v0.52.9-glyph-pages.patch
 GG_WORK := $(abspath $(BUILD)/renderer-$(shell cat $(GG_PATCH) patches/prepare-renderer.py go.mod | shasum -a 256 | cut -c1-16)/go.work)
 
 binary test: export GOWORK := $(GG_WORK)
