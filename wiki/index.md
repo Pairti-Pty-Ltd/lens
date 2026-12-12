@@ -30,6 +30,7 @@ Catalog of all wiki pages for Pairti Lens.
 - [[Editor Keymap and Modes]] (`topics/editor-keymap-and-modes.md`) — View/Edit modes, Formatted Pandoc grid-table cell editing, motions, operators, text objects, Visual selections, Ex commands, `Ctrl-W` behavior, and pane splits/navigation.
 - [[UI Layout and Surfaces]] (`topics/ui-layout-and-surfaces.md`) — Shared sidebar, tabs, split panes, outline rail, single-line footer, and custom GoGPU surfaces.
 - [[macOS Native Integration]] (`topics/macos-native-integration.md`) — Pure-Go AppKit menus via `goffi`, `OnUpdate` thread ownership, shortcut deduplication, Finder `Open With`, and hierarchical Reports menus.
+- [[Editor and publishing performance]] (`topics/editor-performance.md`) — Desktop and WASM baselines, profiling commands, optimisation rounds and measured limits.
 - [[macOS Startup Performance]] (`topics/macos-startup-performance.md`) — Native launch-to-first-frame benchmarks, pre-`main` cold-launch overhead, and batched per-directory Git ignore filtering.
 - [[MCP Client Setup]] (`topics/mcp-client-setup.md`) — Connecting macOS CLI clients (Codex CLI, Claude Code, Grok Build CLI), local bots, and cloud-hosted clients (Claude.ai, ChatGPT) to Lens's loopback streamable HTTP MCP endpoint.
 - [[Browser WASM Editor]] (`topics/browser-wasm-editor.md`) — Shared `GOOS=js GOARCH=wasm` Lens shell (`cmd/pairti-lense`), Git-backed library server (`cmd/lens-library`), tracked history/diffs, confined server-side report publishing/preview, Canvas2D paint overlay, and browser-vs-desktop boundaries.

@@ -65,6 +65,18 @@ func (r locatedRule) Open(parent ast.Node, reader text.Reader, pc parser.Context
 func Blocks(src []byte) []Block {
 	reader := text.NewReader(src)
 	node := markdown.Parser().Parse(reader)
+	// Source coordinates for large notes are queried once per block and again
+	// for table cells and footnotes. Index the original Goldmark byte offsets
+	// once per parse. Nested parses have their own document and source.
+	if len(src) >= 32<<10 {
+		var newlines []int
+		for i, c := range src {
+			if c == '\n' {
+				newlines = append(newlines, i)
+			}
+		}
+		node.SetAttributeString("lensNewlines", newlines)
+	}
 	blocks := renderChildren(node, src, 0)
 	body, n, ok := frontMatter(src)
 	if !ok {
@@ -384,6 +396,18 @@ func placed(b Block, n ast.Node, src []byte) Block {
 	return b
 }
 
+func lineAtOffset(n ast.Node, src []byte, offset int) int {
+	if len(src) >= 32<<10 && n.Parent() != nil {
+		if root := n.OwnerDocument(); root != nil {
+			if v, ok := root.AttributeString("lensNewlines"); ok {
+				i, _ := slices.BinarySearch(v.([]int), offset)
+				return i + 1
+			}
+		}
+	}
+	return bytes.Count(src[:offset], []byte("\n")) + 1
+}
+
 // sourceLine is the 1-based line of the node's first source segment,
 // and how many source lines it covers. Table rows keep their text on
 // inline segments, not on Lines(), so those are walked.
@@ -400,7 +424,7 @@ func sourceLine(n ast.Node, src []byte) (line, nlines int) {
 		if start > len(src) {
 			start = len(src)
 		}
-		return bytes.Count(src[:start], []byte("\n")) + 1, lines.Len()
+		return lineAtOffset(n, src, start), lines.Len()
 	}
 	start, stop := -1, -1
 	walkText(n, &start, &stop)
@@ -416,8 +440,8 @@ func sourceLine(n ast.Node, src []byte) (line, nlines int) {
 	if stop > len(src) {
 		stop = len(src)
 	}
-	line = bytes.Count(src[:start], []byte("\n")) + 1
-	end := bytes.Count(src[:stop], []byte("\n")) + 1
+	line = lineAtOffset(n, src, start)
+	end := lineAtOffset(n, src, stop)
 	nlines = end - line + 1
 	if nlines < 1 {
 		nlines = 1

@@ -32,6 +32,8 @@ const webRoot = "/Library"
 // debugHooks is set by the lensdebug build tag; release builds leave it nil.
 var debugHooks func(*shell)
 
+var browserRoot = func(p *ui.Pulse) widget.Widget { return p }
+
 func main() {
 	page := js.Global()
 	look := theme.Pairti()
@@ -89,7 +91,7 @@ func main() {
 	if debugHooks != nil {
 		debugHooks(s)
 	}
-	window.SetRoot(ui.NewPulse(s.build(), s.tick))
+	window.SetRoot(browserRoot(ui.NewPulse(s.build(), s.tick)))
 
 	var names []string
 	s.remote.list = func() { s.populateBrowserTree(names) }

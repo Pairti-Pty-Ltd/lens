@@ -52,6 +52,7 @@ type Page struct {
 	wrapWidth       float32
 	lineNumbers     bool
 	blocks          []doc.Block
+	fenceColors     map[fenceSource][][]doc.Span
 	lines           []rendered
 	theme           theme.Theme
 	imageScale      float32
@@ -220,6 +221,7 @@ func (p *Page) SetTheme(t theme.Theme) {
 // Relative images resolve only after SetSource.
 func (p *Page) SetBlocks(blocks []doc.Block) {
 	p.blocks = blocks
+	p.fenceColors = nil
 	p.MarkNeedsLayout()
 	p.SetNeedsRedraw(true)
 }
@@ -1593,9 +1595,20 @@ func (p *Page) diagramOf(b doc.Block, width float32) (image.Image, string, bool)
 	return hit.fitted, "", true
 }
 
+// Highlighted fence text is independent of pane width and font size.
+type fenceSource struct{ lang, text string }
+
 func (p *Page) codeRows(b doc.Block) [][]doc.Span {
 	if b.Kind == "code" && b.Marker != "" && !diagram.Known(b.Marker) {
+		key := fenceSource{b.Marker, b.Text}
+		if rows, ok := p.fenceColors[key]; ok {
+			return rows
+		}
 		if rows := doc.TokenLines("", b.Marker, b.Text); len(rows) > 0 {
+			if p.fenceColors == nil {
+				p.fenceColors = make(map[fenceSource][][]doc.Span)
+			}
+			p.fenceColors[key] = rows
 			return rows
 		}
 	}

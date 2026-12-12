@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !lensperf
 
 // Pairti Lens build 0: several project folders, one rendered Markdown file.
 package main

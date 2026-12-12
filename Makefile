@@ -21,6 +21,11 @@ help:
 	@printf '  %-10s %s\n' help 'show this list'
 	@printf '  %-10s %s\n' binary 'build the executable into $(BUILD)/$(BINARY)'
 	@printf '  %-10s %s\n' test 'run the Go test suite'
+	@printf '  %-10s %s\n' bench 'benchmark the generated editor and report corpus'
+	@printf '  %-10s %s\n' profile 'write Go CPU and heap profiles under build/perf/'
+	@printf '  %-10s %s\n' perf-window 'measure actions in a native macOS window'
+	@printf '  %-10s %s\n' perf-browser 'measure the WASM workspace in headless Chrome'
+	@printf '  %-10s %s\n' perf-samples 'repeat window and browser measurements and summarize percentiles'
 	@printf '  %-10s %s\n' wasm 'build the browser editor into $(BUILD)/wasm/'
 	@printf '  %-10s %s\n' wasm-serve 'serve the Git library on localhost:8081 (LIBRARY defaults to this checkout)'
 	@printf '  %-10s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
@@ -33,8 +38,8 @@ help:
 GG_PATCH := patches/gg-v0.52.9-glyph-pages.patch
 GG_WORK := $(abspath $(BUILD)/renderer-$(shell cat $(GG_PATCH) patches/prepare-renderer.py go.mod | shasum -a 256 | cut -c1-16)/go.work)
 
-binary test: export GOWORK := $(GG_WORK)
-binary test: | $(GG_WORK)
+binary test bench profile perf-window-bin: export GOWORK := $(GG_WORK)
+binary test bench profile perf-window-bin: | $(GG_WORK)
 
 $(GG_WORK):
 	python3 patches/prepare-renderer.py "$(@D)" "$(GG_PATCH)"
@@ -45,6 +50,44 @@ binary:
 
 test:
 	CGO_ENABLED=0 go test $(GO_TAGS) ./...
+
+PERF_DIR := $(abspath $(BUILD)/perf)
+BENCH ?= BenchmarkLens
+BENCHTIME ?= 3x
+BENCHPKG ?= ./internal/ui ./internal/report ./internal/pdfreview ./internal/index
+PROFILEPKG ?= ./internal/ui
+.PHONY: fixtures bench profile
+
+fixtures:
+	GOWORK=off CGO_ENABLED=0 go run $(GO_TAGS) internal/perf/testdata/generate.go "$(PERF_DIR)/corpus"
+
+bench profile: export LENS_PERF_CORPUS := $(PERF_DIR)/corpus
+bench: fixtures
+	CGO_ENABLED=0 go test $(GO_TAGS) -p 1 -run '^$$' -bench '$(BENCH)' -benchtime '$(BENCHTIME)' -benchmem $(BENCHPKG)
+
+profile: fixtures
+	CGO_ENABLED=0 go test $(GO_TAGS) -run '^$$' -bench '$(BENCH)' -benchtime '$(BENCHTIME)' -benchmem -o "$(PERF_DIR)/profile.test" -cpuprofile "$(PERF_DIR)/cpu.pprof" -memprofile "$(PERF_DIR)/heap.pprof" $(PROFILEPKG)
+
+.PHONY: perf-window perf-window-bin
+perf-window-bin: fixtures
+	CGO_ENABLED=0 go build -tags 'nofakecgo lensperf' -o "$(PERF_DIR)/window" ./cmd/pairti-lense
+
+perf-window: perf-window-bin
+	"$(PERF_DIR)/window" "$(PERF_DIR)/corpus"
+
+.PHONY: perf-browser perf-browser-bin perf-samples
+perf-browser-bin: fixtures
+	@mkdir -p "$(PERF_DIR)/web"
+	GOOS=js GOARCH=wasm CGO_ENABLED=0 go build -tags 'nofakecgo lensperf' -o "$(PERF_DIR)/web/lens.wasm" ./cmd/pairti-lense
+	cp -f "$$(go env GOROOT)/lib/wasm/wasm_exec.js" cmd/pairti-lense/web/index.html "$(PERF_DIR)/web/"
+	CGO_ENABLED=0 go build $(GO_TAGS) -o "$(PERF_DIR)/library" ./cmd/lens-library
+
+perf-browser: perf-browser-bin
+	node internal/perf/testdata/browser.mjs "$(PERF_DIR)"
+
+RUNS ?= 5
+perf-samples: perf-window-bin perf-browser-bin
+	python3 internal/perf/testdata/samples.py "$(PERF_DIR)" "$(RUNS)"
 
 wasm:
 	@mkdir -p $(BUILD)/wasm

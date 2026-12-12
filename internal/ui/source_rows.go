@@ -33,7 +33,7 @@ func (e *Editor) sourceRows(width float32) []sourceRow {
 	if e.rowFile != e.file || e.rowText != text {
 		switch {
 		case wrap:
-			e.lineColors = doc.MarkdownLines(text)
+			e.lineColors = markdownSourceColors(text)
 		case doc.IsSource(e.file):
 			e.lineColors = doc.TokenLines(e.file, "", text)
 		default:
@@ -89,6 +89,54 @@ func (e *Editor) sourceRows(width float32) []sourceRow {
 	}
 	return e.rows
 }
+
+// The pinned Markdown lexer tries every rule at each plain-text character.
+// Preserve line boundaries and send every marked-up line through Chroma.
+// Front matter, comments, links and backticks can span lines, so give the
+// lexer their complete source, including ordinary-looking lines inside them.
+func markdownSourceColors(text string) [][]doc.Span {
+	if len(text) < 64<<10 || strings.HasPrefix(text, "---") || strings.ContainsAny(text, "<[`\r") {
+		return doc.MarkdownLines(text)
+	}
+	lines := strings.Split(text, "\n")
+	var skeleton strings.Builder
+	var plain []int
+	for i, line := range lines {
+		if i > 0 {
+			skeleton.WriteByte('\n')
+		}
+		if plainSourceLine(line) {
+			plain = append(plain, i)
+			skeleton.WriteByte('x')
+		} else {
+			skeleton.WriteString(line)
+		}
+	}
+	rows := doc.MarkdownLines(skeleton.String())
+	for _, i := range plain {
+		// A preceding quote marker can style the whole following line.
+		if len(rows[i]) != 1 || rows[i][0].Text != "x" {
+			return doc.MarkdownLines(text)
+		}
+		rows[i][0].Text = lines[i]
+	}
+	return rows
+}
+
+func plainSourceLine(line string) bool {
+	if len(line) < 16 || !asciiLetter(line[0]) {
+		return false
+	}
+	for i := 1; i < len(line); i++ {
+		c := line[i]
+		if !asciiLetter(c) && (c < '0' || c > '9') && c != ' ' && c != '.' && c != ',' {
+			return false
+		}
+	}
+	return true
+}
+
+func asciiLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 func (e *Editor) visualRows() []sourceRow { return e.sourceRows(e.Bounds().Width()) }
 
