@@ -3,7 +3,7 @@ title: Lens Editor
 type: entity
 sources: [doc:///concept.md, doc:///editor-keymap.md, doc:///viewer-plan.md, beads]
 related: [entities/pairti-lens.md, entities/goldmark-and-markdown.md, entities/local-agent-mcp.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-06
+updated: 2026-12-12
 ---
 
 # Lens Editor
@@ -13,7 +13,10 @@ Lens Editor is the custom, app-owned modal text editor in [[Pairti Lens]] (`inte
 ## Key Facts
 - **Single editing history**: switching between Raw and Formatted preserves the same edit, cursor position, selection, and undo stack; unfamiliar Markdown markup is preserved intact.
 - **Two primary modes**: **View** (Vim Normal mode) and **Edit** (Vim Insert mode), plus characterwise and linewise Visual selections and mouse drag selection.
-- **Formatted grid-table cell editing**: clicking text or padding in a rectangular Pandoc grid-table cell edits its Markdown inline (`Enter` inserts a new line inside the cell, `Tab`/`Shift-Tab` commits and selects the next/previous cell's contents for replacement, `Esc` cancels only the current cell, and a single Undo after leaving restores the cell's original Markdown including table borders and padding).
+- **Formatted grid-table cell editing (`lens-42v`, `e47e12d`)**: clicking text or padding in a rectangular Pandoc grid-table cell edits its Markdown inline (`Enter` inserts a new line inside the cell, `Tab`/`Shift-Tab` commits and selects the next/previous cell's contents for replacement, `Esc` cancels only the current cell, and a single Undo after leaving restores the cell's original Markdown including table borders and padding).
+  - **Live single-undo-group writes (`internal/ui/grid_edit.go`)**: `beginGrid` closes the prior undo group (`p.buf.EndGroup()`) and opens an inline `*edit.Buffer` (`g.field`); each keystroke in `changeGrid` immediately rewrites the grid into the shared buffer via `p.buf.ReplaceSpan(g.start, g.end, text, g.change)` using one coalesced change token `g.change`. As a result, `Esc` cancels the cell via `p.buf.Undo()`, leaving the cell yields one Undo step, and saving or external conflict handling always sees the live draft.
+  - **External-change guard & layout stability**: `activeGrid` checks `p.buf.Revision() != p.grid.generation` and closes the cell editor (`FinishGrid`) if an external reload or undo mutates the buffer, preventing stale span overwrites. `beginGrid` snapshots visual column width ratios (`g.columns`) and passes them to `layoutTable(..., locked)` (`internal/ui/page.go`) so columns do not jump horizontally while typing.
+  - **Caret, focus & clipboard integration**: initial clicks in `openGridAt` map rendered `pc.text` pieces back into raw cell Markdown (skipping styling delimiters); `Page.GrabsKey` claims `event.KeyTab` while `p.grid != nil` so focus traversal does not intercept cell navigation; `Page.GridField()` and `Page.GridFieldChanged()` expose the active cell buffer to the Edit menu and clipboard.
 - **Dirty & conflict protection**:
   - Closing a dirty note protects the unsaved draft; `:q!` discards unsaved changes by reloading from disk.
   - External disk writes reload a clean buffer after the write settles; if the writer has an unsaved draft, Lens surfaces the change and keeps the writer's edits available for reconciliation.

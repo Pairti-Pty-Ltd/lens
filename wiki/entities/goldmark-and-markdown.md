@@ -3,7 +3,7 @@ title: Goldmark and Markdown
 type: entity
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
 related: [entities/pairti-lens.md, entities/library-and-projects.md, entities/lens-editor.md, topics/ui-layout-and-surfaces.md, topics/editor-keymap-and-modes.md]
-updated: 2026-12-09
+updated: 2026-12-12
 ---
 
 # Goldmark and Markdown
@@ -33,7 +33,10 @@ Added in `lens-idf` and extended in `lens-4m9` to render Word documents converte
     - Single-row, single-column grids populate `Block.GridParagraphs` (`internal/doc/doc.go`) with document-relative `Line` offsets for `layoutGrid` / `mapFlowSource` (`internal/ui/table.go`).
     - Multi-column (or multi-row) grids populate `Block.GridRows` (`th`/`tr` rows with explicit `Line: raw.first`), joining multi-paragraph cell spans with `Span{Text: "\n\n"}` in `row.CellSpans`.
   - **Table layout & `Line == 0` guard (`internal/ui/page.go`, `internal/ui/table.go`)**: `layoutOne` routes `len(b.GridRows) > 0` to `layoutTable`; `wrapTableRuns` splits runs on `\n` so multi-paragraph cells wrap within their column and size each row to its tallest cell. Because grid rows carry explicit `r.Line` values (unlike GFM body rows where `Line == 0`), `layoutTable` only synthesizes `ln.src = rows[0].Line + i + 1` when `r.Line == 0`, and `figureRow` rejects `rows[1].Line != 0` so two-row Pandoc grid tables are not misclassified as GFM figure rows.
-  - **Formatted inline cell editing**: clicking the text or padding in a rectangular Pandoc grid-table cell edits its Markdown inline (`Enter` adds a line inside the cell, `Tab`/`Shift-Tab` finishes and selects the next/previous cell for replacement, `Esc` cancels only the current cell, and one Undo after leaving restores the original Markdown including table borders and padding).
+  - **Formatted inline cell editing (`lens-42v`, `e47e12d`)**: clicking the text or padding in a rectangular multi-column Pandoc grid-table cell edits its Markdown inline (`Enter` adds a line inside the cell, `Tab`/`Shift-Tab` finishes and selects the next/previous cell for replacement, `Esc` cancels only the current cell, and one Undo after leaving restores the original Markdown including table borders and padding).
+    - `doc.ParseEditableGrid` (`internal/doc/grid_edit.go`) parses rectangular grids (`len(widths) >= 2`) via `gridFields` while preserving raw field bytes, border types (`-`/`=`), indentation prefix, and line endings (`\n`/`\r\n`).
+    - `EditableGrid.Rewrite(row, col, value)` rewrites only the edited cell so neighboring cells keep their original Markdown, indentation, and blank lines; the edited column grows in display columns via `uniseg.StringWidth(v)+2` (including wide glyphs), and row height adjusts to the max of the edited cell's lines and non-blank neighbor lines.
+    - `doc.GridCellColumn(border, line, col)` maps a cell caret back to the shared Markdown buffer's rune column after leading cell padding.
 - **Pandoc bracketed mark spans (`markParser`, priority 150 in `internal/doc/render.go`)**:
   - Recognizes `[text]{.mark}` both inside and outside tables while letting Goldmark parse nested inline syntax (links, emphasis) via `parser.ProcessDelimiters`, propagating `Span.Marked` through `linkWiki` and `mergeSpans`.
   - Caches `bytes.LastIndex(r.Source(), []byte(".mark"))` on `parser.Context` so ordinary Markdown files avoid lookahead scans on every `[` bracket.

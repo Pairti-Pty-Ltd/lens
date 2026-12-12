@@ -208,3 +208,10 @@ Reviewed 3 closed beads (`lens-pxl.13`, `lens-pxl.10`, `lens-pxl.15`).
 - Wiki-worthy: `lens-pxl.10` (`breakParagraph` priority-189 Goldmark block parser in `internal/doc/render.go` preventing standalone `<br>` lines from triggering HTML block parsing and swallowing following prose, plus empty spacer `piece{size: size}` in `Page.layoutFlow` in `internal/ui/page.go` so consecutive `<br><br>` breaks preserve blank visual rows), `lens-pxl.13` and `lens-pxl.15` (replacing `shell.rescan()` in `openProjectFolder`/`removeChosen`/`newDocIn` with `reloadProjects()` + `syncProjectList()` and scoped `s.cache` invalidation in `cmd/pairti-lense/main.go`, delegating project removal tab cleanup to `s.dropDocs(root)` to preserve split panes, and guarding `s.showFile` with `s.shownPath` in `shell.panels()` in `cmd/pairti-lense/main_docs.go`).
 - Git evidence used: commits `e47e12d` (`internal/doc/render.go`, `internal/ui/page.go`, `internal/ui/page_test.go`), `39ffc68` (`cmd/pairti-lense/main.go`), and `a29278f` (`cmd/pairti-lense/main.go`, `cmd/pairti-lense/main_docs.go`).
 - Updated: `wiki/entities/goldmark-and-markdown.md`, `wiki/entities/library-and-projects.md`, `wiki/topics/ui-layout-and-surfaces.md`.
+
+
+## [2026-12-12T15:52:01+11:00] learn
+Reviewed 1 closed bead (`lens-42v`).
+- Wiki-worthy: `lens-42v` (byte-preserving rectangular Pandoc grid-table editing in `internal/doc/grid_edit.go` with `ParseEditableGrid`/`Rewrite`/`GridCellColumn` using `uniseg` display widths, plus live single-undo-group `ReplaceSpan` editing, `buf.Revision()` external-change invalidation, locked column ratios in `layoutTable`, `GrabsKey(KeyTab)`, and `GridField()` clipboard integration in `internal/ui/grid_edit.go` and `internal/ui/page.go`).
+- Git evidence used: commit `e47e12d` (`internal/doc/grid_edit.go`, `internal/ui/grid_edit.go`, `internal/ui/page.go`).
+- Updated: `wiki/entities/goldmark-and-markdown.md`, `wiki/entities/lens-editor.md`.
