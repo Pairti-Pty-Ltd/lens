@@ -7,9 +7,12 @@ import (
 
 // Map wrapped labels within the Goldmark cell that owns them. Coordinates in
 // the document buffer count runes, including inline Markdown delimiters.
-func (p *Page) mapPipeCells(ln *rendered) {
+func (p *Page) mapPipeCells(ln *rendered, unchanged []bool) {
 	source := []rune(p.sourceLine(ln.src))
 	for cell, bounds := range ln.pipeCells {
+		if unchanged != nil && unchanged[cell] {
+			continue
+		}
 		start, end := bounds[0], bounds[1]
 		if start < 0 || end > len(source) {
 			continue

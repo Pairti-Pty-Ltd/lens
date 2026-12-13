@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -13,7 +14,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gogpu/ui/core/scrollview"
 	"github.com/gogpu/ui/geometry"
+	"github.com/gogpu/ui/state"
 	"github.com/gogpu/ui/uitest"
 
 	"pairti-lense/internal/doc"
@@ -243,5 +246,86 @@ func TestPageImageScaleScalesInlineAndWideImages(t *testing.T) {
 	wide = canvas.Images[1].Image.Bounds()
 	if wide.Dx() != content {
 		t.Fatalf("wide at 150%% = %d, want clamped to %d", wide.Dx(), content)
+	}
+}
+
+func TestPageLazyPictures(t *testing.T) {
+	dir := t.TempDir()
+	var md strings.Builder
+	for i := 0; i < 69; i++ {
+		name := fmt.Sprintf("%d.png", i)
+		writePNG(t, filepath.Join(dir, name), 320, 160)
+		fmt.Fprintf(&md, "![image](%s)\n\n", name)
+	}
+	p := NewPage()
+	p.SetSource(dir, doc.Blocks([]byte(md.String())))
+	offset := state.NewSignal(float32(0))
+	sv := scrollview.New(ScrollInset(p), scrollview.DirectionOpt(scrollview.Vertical), scrollview.ScrollYSignal(offset))
+	uitest.LayoutWidget(sv, 240, 80)
+	sv.SetBounds(geometry.NewRect(0, 0, 240, 80))
+	if len(p.pics) != 69 || p.picBytes != 0 {
+		t.Fatalf("layout retained %d bytes for %d entries", p.picBytes, len(p.pics))
+	}
+	c := uitest.DrawWidget(sv)
+	first, last := p.pics["0.png"], p.pics["68.png"]
+	if len(c.Images) != 1 || first.fit == nil || last.src != nil {
+		t.Fatal("expected only the first picture to be fitted")
+	}
+	fit := first.fit
+	uitest.LayoutWidget(sv, 240, 80)
+	uitest.DrawWidget(sv)
+	if first.fit != fit {
+		t.Fatal("warm layout replaced the fit")
+	}
+	offset.Set(p.contentH() - 80)
+	uitest.DrawWidget(sv)
+	if last.fit == nil {
+		t.Fatal("scroll did not load final image")
+	}
+	p.trimPictures(last.bytes)
+	if first.src != nil || first.fit != nil || last.src == nil || p.picBytes != last.bytes {
+		t.Fatal("expected only the latest image to remain resident")
+	}
+	offset.Set(0)
+	c = uitest.DrawWidget(sv)
+	if len(c.Images) != 1 || first.fit == nil || first.fit.Bounds() != fit.Bounds() {
+		t.Fatal("evicted picture did not recover")
+	}
+	p.SetSource(dir, nil)
+	if p.picBytes != 0 || len(p.pics) != 0 {
+		t.Fatal("source change retained picture cache")
+	}
+}
+
+func TestPageVisibleImageFitAndReload(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "wide.png")
+	writePNG(t, path, 640, 360)
+	blocks := doc.Blocks([]byte("![wide](wide.png)\n"))
+	p := NewPage()
+	p.SetSource(dir, blocks)
+	src, err := decodeFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []float32{320, 280, 320} {
+		canvas := drawPage(p, w, 300)
+		if len(canvas.Images) != 1 {
+			t.Fatal("expected a fitted image")
+		}
+		got := canvas.Images[0].Image.(*image.NRGBA)
+		want := scalePicture(src, got.Bounds().Dx(), got.Bounds().Dy()).(*image.NRGBA)
+		if !bytes.Equal(got.Pix, want.Pix) {
+			t.Fatal("visible pixels differ from direct Catmull-Rom fit")
+		}
+		if p.picBytes != pictureBytes(src)+len(got.Pix) {
+			t.Fatalf("retained %d bytes", p.picBytes)
+		}
+	}
+	writePNG(t, path, 40, 20)
+	p.SetSource(dir, blocks)
+	canvas := drawPage(p, 320, 300)
+	if len(canvas.Images) != 1 || canvas.Images[0].Image.Bounds() != image.Rect(0, 0, 40, 20) {
+		t.Fatal("reloaded file used stale dimensions or bitmap")
 	}
 }

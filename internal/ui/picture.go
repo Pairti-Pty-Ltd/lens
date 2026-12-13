@@ -30,90 +30,132 @@ var imageClient = &http.Client{Timeout: time.Second}
 
 type fitKey struct{ w, h int }
 
+// Keep dimensions for the document lifetime, independently of resident pixels.
+// A row refers to this entry so eviction also releases offscreen bitmaps.
 type cachedPic struct {
-	src  image.Image
-	fit  map[fitKey]image.Image
-	fail bool
+	path        string
+	w, h        int
+	src, fit    image.Image
+	fail        bool
+	used, bytes int
 }
 
-// loadPicture decodes raw, which is a path relative to the document
-// directory, a file URL, a data URL, or an http(s) URL.
-// A failure is cached until the next SetSource. The returned image is
-// the source bitmap, already bounded to maxImageEdge.
-func (p *Page) loadPicture(raw string) image.Image {
+const localPictureBudget = 64 << 20 // per page, including the latest fit
+
+func (p *Page) pictureInfo(raw string) *cachedPic {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
 	}
 	if p.pics == nil {
-		p.pics = map[string]*cachedPic{}
-	}
-	if c, ok := p.pics[raw]; ok {
-		if c.fail {
-			return nil
-		}
-		return c.src
-	}
-	if len(p.pics) > 64 {
-		p.pics = map[string]*cachedPic{}
-	}
-	img, err := p.decodePicture(raw)
-	c := &cachedPic{}
-	if err != nil || img == nil {
-		c.fail = true
-	} else {
-		c.src = boundPicture(img)
-	}
-	p.pics[raw] = c
-	return c.src
-}
-
-func (p *Page) fitted(raw string, src image.Image, w, h int) image.Image {
-	if src == nil {
-		return nil
-	}
-	b := src.Bounds()
-	if w < 1 {
-		w = 1
-	}
-	if h < 1 {
-		h = 1
-	}
-	if b.Dx() == w && b.Dy() == h {
-		return src
+		p.pics = make(map[string]*cachedPic)
 	}
 	c := p.pics[raw]
 	if c == nil {
-		return scalePicture(src, w, h)
+		c = &cachedPic{}
+		p.pics[raw] = c
+		mode, loc := resolvePicture(p.dir, raw)
+		if mode == "file" {
+			c.path = loc
+			f, err := openPicture(loc)
+			if err == nil {
+				cfg, _, err := image.DecodeConfig(io.LimitReader(f, maxImageBytes))
+				f.Close()
+				if err == nil {
+					c.w, c.h = boundedSize(cfg.Width, cfg.Height)
+				}
+			}
+		} else {
+			// Never fetch a URL twice to measure and then draw it.
+			var img image.Image
+			var err error
+			switch mode {
+			case "data":
+				img, err = decodeData(loc)
+			case "http":
+				if p.remoteLeft > 0 {
+					p.remoteLeft--
+					img, err = fetchPicture(loc)
+				}
+			}
+			if err == nil && img != nil {
+				c.src = boundPicture(img)
+				c.w, c.h = c.src.Bounds().Dx(), c.src.Bounds().Dy()
+			}
+		}
+		c.fail = c.w < 1 || c.h < 1
 	}
-	if c.fit == nil {
-		c.fit = map[fitKey]image.Image{}
+	if c.fail {
+		return nil
 	}
-	k := fitKey{w, h}
-	if img, ok := c.fit[k]; ok {
-		return img
-	}
-	img := scalePicture(src, w, h)
-	c.fit[k] = img
-	return img
+	return c
 }
 
-func (p *Page) decodePicture(raw string) (image.Image, error) {
-	mode, loc := resolvePicture(p.dir, raw)
-	switch mode {
-	case "data":
-		return decodeData(loc)
-	case "http":
-		if p.remoteLeft <= 0 {
-			return nil, os.ErrInvalid
+// Called only for rows in the viewport. Retain one scale per image across
+// divider drags and evict cold local pixels without dropping their geometry.
+func (p *Page) picturePixels(c *cachedPic, w, h int) image.Image {
+	if c.fail {
+		return nil
+	}
+	p.picClock++
+	c.used = p.picClock
+	if c.fit != nil && c.fit.Bounds().Dx() == w && c.fit.Bounds().Dy() == h {
+		return c.fit
+	}
+	if c.src == nil {
+		img, err := decodeFile(c.path)
+		if err != nil {
+			// A truncated image may have a valid header. Reflow as alt text.
+			c.fail = true
+			p.MarkNeedsLayout()
+			p.SetNeedsRedraw(true)
+			return nil
 		}
-		p.remoteLeft--
-		return fetchPicture(loc)
-	default:
-		if loc == "" {
-			return nil, os.ErrNotExist
+		c.src = boundPicture(img)
+	}
+	out := c.src
+	if out.Bounds().Dx() != w || out.Bounds().Dy() != h {
+		c.fit = scalePicture(out, w, h)
+		out = c.fit
+	}
+	if c.path != "" {
+		p.picBytes -= c.bytes
+		c.bytes = pictureBytes(c.src) + pictureBytes(c.fit)
+		// A full-size 4096² source can consume the whole budget. Keep
+		// the visible fit so the next frame need not decode it again.
+		if c.bytes > localPictureBudget && c.fit != nil {
+			c.src = nil
+			c.bytes = pictureBytes(c.fit)
 		}
-		return decodeFile(loc)
+		p.picBytes += c.bytes
+		p.trimPictures(localPictureBudget)
+	}
+	return out
+}
+
+func pictureBytes(img image.Image) int {
+	if img == nil {
+		return 0
+	}
+	// Decoders may return 16-bit channels. Budget other formats as RGBA.
+	bpp := 4
+	switch img.(type) {
+	case *image.RGBA64, *image.NRGBA64:
+		bpp = 8
+	}
+	return img.Bounds().Dx() * img.Bounds().Dy() * bpp
+}
+
+func (p *Page) trimPictures(limit int) {
+	for p.picBytes > limit {
+		var oldest *cachedPic
+		for _, c := range p.pics {
+			if c.bytes > 0 && (oldest == nil || c.used < oldest.used) {
+				oldest = c
+			}
+		}
+		p.picBytes -= oldest.bytes
+		oldest.src, oldest.fit, oldest.bytes = nil, nil, 0
 	}
 }
 
@@ -149,7 +191,7 @@ func resolvePicture(dir, raw string) (mode, loc string) {
 	return "file", filepath.Clean(filepath.Join(dir, u))
 }
 
-func decodeFile(path string) (image.Image, error) {
+func openPicture(path string) (*os.File, error) {
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 || st.Size() > maxImageBytes {
 		if err == nil {
@@ -157,7 +199,11 @@ func decodeFile(path string) (image.Image, error) {
 		}
 		return nil, err
 	}
-	f, err := os.Open(path)
+	return os.Open(path)
+}
+
+func decodeFile(path string) (image.Image, error) {
+	f, err := openPicture(path)
 	if err != nil {
 		return nil, err
 	}
@@ -208,16 +254,20 @@ func decodeData(raw string) (image.Image, error) {
 
 func boundPicture(img image.Image) image.Image {
 	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	edge := w
-	if h > edge {
-		edge = h
-	}
-	if edge <= maxImageEdge || edge < 1 {
+	w, h := boundedSize(b.Dx(), b.Dy())
+	if w == b.Dx() && h == b.Dy() {
 		return img
 	}
+	return scalePicture(img, w, h)
+}
+
+func boundedSize(w, h int) (int, int) {
+	edge := max(w, h)
+	if edge <= maxImageEdge {
+		return w, h
+	}
 	s := float64(maxImageEdge) / float64(edge)
-	return scalePicture(img, int(float64(w)*s), int(float64(h)*s))
+	return max(1, int(float64(w)*s)), max(1, int(float64(h)*s))
 }
 
 func scalePicture(src image.Image, w, h int) image.Image {

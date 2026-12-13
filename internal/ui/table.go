@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/gogpu/ui/widget"
@@ -35,6 +36,69 @@ func (p *Page) tableRuns(spans []doc.Span, header bool) []piece {
 	return runs
 }
 
+// Width-independent measurements for a pipe table in the current block set.
+// Fitting the columns mutates scratch slices, never the retained measurements.
+type tableSize struct {
+	natural, minimum []float32
+	runs             [][][]piece
+	menu             bool
+	scale            float64
+	// Only the latest fitted rows are retained.
+	wrapped  []rendered
+	revision uint64
+}
+
+func (p *Page) measureTable(rows []doc.Block, n int) *tableSize {
+	header := rows[0]
+	menu := p.OnTableColumn != nil
+	var scale float64
+	if p.nativeCode != nil {
+		scale = p.nativeCode.scale
+	}
+	// Only retain measured Markdown tables. Grid editing and custom views
+	// can change the rows without replacing the document blocks.
+	cacheable := p.measure != nil && header.Line > 0 && len(header.CellColumns) > 0 && len(p.tableViews) == 0
+	if cacheable {
+		if size := p.tableSizes[header.Line]; size != nil && size.menu == menu && size.scale == scale {
+			return size
+		}
+	}
+	nat := make([]float32, n)
+	mins := make([]float32, n)
+	all := make([][][]piece, len(rows))
+	for i, row := range rows {
+		all[i] = make([][]piece, n)
+		for c, text := range row.Cells {
+			spans := []doc.Span{{Text: text}}
+			if c < len(row.CellSpans) {
+				spans = row.CellSpans[c]
+			}
+			runs := p.tableRuns(spans, row.Kind == "th")
+			natural := p.piecesWidth(runs) + 2*cellPad
+			if row.Kind == "th" && p.OnTableColumn != nil {
+				natural += 20
+				mins[c] = max(mins[c], 38)
+			}
+			all[i][c] = runs
+			nat[c] = max(nat[c], natural)
+			for _, run := range runs {
+				for _, word := range strings.Fields(run.text) {
+					mins[c] = max(mins[c], p.advText(word, run.size, run.bold, run.family)+2*cellPad)
+				}
+			}
+		}
+	}
+
+	size := &tableSize{natural: nat, minimum: mins, runs: all, menu: menu, scale: scale}
+	if cacheable {
+		if p.tableSizes == nil {
+			p.tableSizes = make(map[int]*tableSize)
+		}
+		p.tableSizes[header.Line] = size
+	}
+	return size
+}
+
 // Wrap each styled run at a word boundary, falling back to rune boundaries
 // when a single identifier exceeds the width of the column.
 func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
@@ -66,7 +130,8 @@ func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
 				if len(text) == 0 {
 					break
 				}
-				end := p.tablePrefix(run, text, width-used-run.leftInset-run.rightInset)
+				available := width - used - run.leftInset - run.rightInset
+				end := p.tablePrefix(run, text, available, len(line) == 0)
 				if end < len(text) && (end == 0 || text[end] != ' ') {
 					found := false
 					for i, ch := range slices.Backward(text[:end]) {
@@ -104,12 +169,54 @@ func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
 	return lines
 }
 
-// tablePrefix bounds the measurement cost of wrapping a long identifier.
-func (p *Page) tablePrefix(run piece, text []rune, width float32) int {
+// Prefer complete words. Column sizing already measured whole runs and
+// individual words, so most of these lookups reuse exact shaped advances.
+func (p *Page) tablePrefix(run piece, text []rune, width float32, empty bool) int {
+	if p.measure == nil {
+		// Initial layout uses a uniform advance. Avoid building substrings.
+		return sort.Search(len(text), func(i int) bool {
+			return p.estimatedWidth(i+1, run.size, run.family) > width
+		})
+	}
 	fits := func(n int) bool {
 		return p.advText(string(text[:n]), run.size, run.bold, run.family) <= width
 	}
+	// The complete run was measured for column sizing. A suffix after a
+	// soft wrap was not: avoid shaping all of it on every subsequent line.
 	lo, hi := 0, min(len(text), 32)
+	if hi == len(text) {
+		key := p.widthKey(string(text), run.size, run.bold, run.family)
+		if w, ok := p.widths.lookup(key); ok && w <= width {
+			return hi
+		}
+	}
+	// Tabs use the existing rune search and whitespace handling in the caller.
+	if !slices.Contains(text[:hi], '\t') {
+		for i, ch := range text[:hi] {
+			if ch != ' ' || i == 0 {
+				continue
+			}
+			if !fits(i) {
+				if lo > 0 || !empty {
+					return lo
+				}
+				hi = i
+				break
+			}
+			lo = i
+		}
+		if hi == len(text) && (lo > 0 || !empty) {
+			if fits(hi) {
+				return hi
+			}
+			return lo
+		}
+	}
+	// Start the exact search near the available width. A narrow column
+	// often fits only a few runes, even when the remaining word is long.
+	if lo == 0 && run.size > 0 {
+		hi = min(hi, max(2, int(2*width/run.size)))
+	}
 	for hi < len(text) && fits(hi) {
 		lo = hi
 		hi = min(len(text), hi*2)

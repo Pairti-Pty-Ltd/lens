@@ -150,6 +150,7 @@ func (s *shell) divide(i int, down bool) {
 	s.loadPane(id)
 	if same && p.page != nil {
 		p.page.CopyDiagramCache(source.page)
+		p.page.ShareTextWidths(source.page)
 	}
 	if same && anchor.Line > 0 {
 		if s.docs[i].editing {

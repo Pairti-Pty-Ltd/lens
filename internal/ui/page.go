@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ type Page struct {
 	OnApplyTable  func(*TableSelection, geometry.Rect)
 	OnTableColumn func(*TableSelection, int, geometry.Rect)
 	tableViews    map[string]*TableSelection
+	tableSizes    map[int]*tableSize
 	anchor        Passage
 	readingWidth  theme.ReadingWidth
 	widget.WidgetBase
@@ -59,6 +61,8 @@ type Page struct {
 	dir             string
 	path            string
 	pics            map[string]*cachedPic
+	picBytes        int
+	picClock        int
 	remoteLeft      int
 	diagramWorker   *DiagramWorker
 	waitingDiagrams bool
@@ -68,7 +72,7 @@ type Page struct {
 	// the first draw uses a stand-in. A short stand-in lets the line run
 	// under the scrollbar.
 	nativeCode *pageTextCache
-	widths     map[runWidthKey]float32
+	widths     *runWidths
 	measure    func(text string, size float32, bold bool, family string) float32
 	follow     func(string)
 	buf        *edit.Buffer
@@ -109,7 +113,7 @@ type piece struct {
 	baseline                           bool    // a smaller run that sits on the row's baseline
 	color                              widget.Color
 	family                             string
-	img                                image.Image
+	img                                *cachedPic
 	imgW, imgH                         float32
 	link                               string
 }
@@ -212,6 +216,9 @@ func (p *Page) gutterWidth() float32 {
 
 // SetTheme replaces the semantic theme.
 func (p *Page) SetTheme(t theme.Theme) {
+	if p.theme != t {
+		p.tableSizes = nil
+	}
 	p.theme = t
 	p.MarkNeedsLayout()
 	p.SetNeedsRedraw(true)
@@ -221,6 +228,7 @@ func (p *Page) SetTheme(t theme.Theme) {
 // Relative images resolve only after SetSource.
 func (p *Page) SetBlocks(blocks []doc.Block) {
 	p.blocks = blocks
+	p.tableSizes = nil
 	p.fenceColors = nil
 	p.MarkNeedsLayout()
 	p.SetNeedsRedraw(true)
@@ -281,6 +289,7 @@ func (p *Page) Close() {
 // UseBuffer is the document the preview edits. A different buffer closes the open line.
 func (p *Page) UseBuffer(b *edit.Buffer) {
 	if p.buf != b {
+		p.tableSizes = nil
 		p.FinishGrid()
 		p.dragging = false
 		p.anchor = Passage{}
@@ -326,6 +335,7 @@ func (p *Page) IsFocusable() bool {
 // SetPath is the open file. An edit highlights source again from this path.
 func (p *Page) SetPath(path string) {
 	if p.path != path {
+		p.widths = nil
 		p.expandedComment = 0
 		p.frontExpanded = false
 		if p.onScroll != nil {
@@ -343,11 +353,14 @@ func (p *Page) SetSource(dir string, blocks []doc.Block) {
 	}
 	p.expandedComment = 0
 	p.dir = dir
-	p.widths = nil
+	if p.path == "" {
+		p.widths = nil
+	}
 	if p.nativeCode != nil {
 		p.nativeCode.runs = nil
 	}
 	p.pics = nil
+	p.picBytes, p.picClock = 0, 0
 	p.diagrams = nil
 	p.remoteLeft = maxRemote
 	p.openLine = 0
@@ -464,7 +477,6 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 	rule := rgb(p.theme.Rule)
 	scale := codeCanvasScale(canvas)
 	if (p.nativeCode != nil && p.nativeCode.scale != scale) || (p.nativeCode == nil && scale > 0) {
-		p.widths = nil
 		p.measure = nil
 		p.nativeCode = nil
 		if scale > 0 {
@@ -585,7 +597,9 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 				if dy < 0 {
 					dy = 0
 				}
-				canvas.DrawImage(pc.img, geometry.Pt(x, y+dy))
+				if pixels := p.picturePixels(pc.img, int(pc.imgW), int(pc.imgH)); pixels != nil {
+					canvas.DrawImage(pixels, geometry.Pt(x, y+dy))
+				}
 			} else if pc.bullet {
 				p.drawBullet(canvas, pc, x, y+h/2)
 			} else if pc.box {
@@ -1053,33 +1067,12 @@ func (p *Page) layoutTable(rows []doc.Block, width float32, locked []float32) []
 	if fig, ok := figureRow(rows); ok && !p.covers(rows[0].Line, rows[0].Line+rows[0].Lines-1) {
 		return p.layoutFigure(fig, rows[1], width)
 	}
-	nat := make([]float32, n)
-	mins := make([]float32, n)
+	size := p.measureTable(rows, n)
+	all := size.runs
+	nat, mins := slices.Clone(size.natural), slices.Clone(size.minimum)
 	share := width / float32(n)
-	all := make([][][]piece, len(rows))
-	for i, row := range rows {
-		all[i] = make([][]piece, n)
-		for c, text := range row.Cells {
-			spans := []doc.Span{{Text: text}}
-			if c < len(row.CellSpans) {
-				spans = row.CellSpans[c]
-			}
-			runs := p.tableRuns(spans, row.Kind == "th")
-			if row.Kind == "th" && p.OnTableColumn != nil {
-				nat[c] = max(nat[c], p.piecesWidth(runs)+2*cellPad+20)
-				mins[c] = max(mins[c], min(share, 38))
-			}
-			all[i][c] = runs
-			nat[c] = max(nat[c], p.piecesWidth(runs)+2*cellPad)
-			for _, run := range runs {
-				for _, word := range strings.Fields(run.text) {
-					mins[c] = max(mins[c], min(share, p.advText(word, run.size, run.bold, run.family)+2*cellPad))
-				}
-			}
-		}
-	}
 	for c := range mins {
-		mins[c] = max(mins[c], min(share, p.theme.Body*2+2*cellPad))
+		mins[c] = min(share, max(mins[c], p.theme.Body*2+2*cellPad))
 		nat[c] = max(nat[c], mins[c])
 		if nat[c] <= share {
 			mins[c] = nat[c]
@@ -1092,13 +1085,35 @@ func (p *Page) layoutTable(rows []doc.Block, width float32, locked []float32) []
 		}
 	}
 	hideHeader := p.OnTableColumn == nil && len(rows) > 1 && rows[0].Kind == "th" && len(rows[0].CellColumns) > 0 && strings.TrimSpace(strings.Join(rows[0].Cells, "")) == "" && !p.covers(rows[0].Line, rows[0].Line+1)
-	var out []rendered
+	// Only ordinary, inactive pipe tables have a stable row-to-source map.
+	// The caller stamps positions and menu state on the outer row structs.
+	reuse := size == p.tableSizes[rows[0].Line] && p.openLine == 0 && !hideHeader && locked == nil
+	var revision uint64
+	if p.buf != nil {
+		revision = p.buf.Revision()
+	}
+	var unchanged []bool
+	if reuse && size.revision == revision && len(size.wrapped) == len(rows) {
+		previous := size.wrapped[0].cols
+		if slices.Equal(previous, cols) {
+			return slices.Clone(size.wrapped)
+		}
+		unchanged = make([]bool, n)
+		for i, w := range cols {
+			unchanged[i] = w == previous[i]
+		}
+	}
+	out := make([]rendered, 0, len(rows))
 	for i, r := range rows {
 		if hideHeader && i == 0 {
 			continue
 		}
 		lines := make([][][]piece, n)
 		for c, runs := range all[i] {
+			if unchanged != nil && unchanged[c] {
+				lines[c] = size.wrapped[i].cellLines[c]
+				continue
+			}
 			space := cols[c] - 2*cellPad
 			if i == 0 && r.Kind == "th" && p.OnTableColumn != nil {
 				space -= 20
@@ -1111,7 +1126,7 @@ func (p *Page) layoutTable(rows []doc.Block, width float32, locked []float32) []
 		}
 		if len(r.CellColumns) > 0 && p.buf != nil {
 			ln.pipeCells = r.CellColumns
-			p.mapPipeCells(&ln)
+			p.mapPipeCells(&ln, unchanged)
 			if p.openLine == ln.src && ln.activeCell == 0 {
 				// The caret is on a pipe or padding outside the cell contents.
 				out = append(out, p.layoutRawSpan(ln.src, ln.src, "p", p.proseWidth(width))...)
@@ -1141,6 +1156,10 @@ func (p *Page) layoutTable(rows []doc.Block, width float32, locked []float32) []
 	if len(out) > 0 && len(out[0].cols) > 0 {
 		out[len(out)-1].tableEnd = true
 		out[0].tableH = total
+	}
+	if reuse {
+		size.wrapped = slices.Clone(out)
+		size.revision = revision
 	}
 	return out
 }
@@ -1798,11 +1817,9 @@ func (p *Page) layoutFlow(b doc.Block, spans []doc.Span, width, size, before flo
 			pc.size *= 0.65
 		}
 		if sp.Image {
-			img := p.loadPicture(sp.Link)
-			if img != nil {
-				fw, fh := fitScaledPicture(img.Bounds().Dx(), img.Bounds().Dy(), textW, diagramMaxH, p.imgScale())
-				fitted := p.fitted(sp.Link, img, fw, fh)
-				word = append(word, piece{img: fitted, imgW: float32(fitted.Bounds().Dx()), imgH: float32(fitted.Bounds().Dy())})
+			if pic := p.pictureInfo(sp.Link); pic != nil {
+				fw, fh := fitScaledPicture(pic.w, pic.h, textW, diagramMaxH, p.imgScale())
+				word = append(word, piece{img: pic, imgW: float32(fw), imgH: float32(fh)})
 				continue
 			}
 			sp.Text = imageLabel(sp.Text, sp.Link)
@@ -1918,36 +1935,84 @@ func (p *Page) pieceWidth(pc piece) float32 {
 	return pc.leftInset + p.advText(pc.text, pc.size, pc.bold, pc.family) + pc.rightInset
 }
 
+// Split panes run on the same UI thread. Share only immutable text metrics,
+// never row positions, active cells or the canvas used to measure a miss.
+func (p *Page) ShareTextWidths(source *Page) {
+	if source != nil && p.buf != nil && p.buf == source.buf {
+		if source.widths == nil {
+			source.widths = &runWidths{}
+		}
+		p.widths = source.widths
+	}
+}
+
 type runWidthKey struct {
 	text, family string
+	scale        float64
 	size         float32
 	bold         bool
 }
 
+// A narrow pane can need 25,000 distinct table measurements. Keep one
+// previous generation for other pane widths. Hits do not consume new slots.
+const widthGeneration = 32 << 10
+
+type runWidths struct {
+	current, previous map[runWidthKey]float32
+}
+
+func (p *Page) widthKey(text string, size float32, bold bool, family string) runWidthKey {
+	key := runWidthKey{text: text, family: family, size: size, bold: bold}
+	if p.nativeCode != nil {
+		key.scale = p.nativeCode.scale
+	}
+	return key
+}
+
+func (c *runWidths) lookup(key runWidthKey) (float32, bool) {
+	if c == nil {
+		return 0, false
+	}
+	if w, ok := c.current[key]; ok {
+		return w, true
+	}
+	w, ok := c.previous[key]
+	return w, ok
+}
+
 func (p *Page) advText(text string, size float32, bold bool, family string) float32 {
 	if p.measure != nil {
-		key := runWidthKey{text, family, size, bold}
-		if w, ok := p.widths[key]; ok {
+		if len(text) > 256 {
+			return p.measure(text, size, bold, family)
+		}
+		key := p.widthKey(text, size, bold, family)
+		if w, ok := p.widths.lookup(key); ok {
 			return w
 		}
-		w := p.measure(text, size, bold, family)
-		if len(text) <= 256 {
-			if p.widths == nil || len(p.widths) >= 8192 {
-				p.widths = make(map[runWidthKey]float32)
-			}
-			// A cached word should not retain the entire old paragraph after an edit.
-			key.text = strings.Clone(text)
-			p.widths[key] = w
+		if p.widths == nil {
+			p.widths = &runWidths{}
 		}
+		cache := p.widths
+		w := p.measure(text, size, bold, family)
+		if cache.current == nil || len(cache.current) >= widthGeneration {
+			cache.previous, cache.current = cache.current, make(map[runWidthKey]float32)
+		}
+		// A cached word should not retain the entire old paragraph after an edit.
+		key.text = strings.Clone(text)
+		cache.current[key] = w
 		return w
 	}
+	return p.estimatedWidth(len([]rune(text)), size, family)
+}
+
+func (p *Page) estimatedWidth(n int, size float32, family string) float32 {
 	// Courier runs wider than Inter. A half-em stand-in puts the end of a
 	// code chip under the scrollbar.
 	em := float32(0.5)
 	if family != "" && family == p.theme.CodeFont {
 		em = 0.62
 	}
-	return float32(len([]rune(text))) * size * em
+	return float32(n) * size * em
 }
 
 func (p *Page) isCodeFamily(family string) bool {

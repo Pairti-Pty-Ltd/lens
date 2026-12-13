@@ -135,19 +135,56 @@ func BenchmarkLensImageCache(b *testing.B) {
 	for b.Loop() {
 		p := NewPage()
 		p.SetSource(dir, nil)
-		img := p.loadPicture("survey.png")
+		img := p.pictureInfo("survey.png")
 		if img == nil {
 			b.Fatal("could not load survey.png")
 		}
 		for w := 400; w < 416; w++ {
-			p.fitted("survey.png", img, w, w*2/3)
+			p.picturePixels(img, w, w*2/3)
 		}
-		var bytes int
-		fits := p.pics["survey.png"].fit
-		for _, fit := range fits {
-			bytes += 4 * fit.Bounds().Dx() * fit.Bounds().Dy()
+		var count, bytes int
+		for _, pic := range p.pics {
+			if pic.fit != nil {
+				count++
+				bytes += pictureBytes(pic.fit)
+			}
 		}
-		b.ReportMetric(float64(len(fits)), "fits")
+		if count == 0 {
+			b.Fatal("missing fit")
+		}
+		b.ReportMetric(float64(count), "fits")
 		b.ReportMetric(float64(bytes), "fit-bytes")
+	}
+}
+
+// BenchmarkLensTableReflow separates a repeated layout from a divider drag.
+// Warm the width cache first, as on a page that has already painted.
+func BenchmarkLensTableReflow(b *testing.B) {
+	dir := os.Getenv("LENS_PERF_CORPUS")
+	if dir == "" {
+		b.Skip("run make bench")
+	}
+	path := filepath.Join(dir, "table.md")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, mode := range []string{"same", "resize"} {
+		b.Run(mode, func(b *testing.B) {
+			p := NewPage()
+			p.SetSource(dir, doc.Render(path, src))
+			p.UseBuffer(edit.New(string(src)))
+			p.measure = func(text string, size float32, _ bool, family string) float32 {
+				return p.estimatedWidth(len([]rune(text)), size, family)
+			}
+			width := float32(800)
+			p.Layout(nil, geometry.Constraints{MaxWidth: width})
+			for b.Loop() {
+				if mode == "resize" {
+					width = 1300 - width
+				}
+				p.Layout(nil, geometry.Constraints{MaxWidth: width})
+			}
+		})
 	}
 }

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"os"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -244,5 +246,165 @@ func TestWriteTableViewPreservesMarkdownAndUndoesTogether(t *testing.T) {
 	want := strings.Replace(original, "| **Oak** | 10 |\n| Ash | 2 |\n| Elm | 5 |", "| Elm | 5 |\n| **Oak** | 10 |", 1)
 	if p.buf.Text() != want || !p.buf.Undo() || p.buf.Text() != original {
 		t.Fatal("apply or undo changed the wrong Markdown")
+	}
+}
+
+func TestTableWrapReusesMeasuredWords(t *testing.T) {
+	p := NewPage()
+	var measured []string
+	p.measure = func(text string, _ float32, _ bool, _ string) float32 {
+		measured = append(measured, text)
+		return float32(len([]rune(text)))
+	}
+	runs := p.tableRuns([]doc.Span{{Text: "North Sydney", Bold: true}, {Text: " East"}}, false)
+	for _, run := range runs {
+		p.pieceWidth(run)
+		for _, word := range strings.Fields(run.text) {
+			p.advText(word, run.size, run.bold, run.family)
+		}
+	}
+	measured = nil
+	lines := p.wrapTableRuns(runs, 6)
+	if len(lines) != 3 || lines[0][0].text != "North" || lines[1][0].text != "Sydney" || lines[2][0].text != "East" {
+		t.Fatalf("unexpected lines: %+v", lines)
+	}
+	if len(measured) > 0 {
+		t.Fatalf("remeasured prefixes: %q", measured)
+	}
+}
+
+func TestTableSplitWidths(t *testing.T) {
+	const src = "| City | Country |\n|---|---|\n| Newcastle | Australia |\n"
+	buf := edit.New(src)
+	var calls int
+	page := func() *Page {
+		p := NewPage()
+		p.SetPath("cities.md")
+		p.UseBuffer(buf)
+		p.SetSource("", doc.Blocks([]byte(src)))
+		p.measure = func(text string, _ float32, _ bool, _ string) float32 { calls++; return float32(len(text)) * 8 }
+		return p
+	}
+	first, second := page(), page()
+	first.layoutBlocks(500)
+	if calls == 0 {
+		t.Fatal("first layout did not measure text")
+	}
+	second.ShareTextWidths(first)
+	calls = 0
+	second.layoutBlocks(500)
+	second.SetSource("", doc.Blocks([]byte(src)))
+	second.layoutBlocks(500)
+	if calls != 0 {
+		t.Fatalf("split and reload repeated %d measurements", calls)
+	}
+	second.nativeCode = &pageTextCache{scale: 2}
+	second.layoutBlocks(500)
+	if calls == 0 {
+		t.Fatal("reused widths at another device scale")
+	}
+	second.SetPath("another.md")
+	if second.widths != nil || first.widths == nil {
+		t.Fatal("switching files should detach only the changed pane")
+	}
+}
+
+func TestTableWidthCacheRotation(t *testing.T) {
+	p := NewPage()
+	calls := 0
+	p.measure = func(text string, _ float32, _ bool, _ string) float32 { calls++; return float32(len(text)) }
+	for i := 0; i <= widthGeneration; i++ {
+		p.advText(strconv.Itoa(i), 14, false, "Inter")
+	}
+	calls = 0
+	for i := 0; i <= widthGeneration; i++ {
+		p.advText(strconv.Itoa(i), 14, false, "Inter")
+	}
+	if calls != 0 || len(p.widths.current) != 1 {
+		t.Fatalf("warm pass measured %d strings and retained %d new widths", calls, len(p.widths.current))
+	}
+}
+
+func TestTableNarrowIdentifierProbes(t *testing.T) {
+	p := NewPage()
+	var longest int
+	p.measure = func(s string, _ float32, _ bool, _ string) float32 {
+		longest = max(longest, len(s))
+		return float32(len(s)) * 8
+	}
+	text := strings.Repeat("x", 96)
+	run := piece{text: text, size: 16}
+	lines := p.wrapTableRuns([]piece{run}, 17)
+	if len(lines) != 48 || longest > 4 {
+		t.Fatalf("got %d lines, longest probe %d", len(lines), longest)
+	}
+	for _, line := range lines {
+		if len(line) != 1 || line[0].text != "xx" {
+			t.Fatalf("incorrect wrap %v", line)
+		}
+	}
+}
+
+func TestTableResizeReusesNaturalWidths(t *testing.T) {
+	const src = "| City | Country |\n|---|---|\n| Newcastle | Australia |\n"
+	p := NewPage()
+	p.measure = func(text string, _ float32, _ bool, _ string) float32 { return float32(len(text)) * 8 }
+	p.SetBlocks(doc.Blocks([]byte(src)))
+	wide := p.layoutBlocks(600)
+	saved := p.tableSizes[1]
+	narrow := p.layoutBlocks(120)
+	if saved == nil || p.tableSizes[1] != saved || narrow[0].cols[1] >= wide[0].cols[1] {
+		t.Fatal("resize must reuse natural widths but fit new columns")
+	}
+	p.tableSizes = nil
+	if !reflect.DeepEqual(narrow, p.layoutBlocks(120)) {
+		t.Fatal("warm and cold layouts differ")
+	}
+	th := p.theme
+	th.Body++
+	p.SetTheme(th)
+	if p.tableSizes != nil {
+		t.Fatal("stale measurements after zoom")
+	}
+	p.layoutBlocks(120)
+	p.SetBlocks(doc.Blocks([]byte(strings.Replace(src, "Newcastle", "Sydney", 1))))
+	if p.tableSizes != nil {
+		t.Fatal("stale measurements after edit")
+	}
+}
+
+func TestTableUnchangedColumnsKeepSourcePositions(t *testing.T) {
+	const src = "| City | Country |\n|---|---|\n| **Oak** | Australia |\n"
+	p := NewPage()
+	p.UseBuffer(edit.New(src))
+	p.SetBlocks(doc.Blocks([]byte(src)))
+	p.measure = func(text string, _ float32, _ bool, _ string) float32 { return float32(len(text)) * 8 }
+	first := p.layoutBlocks(600)
+	again := p.layoutBlocks(600)
+	resized := p.layoutBlocks(500)
+	cell := func(rows []rendered, c int) *piece { return &rows[1].cellLines[c][0][0] }
+	if cell(first, 0) != cell(again, 0) || cell(first, 0) != cell(resized, 0) || cell(first, 1) == cell(resized, 1) {
+		t.Fatal("expected reuse only at unchanged column widths")
+	}
+	if cell(resized, 0).sourceLine != 3 || cell(resized, 0).sourceCol != 4 {
+		t.Fatalf("lost Markdown coordinates: %+v", cell(resized, 0))
+	}
+	p.buf.Place(2, 4)
+	p.openLine = 3
+	active := p.layoutBlocks(500)
+	var raw strings.Builder
+	for _, line := range active[1].cellLines[0] {
+		for _, run := range line {
+			raw.WriteString(run.text)
+		}
+	}
+	if active[1].activeCell != 1 || raw.String() != "**Oak**" {
+		t.Fatal("active cell reused formatted content")
+	}
+	p.openLine = 0
+	p.buf.Insert('x')
+	changed := p.layoutBlocks(500)
+	if cell(changed, 0) == cell(resized, 0) {
+		t.Fatal("reused positions from an earlier revision")
 	}
 }

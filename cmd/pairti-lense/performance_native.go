@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/metrics"
 	"syscall"
 	"time"
 
@@ -34,6 +35,42 @@ import (
 	"pairti-lense/internal/ui"
 	"pairti-lense/internal/watch"
 )
+
+// Process-wide CPU includes concurrent renderer and GC work. Scheduler
+// samples cover all runnable goroutines, not just the window thread.
+type actionStats struct {
+	usage syscall.Rusage
+	mem   runtime.MemStats
+	sched [1]metrics.Sample
+}
+
+func (a *actionStats) read() {
+	runtime.ReadMemStats(&a.mem)
+	a.sched[0].Name = "/sched/latencies:seconds"
+	metrics.Read(a.sched[:])
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &a.usage); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func (a *actionStats) cpu() time.Duration {
+	return time.Duration(a.usage.Utime.Nano() + a.usage.Stime.Nano())
+}
+
+// Report the lower bound of the slowest observed scheduler latency bucket.
+func (a *actionStats) schedulerDelay(before *actionStats) (uint64, float64) {
+	h := a.sched[0].Value.Float64Histogram()
+	prev := before.sched[0].Value.Float64Histogram()
+	var count uint64
+	var delay float64
+	for i, n := range h.Counts {
+		if n > prev.Counts[i] {
+			count += n - prev.Counts[i]
+			delay = max(delay, h.Buckets[i]*1000)
+		}
+	}
+	return count, delay
+}
 
 func main() {
 	if len(os.Args) != 2 {
@@ -105,20 +142,20 @@ func main() {
 	}
 	var actionTime time.Duration
 	var start time.Time
-	var before, after runtime.MemStats
+	var before, after actionStats
 	var name string
 	frame := 0
-	fmt.Println("scenario,action_ms,layout_ms,draw_ms,frame_ms,alloc_bytes,allocs,peak_rss_bytes,heap_bytes")
+	fmt.Println("scenario,action_ms,layout_ms,draw_ms,frame_ms,alloc_bytes,allocs,peak_rss_bytes,heap_bytes,cpu_ms,gc_cycles,gc_pause_ms,sched_samples,sched_max_lower_ms")
 	ms := func(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
 	host.OnUpdate(func(float64) {
 		if name != "" {
 			elapsed := time.Since(start)
-			runtime.ReadMemStats(&after)
-			var usage syscall.Rusage
-			if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
-				log.Fatal(err)
-			}
-			fmt.Printf("%s,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d\n", name, ms(actionTime), ms(root.layout), ms(root.draw), ms(elapsed), after.TotalAlloc-before.TotalAlloc, after.Mallocs-before.Mallocs, usage.Maxrss, after.HeapAlloc)
+			after.read()
+			samples, delay := after.schedulerDelay(&before)
+			fmt.Printf("%s,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%.3f,%d,%.3f,%d,%.3f\n",
+				name, ms(actionTime), ms(root.layout), ms(root.draw), ms(elapsed),
+				after.mem.TotalAlloc-before.mem.TotalAlloc, after.mem.Mallocs-before.mem.Mallocs, after.usage.Maxrss, after.mem.HeapAlloc,
+				ms(after.cpu()-before.cpu()), after.mem.NumGC-before.mem.NumGC, ms(time.Duration(after.mem.PauseTotalNs-before.mem.PauseTotalNs)), samples, delay)
 			if os.Getenv("LENS_PERF_CAPTURE") != "" && (name == "type" || name == "split-right" || name == "open-images") {
 				w, h := host.Size()
 				if err := captureCanvas(filepath.Join(filepath.Dir(dir), "checks"), name, s, window.Window().Context(), w, h); err != nil {
@@ -139,7 +176,7 @@ func main() {
 			}
 			name = steps[i].name
 			root.layout, root.draw = 0, 0
-			runtime.ReadMemStats(&before)
+			before.read()
 			start = time.Now()
 			steps[i].action()
 			actionTime = time.Since(start)
