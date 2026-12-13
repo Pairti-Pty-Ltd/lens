@@ -169,7 +169,7 @@ The component comparison uses the same fixtures and three operations per benchma
 | Saving, reopening and synchronisation | `TestPandocDirectoryRawSaveReopen`, `TestPaneMenuSaveAndRestore`, `TestSwitchToFormattedRendersUnsavedTextAndPreservesPassage` and `TestSplitPanesBothGetTheChange` passed. The save checks use temporary files. |
 | Build and suite | `make binary wasm`, focused Makefile tests and `make test` passed with pinned modules. |
 
-The existing 100 ms native Split Right target passed at 85.8 ms p95. The proposed wall-time p95 budgets on this M5 Pro are 33 ms for scroll and type, 100 ms for split, zoom, resize and tab switch, 250 ms for open, reload and the multi-tab batch, and 2 s for publication with preview. Owner agreement is pending. The five samples establish a baseline and make large misses visible. A larger run is needed for a stable tail estimate near a budget.
+The existing 100 ms native Split Right target passed at 85.8 ms p95. The owner-approved wall-time p95 budgets for desktop and WASM on this M5 Pro are 33 ms for scroll and type, 100 ms for split, zoom, resize and tab switch, 250 ms for open, reload and the multi-tab batch, and 2 s for publication with preview. The five samples establish a baseline and make large misses visible. A larger run is needed for a stable tail estimate near a budget.
 
 | Follow-up | Design decision and measured reason |
 |---|---|
