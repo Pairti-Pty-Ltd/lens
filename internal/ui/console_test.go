@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -84,11 +85,15 @@ func TestConsoleWheelScrollsBack(t *testing.T) {
 	c.open = true
 	c.sess = &fakeShell{view: term.View{Cols: 4, Rows: 2, Hist: 20, Gen: 1}}
 	c.SetBounds(geometry.NewRect(0, 0, 200, consoleH))
-	up := event.NewWheelEvent(geometry.Pt(0, -3), geometry.Pt(20, 40), geometry.Pt(20, 40), 0)
+	upY, downY := float32(-3), float32(30)
+	if runtime.GOOS != "darwin" {
+		upY, downY = -upY, -downY // non-natural wheels: positive delta scrolls back
+	}
+	up := event.NewWheelEvent(geometry.Pt(0, upY), geometry.Pt(20, 40), geometry.Pt(20, 40), 0)
 	if !c.Event(nil, up) || c.back < 1 {
 		t.Fatalf("back %d", c.back)
 	}
-	down := event.NewWheelEvent(geometry.Pt(0, 30), geometry.Pt(20, 40), geometry.Pt(20, 40), 0)
+	down := event.NewWheelEvent(geometry.Pt(0, downY), geometry.Pt(20, 40), geometry.Pt(20, 40), 0)
 	if !c.Event(nil, down) || c.back != 0 {
 		t.Fatalf("back after down %d", c.back)
 	}

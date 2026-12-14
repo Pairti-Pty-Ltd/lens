@@ -178,6 +178,9 @@ func TestSidebarWheelOnMac(t *testing.T) {
 
 	ctx := uitest.NewMockContext()
 	delta := float32(4)
+	if runtime.GOOS != "darwin" {
+		delta = -delta // non-natural wheels report scroll-down as negative
+	}
 	if !s.Event(ctx, uitest.WheelScroll(40, s.Bounds().Min.Y+8, delta)) {
 		t.Fatal("wheel was not consumed")
 	}

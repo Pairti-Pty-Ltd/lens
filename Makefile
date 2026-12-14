@@ -4,7 +4,11 @@ BINARY := pairti-lense
 BUNDLE_ID := pairti.lens
 VERSION := 0.4.6
 BUILD := build
+# nofakecgo fixes a duplicate _cgo_init on macOS; on Linux it fails to link.
+GO_TAGS :=
+ifeq ($(shell uname -s),Darwin)
 GO_TAGS := -tags nofakecgo
+endif
 LIBRARY ?= $(CURDIR)
 APP := $(BUILD)/$(APP_NAME).app
 DEST := $(HOME)/Applications/$(APP_NAME).app

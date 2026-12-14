@@ -30,6 +30,7 @@ import (
 )
 
 func main() {
+	preferLinuxTextMode()
 	diagram.Register(mermaid.New())
 	if _, err := ui.RegisterShellFace(); err != nil {
 		log.Printf("shell font: %v", err)

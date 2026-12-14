@@ -29,6 +29,8 @@ func RegisterShellFace() (string, error) {
 		{"JetBrains Mono", filepath.Join(home, "Library", "Fonts", "JetBrainsMono-Regular.ttf")},
 		{"Courier New", "/System/Library/Fonts/Supplemental/Courier New.ttf"},
 		{"SF Mono", "/System/Library/Fonts/SFNSMono.ttf"},
+		{"DejaVu Sans Mono", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"},
+		{"Liberation Mono", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf"},
 	}
 	var last error
 	ctx := plugin.NewDefaultPluginContext()
