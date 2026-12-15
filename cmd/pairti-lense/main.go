@@ -189,6 +189,7 @@ type shell struct {
 	tabMenu      *ui.TabMenu
 	palette      *ui.Palette
 	indexChanged atomic.Bool
+	indexRun     indexRun
 	idx          *index.Index
 	replaced     replacedDoc
 
@@ -954,7 +955,7 @@ func (s *shell) tick(ctx widget.Context) {
 				edited = true
 			}
 		}
-		if changes.Rescan || len(changes.Dirs) > 0 {
+		if changes.Rescan || len(changes.Dirs) > 0 || len(changes.Paths) > 0 {
 			if changes.Rescan {
 				clear(s.cache)
 			} else {
@@ -968,13 +969,22 @@ func (s *shell) tick(ctx widget.Context) {
 					}
 				}
 			}
+			changed := []string{}
 			for i, p := range s.projects {
 				if changes.Rescan || changes.Dirs[p.Root] {
 					s.projects[i].Absent = library.Absent(p.Root)
+					changed = append(changed, p.Root)
 				}
 			}
 			s.refresh()
-			s.kickIndex()
+			switch {
+			case changes.Rescan:
+				s.kickIndexRoots(nil)
+			case len(changes.Paths) > 0:
+				s.kickIndexPaths(changes.Paths)
+			case len(changed) > 0:
+				s.kickIndexRoots(changed)
+			}
 			edited = true
 		}
 	}
@@ -2630,22 +2640,46 @@ func (s *shell) openHit(h ui.PaletteHit) {
 	})
 }
 
-func (s *shell) kickIndex() {
+// kickIndex brings the search index up to date with every project tree.
+func (s *shell) kickIndex() { s.kickIndexRoots(nil) }
+
+// kickIndexRoots reads again only the project trees named in changed. nil
+// reads them all. A full walk yields between directories so it does not
+// hold a core.
+func (s *shell) kickIndexRoots(changed []string) {
+	s.startIndex(changed, nil)
+}
+
+// kickIndexPaths rereads the named files and does not walk their trees.
+func (s *shell) kickIndexPaths(paths []string) {
+	s.startIndex(nil, paths)
+}
+
+func (s *shell) startIndex(changed, paths []string) {
 	if s.idx == nil {
 		return
 	}
 	roots := append([]string{}, s.projectRoots()...)
-	wake := s.wake
-	go func() {
-		for _, root := range roots {
-			s.idx.Sync(root)
+	idx, wake := s.idx, s.wake
+	walk := func(roots, due, paths []string) {
+		pause := paceIndex()
+		for _, root := range due {
+			idx.SyncPaced(root, pause)
 		}
-		s.idx.Keep(roots)
+		if len(paths) > 0 {
+			idx.Touch(roots, paths)
+		}
+		idx.Keep(roots)
 		s.indexChanged.Store(true)
 		if wake != nil {
 			wake()
 		}
-	}()
+	}
+	if len(paths) > 0 {
+		s.indexRun.kickPaths(roots, paths, walk)
+		return
+	}
+	s.indexRun.kick(roots, changed, walk)
 }
 
 func pickFolder() (string, error) {

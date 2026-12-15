@@ -8,6 +8,7 @@ type Changes struct {
 	Files   map[string]File
 	Dirs    map[string]bool
 	Entries map[string]EntryChange
+	Paths   []string
 	Rescan  bool
 }
 

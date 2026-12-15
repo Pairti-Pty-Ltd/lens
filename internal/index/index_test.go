@@ -25,6 +25,24 @@ func TestSearchRanksTheNoteWithBothWords(t *testing.T) {
 	}
 }
 
+func TestSearchSurvivesReindex(t *testing.T) {
+	root := t.TempDir()
+	writeNote(t, root, "keep.md", "# Keep\n\nassay coverage stays.\n")
+	writeNote(t, root, "edit.md", "# Edit\n\nfirst.\n")
+	x := New()
+	x.Sync(root)
+	body := "# Edit\n\nsecond word zebra.\n"
+	writeNote(t, root, "edit.md", body)
+	x.Put(filepath.Join(root, "edit.md"), root, []byte(body))
+	got := x.Search("assay", 5)
+	if len(got) != 1 || !strings.Contains(got[0].Snippet, "coverage") {
+		t.Fatalf("after reindex %+v", got)
+	}
+	if got := x.Search("zebra", 5); len(got) != 1 || got[0].Title != "Edit" {
+		t.Fatalf("updated %+v", got)
+	}
+}
+
 func TestSearchPrefixAndSkipsNodeModules(t *testing.T) {
 	root := t.TempDir()
 	writeNote(t, root, "notes/coverage.md", "# Coverage\n\nWest orchard.\n")
@@ -98,5 +116,64 @@ func TestBacklinksSyncRenameAndDrop(t *testing.T) {
 	x.Drop(filepath.Join(root, "Review.md"))
 	if len(x.Backlinks(renamed)) != 0 {
 		t.Fatal("stale deleted source")
+	}
+}
+
+// The heap and CPU measurements behind these checks are in doc/idle-index.md.
+func TestTouchUpdatesOneNoteAndLeavesTheOther(t *testing.T) {
+	root := t.TempDir()
+	writeNote(t, root, "keep.md", "# Keep\n\nassay coverage stays.\n")
+	writeNote(t, root, "edit.md", "# Edit\n\nfirst.\n")
+	x := New()
+	x.Sync(root)
+	body := "# Edit\n\nsecond word zebra.\n"
+	edit := filepath.Join(root, "edit.md")
+	writeNote(t, root, "edit.md", body)
+	x.Touch([]string{root}, []string{edit})
+	if got := x.Search("assay", 5); len(got) != 1 || !strings.Contains(got[0].Snippet, "coverage") {
+		t.Fatalf("kept %+v", got)
+	}
+	if got := x.Search("zebra", 5); len(got) != 1 || got[0].Title != "Edit" {
+		t.Fatalf("updated %+v", got)
+	}
+	other := t.TempDir()
+	writeNote(t, other, "nope.md", "# Nope\n\nnot in this library.\n")
+	x.Touch([]string{root}, []string{filepath.Join(other, "nope.md")})
+	if got := x.Search("nope", 5); len(got) != 0 {
+		t.Fatalf("outside root %+v", got)
+	}
+}
+
+func TestTouchDropsAMissingNote(t *testing.T) {
+	root := t.TempDir()
+	writeNote(t, root, "gone.md", "# Gone\n\nassay vanishes.\n")
+	writeNote(t, root, "stay.md", "# Stay\n\ncoverage remains.\n")
+	x := New()
+	x.Sync(root)
+	gone := filepath.Join(root, "gone.md")
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	x.Touch([]string{root}, []string{gone})
+	if got := x.Search("assay", 5); len(got) != 0 {
+		t.Fatalf("removed %+v", got)
+	}
+	if got := x.Search("coverage", 5); len(got) != 1 {
+		t.Fatalf("kept %+v", got)
+	}
+}
+
+func TestSyncPacedYieldsBetweenDirectories(t *testing.T) {
+	root := t.TempDir()
+	writeNote(t, root, "a/one.md", "# One\n\nhello.\n")
+	writeNote(t, root, "b/two.md", "# Two\n\nthere.\n")
+	var yields int
+	x := New()
+	x.SyncPaced(root, func() { yields++ })
+	if yields == 0 {
+		t.Fatal("paced walk did not yield")
+	}
+	if got := x.Search("hello", 5); len(got) != 1 {
+		t.Fatalf("%+v", got)
 	}
 }

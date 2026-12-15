@@ -9,12 +9,14 @@ require (
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/vt v0.1.2
 	github.com/creack/pty v1.1.24
-	github.com/go-webgpu/goffi v0.6.8
+	github.com/go-webgpu/goffi v0.6.9
 	github.com/gogpu/gg v0.52.9
-	github.com/gogpu/gogpu v0.56.0
-	github.com/gogpu/gpucontext v0.32.1
-	github.com/gogpu/systray v0.3.0
-	github.com/gogpu/ui v0.1.55
+	github.com/gogpu/gogpu v0.56.1
+	github.com/gogpu/gpucontext v0.32.2
+	github.com/gogpu/gputypes v0.9.3
+	github.com/gogpu/systray v0.4.0
+	github.com/gogpu/ui v0.1.56
+	github.com/gogpu/wgpu v0.35.9
 	github.com/ironpark/fswatch v0.4.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pdfcpu/pdfcpu v0.16.4
@@ -38,11 +40,9 @@ require (
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
-	github.com/go-webgpu/webgpu v0.5.5 // indirect
-	github.com/godbus/dbus/v5 v5.2.2 // indirect
-	github.com/gogpu/gputypes v0.9.2 // indirect
-	github.com/gogpu/naga v0.22.7 // indirect
-	github.com/gogpu/wgpu v0.35.6 // indirect
+	github.com/go-webgpu/webgpu v0.6.1 // indirect
+	github.com/godbus/dbus/v5 v5.2.4 // indirect
+	github.com/gogpu/naga v0.22.9 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect
@@ -61,3 +61,10 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 )
+
+// Upstream gg main, the Coverage/ClassDef cache, and multi-page glyph draws.
+// Drop when gogpu/gg#581 is tagged.
+replace github.com/gogpu/gg => github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215004824-f6c63e33a770
+
+// Tree batches name the changed files. Drop when ironpark/fswatch#1 is tagged.
+replace github.com/ironpark/fswatch => github.com/Pairti-Pty-Ltd/fswatch v0.4.3-0.20261215014750-ee88d32f490d

@@ -7,6 +7,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 
 	_ "github.com/gogpu/gg/gpu"
 
@@ -176,7 +178,25 @@ func main() {
 		log.Printf("Finder open: %v", err)
 	}
 	s.installMenus(gogpuApp)
+	var heapOnce sync.Once
 	gogpuApp.OnUpdate(func(dt float64) {
+		heapOnce.Do(func() {
+			path := os.Getenv("LENS_HEAP")
+			if path == "" {
+				return
+			}
+			// The indexer walks every library root after restore. Wait until
+			// that walk finishes, or 3 minutes, so the profile is the launch heap.
+			go func() {
+				deadline := time.Now().Add(3 * time.Minute)
+				for s.indexRun.running() && time.Now().Before(deadline) {
+					time.Sleep(200 * time.Millisecond)
+				}
+				if err := writeHeapProfile(path); err != nil {
+					log.Printf("heap profile: %v", err)
+				}
+			}()
+		})
 		if router != nil {
 			router.update(s)
 		} else if !s.menuModal() && len(s.finderOpens) > 0 {
@@ -197,7 +217,9 @@ func main() {
 		s.quitAsked.Store(true)
 		gogpuApp.RequestRedraw()
 	})
-	defer tray.Remove()
+	if tray != nil {
+		defer tray.Remove()
+	}
 	defer s.closeDiff()
 	defer func() {
 		if s.console != nil {

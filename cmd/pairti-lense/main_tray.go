@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"log"
 	"math"
 	"runtime"
 
@@ -34,7 +35,11 @@ func startTray(app *gogpu.App, onMCP, onQuit func()) *systray.SystemTray {
 	})
 
 	icon := lensIcon()
-	tray := systray.New()
+	tray, err := systray.New(nil)
+	if err != nil {
+		log.Printf("menu bar: %v", err)
+		return nil
+	}
 	tray.SetAppName("Lens").SetIcon(icon).SetTooltip("Lens").SetMenu(menu)
 	if runtime.GOOS == "darwin" {
 		tray.SetTemplateIcon(icon)

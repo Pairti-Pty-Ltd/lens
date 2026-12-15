@@ -25,6 +25,7 @@ type Changes struct {
 	Files   map[string]File
 	Dirs    map[string]bool
 	Entries map[string]EntryChange
+	Paths   []string
 	Rescan  bool
 }
 
@@ -567,7 +568,7 @@ func (w *Watch) treeLoop() {
 			}
 		}
 		if len(dirs) > 0 || rescan {
-			w.recordTreeChanges(dirs, entries, rescan)
+			w.recordTreeChanges(dirs, entries, nil, rescan)
 		}
 	}
 
@@ -630,8 +631,8 @@ func (w *Watch) treeLoop() {
 			if recheck {
 				syncWatches(roots)
 				checkRoots(roots, dirs, dirs, false)
-			} else if len(dirs) > 0 {
-				w.recordTreeChanges(dirs, nil, false)
+			} else if len(dirs) > 0 || len(batch.Paths) > 0 {
+				w.recordTreeChanges(dirs, nil, batch.Paths, false)
 			}
 			if w.checkFolders(batch.Dirs) {
 				// The project root itself may be the replaced folder.
@@ -763,15 +764,18 @@ func (w *Watch) scanTree(previous map[string]entry) map[string]entry {
 		}
 	}
 	if len(dirs) > 0 {
-		w.recordTreeChanges(dirs, entries, false)
+		w.recordTreeChanges(dirs, entries, nil, false)
 	}
 	return next
 }
 
-func (w *Watch) recordTreeChanges(dirs map[string]bool, entries map[string]EntryChange, rescan bool) {
+func (w *Watch) recordTreeChanges(dirs map[string]bool, entries map[string]EntryChange, paths []string, rescan bool) {
 	w.mu.Lock()
 	if rescan {
 		w.changes.Rescan = true
+		w.changes.Paths = nil
+	} else if len(paths) > 0 {
+		w.changes.Paths = append(w.changes.Paths, paths...)
 	}
 	if w.changes.Dirs == nil {
 		w.changes.Dirs = make(map[string]bool)

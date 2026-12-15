@@ -40,17 +40,25 @@ type posting struct {
 	tf  int
 }
 
+// termCount is one note's term frequency after the map is dropped.
+// A map per note is most of the launch heap; the slice is the same pairs.
+type termCount struct {
+	term string
+	n    int
+}
+
 type record struct {
 	path, root, rel string
 	title           string
-	head            string
-	body            string
 	wikiTitle       string
 	mentions        []doc.WikiMention
 	mtime           int64
 	size            int64
 	len             int
-	tf              map[string]int
+	// tf is set only on a note just read. reindexLocked copies it into the
+	// postings and into terms, then drops the map. Note text stays on disk.
+	tf    map[string]int
+	terms []termCount
 }
 
 // Index answers keyword queries over the open projects.
@@ -71,11 +79,18 @@ func New() *Index {
 // Sync reads Markdown under root. Unchanged files stay. Cache directories
 // such as node_modules are not opened.
 func (x *Index) Sync(root string) {
-	root = filepath.Clean(root)
-	x.syncFiles(root, x.projectSnapshot(root), markdownFiles(root), os.ReadFile)
+	x.SyncPaced(root, nil)
 }
 
-func markdownFiles(root string) map[string]os.FileInfo {
+// SyncPaced is Sync, calling pause between directories and between batches
+// of files. A launch walk passes pause so it does not hold a core. pause
+// may be nil.
+func (x *Index) SyncPaced(root string, pause func()) {
+	root = filepath.Clean(root)
+	x.syncFiles(root, x.projectSnapshot(root), markdownFiles(root, pause), os.ReadFile, pause)
+}
+
+func markdownFiles(root string, pause func()) map[string]os.FileInfo {
 	seen := map[string]os.FileInfo{}
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -83,6 +98,9 @@ func markdownFiles(root string) map[string]os.FileInfo {
 		}
 		name := d.Name()
 		if d.IsDir() {
+			if pause != nil {
+				pause()
+			}
 			if path != root && (doc.SkipName(name) || strings.HasPrefix(name, ".")) {
 				return filepath.SkipDir
 			}
@@ -104,7 +122,7 @@ func markdownFiles(root string) map[string]os.FileInfo {
 
 // SyncFiles indexes only caller-supplied files through the caller's storage boundary.
 func (x *Index) SyncFiles(root string, seen map[string]os.FileInfo, read func(string) ([]byte, error)) {
-	x.syncFiles(root, x.projectSnapshot(root), seen, read)
+	x.syncFiles(root, x.projectSnapshot(root), seen, read, nil)
 }
 
 func (x *Index) projectSnapshot(root string) map[string]*record {
@@ -119,9 +137,16 @@ func (x *Index) projectSnapshot(root string) map[string]*record {
 	return before
 }
 
-func (x *Index) syncFiles(root string, before map[string]*record, seen map[string]os.FileInfo, read func(string) ([]byte, error)) {
+func (x *Index) syncFiles(root string, before map[string]*record, seen map[string]os.FileInfo, read func(string) ([]byte, error), pause func()) {
 	updates := make(map[string]*record)
+	n := 0
 	for path, info := range seen {
+		if pause != nil {
+			n++
+			if n%16 == 0 {
+				pause()
+			}
+		}
 		old := before[path]
 		if old != nil && old.mtime == info.ModTime().UnixNano() && old.size == info.Size() {
 			continue
@@ -164,6 +189,129 @@ func (x *Index) syncFiles(root string, before map[string]*record, seen map[strin
 		x.reindexLocked()
 	}
 
+}
+
+// Touch updates only the named paths. A missing path drops that note and
+// anything under it. A directory is listed on its own, not by walking the
+// project. roots are the open projects; a path outside them is ignored.
+func (x *Index) Touch(roots, paths []string) {
+	rootSet := make([]string, 0, len(roots))
+	for _, root := range roots {
+		rootSet = append(rootSet, filepath.Clean(root))
+	}
+	known := map[string]*record{}
+	x.mu.RLock()
+	for _, rec := range x.docs {
+		known[rec.path] = rec
+	}
+	x.mu.RUnlock()
+
+	updates := map[string]*record{}
+	var drops []string
+	seenDir := map[string]bool{}
+	for _, path := range paths {
+		path = filepath.Clean(path)
+		if path == "" || skipIndexPath(path) {
+			continue
+		}
+		root := enclosingRoot(rootSet, path)
+		if root == "" {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			drops = append(drops, path)
+			continue
+		}
+		if info.IsDir() {
+			listed := markdownFiles(path, nil)
+			prefix := path + string(filepath.Separator)
+			for old := range known {
+				if old != path && !strings.HasPrefix(old, prefix) {
+					continue
+				}
+				if _, ok := listed[old]; !ok {
+					drops = append(drops, old)
+				}
+			}
+			for file, fi := range listed {
+				seenDir[file] = true
+				if rec := known[file]; rec != nil && rec.mtime == fi.ModTime().UnixNano() && rec.size == fi.Size() {
+					continue
+				}
+				if src, err := os.ReadFile(file); err == nil {
+					updates[file] = newRecord(file, root, src, fi.ModTime().UnixNano(), fi.Size())
+				}
+			}
+			continue
+		}
+		if !doc.IsMarkdown(path) || info.Size() > doc.MaxBytes || seenDir[path] {
+			continue
+		}
+		if src, err := os.ReadFile(path); err == nil {
+			updates[path] = newRecord(path, root, src, info.ModTime().UnixNano(), info.Size())
+		}
+	}
+	if len(updates) == 0 && len(drops) == 0 {
+		return
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	changed := false
+	fresh := x.docs[:0]
+	for _, current := range x.docs {
+		if pathDropped(drops, current.path) {
+			changed = true
+			continue
+		}
+		if rec, ok := updates[current.path]; ok {
+			current = rec
+			delete(updates, current.path)
+			changed = true
+		}
+		fresh = append(fresh, current)
+	}
+	x.docs = fresh
+	for _, rec := range updates {
+		x.docs = append(x.docs, rec)
+		changed = true
+	}
+	if changed {
+		x.reindexLocked()
+	}
+}
+
+func enclosingRoot(roots []string, path string) string {
+	best := ""
+	for _, root := range roots {
+		if path == root || strings.HasPrefix(path, root+string(filepath.Separator)) {
+			if len(root) > len(best) {
+				best = root
+			}
+		}
+	}
+	return best
+}
+
+func skipIndexPath(path string) bool {
+	for _, part := range strings.Split(path, string(filepath.Separator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		if strings.HasPrefix(part, ".") || doc.SkipName(part) {
+			return true
+		}
+	}
+	return false
+}
+
+func pathDropped(drops []string, path string) bool {
+	for _, drop := range drops {
+		if path == drop || strings.HasPrefix(path, drop+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Put replaces one note, usually after a save.
@@ -237,7 +385,7 @@ func newRecord(path, root string, src []byte, mtime, size int64) *record {
 	title, heads, body := splitNote(src, filepath.Base(path))
 	rec := &record{
 		path: path, root: root, rel: filepath.ToSlash(rel),
-		title: title, head: heads, body: body,
+		title:     title,
 		wikiTitle: doc.WikiTitle(src), mentions: doc.WikiMentions(src),
 		mtime: mtime, size: size,
 	}
@@ -275,16 +423,45 @@ func (x *Index) reindexLocked() {
 	var total int
 	for id, rec := range x.docs {
 		total += rec.len
-		for term, tf := range rec.tf {
+		rec.eachTerm(func(term string, tf int) {
 			x.post[term] = append(x.post[term], posting{doc: id, tf: tf})
 			x.df[term]++
-		}
+		})
 	}
 	if len(x.docs) == 0 {
 		x.avg = 0
 		return
 	}
 	x.avg = float64(total) / float64(len(x.docs))
+	for _, rec := range x.docs {
+		rec.foldTerms()
+	}
+}
+
+func (rec *record) eachTerm(fn func(term string, n int)) {
+	if rec.tf != nil {
+		for term, n := range rec.tf {
+			fn(term, n)
+		}
+		return
+	}
+	for _, c := range rec.terms {
+		fn(c.term, c.n)
+	}
+}
+
+// foldTerms replaces the per-note map with a slice so the next reindex
+// still has counts. Unchanged notes keep this slice across Sync and Put.
+func (rec *record) foldTerms() {
+	if rec.tf == nil {
+		return
+	}
+	terms := make([]termCount, 0, len(rec.tf))
+	for term, n := range rec.tf {
+		terms = append(terms, termCount{term, n})
+	}
+	rec.terms = terms
+	rec.tf = nil
 }
 
 // Search ranks notes for a keyword query. The last word matches a prefix
@@ -375,9 +552,10 @@ func (x *Index) Search(query string, limit int) []Hit {
 	out := make([]Hit, len(rows))
 	for i, row := range rows {
 		rec := x.docs[row.id]
+		body, head := rec.passage()
 		out[i] = Hit{
 			Path: rec.path, Root: rec.root, Rel: rec.rel, Title: rec.title,
-			Snippet: snippet(rec.body, rec.head, terms),
+			Snippet: snippet(body, head, terms),
 		}
 	}
 	return out
@@ -414,6 +592,17 @@ func hasTerm(list []string, term string) bool {
 		}
 	}
 	return false
+}
+
+// passage rereads the note for a search snippet. The index does not keep
+// a copy of every body.
+func (rec *record) passage() (body, head string) {
+	b, err := os.ReadFile(rec.path)
+	if err != nil || len(b) > doc.MaxBytes {
+		return "", ""
+	}
+	_, head, body = splitNote(b, filepath.Base(rec.path))
+	return body, head
 }
 
 func splitNote(src []byte, name string) (title, heads, body string) {
