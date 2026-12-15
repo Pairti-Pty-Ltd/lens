@@ -39,10 +39,21 @@ assert '[ "$channel" = "live" ]' in live
 page = Path("web/index.html").read_text()
 sentence = "Read and publish the Markdown in your Git projects."
 command = "brew install --cask pairti-pty-ltd/tap/pairti-lens"
-assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index("<p>" + sentence) < page.index(command) < page.index("lens-screenshot.png")
+assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index("<p>" + sentence) < page.index(command) < page.index("<details>") < page.index("lens-screenshot.png")
 assert 'name="robots" content="noindex"' in page
 assert "<script" not in page
-for absent in ("keymap", "MCP", "report template"):
-    assert absent not in page, absent
+assert "<details>" in page and "<details open" not in page
+for present in (
+    "several project folders",
+    "Zettlr",
+    "Vim keys",
+    "another person",
+    "an agent",
+    "The PDF you preview is the file you download",
+    "Word export",
+    "Git reviews",
+    "terminal",
+):
+    assert present in page, present
 print("hosting files ok")
 PY

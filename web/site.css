@@ -50,6 +50,27 @@ pre {
   line-height: 1.4;
 }
 
+details {
+  max-width: 36rem;
+  margin-top: 1.75rem;
+}
+
+summary {
+  font-size: 1.15rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+summary:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+details p {
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
 img {
   display: block;
   width: 100%;

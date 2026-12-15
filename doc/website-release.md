@@ -4,7 +4,7 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 
 ## What is in the repo
 
-`web/index.html` is the install placeholder: the name, one sentence, the Homebrew command, and the screenshot. It is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
+`web/index.html` opens on the install decision: the name, one sentence, the Homebrew command, and the screenshot. A closed disclosure under the command states the tenets: several projects in one window, Zettlr-style folders and templates, Vim keys, concurrent editors and a local agent, the same PDF for preview and download, Word through the template’s styles, and Git, search, outline, history, a terminal, and the browser editor. It is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
 
 Look at it locally:
 
