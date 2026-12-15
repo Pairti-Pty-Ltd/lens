@@ -1,11 +1,11 @@
 package term
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,6 +85,18 @@ func TestScrollbackKeepsTheLines(t *testing.T) {
 	if lineOf(older, 0) == lineOf(live, 0) || !strings.Contains(lineOf(older, 0), "L0") {
 		t.Fatalf("scrolled %q live %q", lineOf(older, 0), lineOf(live, 0))
 	}
+}
+
+func rowIndex(line string) (int, bool) {
+	i := strings.LastIndex(line, "row")
+	if i < 0 || len(line) < i+6 {
+		return 0, false
+	}
+	n, err := strconv.Atoi(line[i+3 : i+6])
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 func lineOf(v View, y int) string {
@@ -218,8 +230,10 @@ func TestTerminalBurstKeepsScrollbackAndRGB(t *testing.T) {
 		offset := max(0, start-live.Hist)
 		for y := offset; y < view.Rows; y++ {
 			line := lineOf(view, y)
-			if strings.HasPrefix(line, "row") {
-				if line != fmt.Sprintf("row%03d", seen) {
+			// The shell prompt can share the first output line (`$ row000`).
+			// The echoed command contains the format `row%03d`, which is not a row.
+			if n, ok := rowIndex(line); ok {
+				if n != seen {
 					t.Fatalf("out of order at %d: %q", seen, line)
 				}
 				seen++

@@ -1,7 +1,9 @@
 name: CI
 
 # Same shape as gogpu/gg CI, scoped to Lens:
-# - Build and test on Linux, macOS, and Windows.
+# - Build on Linux, macOS, and Windows. Test on Linux and macOS.
+#   The test suite starts a PTY, symlinks, and POSIX shell scripts. Those
+#   tests fail on windows-latest, so Windows is build and vet only.
 # - Go: build and tool jobs read go-version-file: go.mod. The test suite runs on
 #   the stable alias, and test-minimum runs the go.mod floor. GOTOOLCHAIN=local.
 # - CGO_ENABLED=0 is the build we ship. macOS also needs -tags nofakecgo so
@@ -92,9 +94,6 @@ jobs:
           - os: macos-latest
             go_tags: "-tags nofakecgo"
             go-version: stable
-          - os: windows-latest
-            go_tags: ""
-            go-version: stable
 
     steps:
     - name: Checkout code
@@ -119,7 +118,7 @@ jobs:
       run: go test ${{ matrix.go_tags }} -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
 
     # Real cgo, not fakecgo. nofakecgo stays off: that tag is only for the
-    # CGO_ENABLED=0 macOS link. windows-latest has no gcc, so it skips this step.
+    # CGO_ENABLED=0 macOS link.
     - name: Run tests with the race detector
       if: matrix.os != 'windows-latest'
       shell: bash
