@@ -10,6 +10,9 @@ name: CI
 # - Race detection is the toolchain -race with CGO_ENABLED=1, on Linux and macOS.
 #   windows-latest has no C compiler, and the shipped Windows build does not use cgo.
 # - Ubuntu uploads coverage with secrets.CODECOV_TOKEN.
+# - test-wasm runs the shared packages under node (js/wasm). internal/term needs a
+#   PTY. internal/gitlog and internal/report exec host binaries, which the wasm
+#   process cannot spawn. The browser editor binary is still built on Ubuntu.
 # - No GPU/lavapipe job: Lens has no gg golden tests.
 # - No golangci-lint job yet: this repo has no .golangci.yml. vet-targets
 #   type-checks the darwin and windows files from Linux, which is the part of
@@ -160,6 +163,32 @@ jobs:
       shell: bash
       run: go test -count=1 ./...
 
+  test-wasm:
+    name: Test - js/wasm
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: stable
+        cache: true
+
+    - name: Download dependencies
+      run: go mod download
+
+    - name: Run tests in node
+      shell: bash
+      run: |
+        node --version
+        execf="$(go env GOROOT)/lib/wasm/go_js_wasm_exec"
+        test -x "$execf"
+        mapfile -t pkgs < <(go list ./internal/... | grep -Ev '/internal/(term|gitlog|report)$')
+        CGO_ENABLED=0 GOOS=js GOARCH=wasm go test -count=1 -exec="$execf" "${pkgs[@]}"
+
   # golangci-lint on Linux never type-checks the darwin or windows files.
   # CGO_ENABLED=0 lets GOOS/GOARCH select them on one Linux runner.
   vet-targets:
@@ -294,7 +323,7 @@ jobs:
   required:
     name: Required checks
     if: always()
-    needs: [build, test, test-minimum, vet-targets, formatting, deps]
+    needs: [build, test, test-minimum, test-wasm, vet-targets, formatting, deps]
     runs-on: ubuntu-latest
 
     steps:

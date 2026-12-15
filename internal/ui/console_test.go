@@ -1,3 +1,6 @@
+//go:build !js
+
+// The console is a desktop PTY. This file stays out of the js/wasm test binary.
 package ui
 
 import (

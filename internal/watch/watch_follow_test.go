@@ -1,3 +1,6 @@
+//go:build !js
+
+// Desktop watcher tests. The js/wasm Watch is a no-op stub with nothing to drive.
 package watch
 
 import (
