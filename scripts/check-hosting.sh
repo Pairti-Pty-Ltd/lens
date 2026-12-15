@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Check the hosting files. This does not deploy and does not push a tag.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+firebase = json.loads(Path("firebase.json").read_text())
+hosting = firebase["hosting"]
+assert hosting["site"] == "pairti-lens", hosting["site"]
+assert hosting["public"] == "web", hosting["public"]
+assert "rewrites" not in hosting
+csp = hosting["headers"][-1]["headers"][-1]
+assert csp["key"] == "Content-Security-Policy"
+assert "googletagmanager" not in csp["value"]
+assert "google-analytics" not in csp["value"]
+assert "script-src 'self'" in csp["value"]
+
+preview = Path(".github/workflows/deploy-preview.yml").read_text()
+live = Path(".github/workflows/deploy-live.yml").read_text()
+for name, text in (("preview", preview), ("live", live)):
+    assert "pull_request_target:" not in text, name
+    assert "FIREBASE_SERVICE_ACCOUNT_REGIONAL_FINANCE_SOLUTIONS" not in text, name
+    assert "FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU" in text, name
+    assert "pairti-com-au" in text, name
+    assert "channelId: live" not in text, name
+
+assert "pull_request:" in preview
+assert "github.event.pull_request.head.repo.full_name == github.repository" in preview
+assert "expires: 30d" in preview
+assert "branches:" not in live.split("jobs:", 1)[0]
+assert "published-*" in live
+assert '[ "$channel" = "live" ]' in live
+
+page = Path("web/index.html").read_text()
+sentence = "Read and publish the Markdown in your Git projects."
+command = "brew install --cask pairti-pty-ltd/tap/pairti-lens"
+assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index("<p>" + sentence) < page.index(command) < page.index("lens-screenshot.png")
+assert 'name="robots" content="noindex"' in page
+assert "<script" not in page
+for absent in ("keymap", "MCP", "report template"):
+    assert absent not in page, absent
+print("hosting files ok")
+PY

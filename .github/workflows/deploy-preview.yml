@@ -1,0 +1,47 @@
+name: Deploy preview
+
+# A pull request that touches the site uploads web/ to a 30-day preview
+# channel on pairti-lens. It never sets channelId live.
+# Fork pull requests do not run this job, so they do not receive the
+# Firebase secret. This event is pull_request, never pull_request_target.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - 'firebase.json'
+      - '.github/workflows/deploy-preview.yml'
+      - '.github/workflows/deploy-live.yml'
+
+permissions:
+  checks: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Mark the preview noindex
+        run: python3 scripts/hosting_robots.py preview
+      - name: Deploy preview to Firebase Hosting
+        id: hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU }}
+          projectId: pairti-com-au
+          expires: 30d
+      - name: Show preview link
+        run: |
+          {
+            echo "## Preview ready"
+            echo "${{ steps.hosting.outputs.details_url }}"
+            echo "Expires: ${{ steps.hosting.outputs.expire_time_formatted }}"
+          } >> "$GITHUB_STEP_SUMMARY"

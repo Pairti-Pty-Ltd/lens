@@ -1,0 +1,63 @@
+name: Deploy published tag
+
+# The only release trigger. A push to main does not run this workflow.
+# A published-* tag, or a manual run, uploads web/ to a preview channel.
+# channelId live is refused until a named preview is approved (lens-f07.6).
+# Agents do not run firebase deploy. This workflow is the release path.
+on:
+  push:
+    tags:
+      - 'published-*'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Preview channel id. The value live is refused.'
+        required: true
+        default: proof
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-published
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Choose a preview channel
+        id: channel
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            channel="$INPUT_CHANNEL"
+          else
+            channel="proof-${GITHUB_RUN_ID}"
+          fi
+          if [ -z "$channel" ] || [ "$channel" = "live" ]; then
+            echo "::error::Refusing channelId live. The live channel waits for an approved preview."
+            exit 1
+          fi
+          echo "id=$channel" >> "$GITHUB_OUTPUT"
+      - name: Mark the preview noindex
+        run: python3 scripts/hosting_robots.py preview
+      - name: Deploy the tag to a preview channel
+        id: hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU }}
+          projectId: pairti-com-au
+          channelId: ${{ steps.channel.outputs.id }}
+          expires: 30d
+      - name: Show preview link
+        run: |
+          {
+            echo "## Preview ready"
+            echo "Channel: ${{ steps.channel.outputs.id }}"
+            echo "${{ steps.hosting.outputs.details_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

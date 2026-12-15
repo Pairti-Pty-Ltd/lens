@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Point a new published-* tag at an older published-* commit.
+# Confirmation is read from the terminal, not from a pipe.
+# This script does not run firebase deploy.
+set -euo pipefail
+
+if [[ ! -r /dev/tty ]]; then
+  echo "Refusing to roll back: there is no terminal." >&2
+  exit 1
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+
+tags=()
+while IFS= read -r line; do
+  [[ -n "$line" ]] && tags+=("$line")
+done < <(git tag --list 'published-*' --sort=-creatordate)
+if [[ "${#tags[@]}" -lt 2 ]]; then
+  echo "There is no earlier published-* tag to restore." >&2
+  exit 1
+fi
+
+echo "Published tags, newest first:"
+for i in "${!tags[@]}"; do
+  printf '  %s  %s\n' "$((i + 1))" "${tags[$i]}"
+done
+
+printf '%s' "Number of the version to restore (or press Enter to cancel): "
+if ! IFS= read -r choice < /dev/tty; then
+  echo "Cancelled." >&2
+  exit 1
+fi
+if [[ -z "$choice" ]]; then
+  echo "Cancelled."
+  exit 0
+fi
+if [[ ! "$choice" =~ ^[0-9]+$ ]] || [[ "$choice" -lt 1 ]] || [[ "$choice" -gt "${#tags[@]}" ]]; then
+  echo "\"$choice\" is not a number in the list." >&2
+  exit 1
+fi
+if [[ "$choice" -eq 1 ]]; then
+  echo "That tag is already the newest. Nothing to do."
+  exit 0
+fi
+
+target="${tags[$((choice - 1))]}"
+commit="$(git rev-parse "${target}^{commit}")"
+printf '%s' "Type YES to tag ${commit} as a new published-* tag: "
+if ! IFS= read -r word < /dev/tty; then
+  echo "Cancelled." >&2
+  exit 1
+fi
+if [[ "$word" != "YES" ]]; then
+  echo "Cancelled."
+  exit 0
+fi
+
+tag="published-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M%S)"
+git tag -a "$tag" "$commit" -m "Rollback to ${target}"
+git push origin "refs/tags/${tag}"
+echo "Pushed ${tag} at ${commit}."
