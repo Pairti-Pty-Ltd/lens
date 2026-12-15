@@ -4,7 +4,7 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 
 ## What is in the repo
 
-`web/index.html` opens on the install decision: the name, one sentence, the Homebrew command, and the screenshot. A closed disclosure under the command states the tenets: several projects in one window, Zettlr-style folders and templates, Vim keys, concurrent editors and a local agent, the same PDF for preview and download, Word through the template’s styles, and Git, search, outline, history, a terminal, and the browser editor. It is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
+`web/index.html` opens on the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the screenshot. A closed disclosure under the command states the tenets. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
 
 Look at it locally:
 
@@ -20,7 +20,7 @@ Open http://localhost:8080. Port 8080 stays clear of `make wasm-serve`, which us
 
 A commit to `main`, including app work, does not deploy. The preview workflow runs on `pull_request` for `web/`, `firebase.json`, and the two hosting workflow files. It does not run on `pull_request_target`. A fork pull request fails the job condition `github.event.pull_request.head.repo.full_name == github.repository`, so the Firebase secret is not used. A same-repo pull request uploads a 30-day noindex preview and does not set `channelId` to `live`.
 
-The release workflow runs on a `published-*` tag, or from the Actions button. Both paths upload a preview channel. The workflow refuses `channelId` `live`. https://pairti-lens.web.app stays empty until a named preview is approved and that refusal is removed.
+The Actions button uploads a preview channel and refuses `channelId` `live`. A `published-*` tag is the live release. The live upload removes `noindex`. A preview stays `noindex`. https://pairti-lens.web.app stays empty until that tag exists.
 
 `./scripts/publish` reads the word `PUBLISH` from the terminal and then pushes a `published-*` tag. A pipe cannot answer it. `./scripts/rollback` reads `YES` from the terminal and pushes a new `published-*` tag at an older published commit. Neither script runs `firebase deploy`.
 
@@ -40,4 +40,4 @@ Repository ruleset `main` (id 29633089) is active. It blocks force-pushes and bl
 
 ## Not done yet
 
-No preview channel has been uploaded. The designed Pairti page is still the later bead. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
+The live channel has no release until a named preview is approved and `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.

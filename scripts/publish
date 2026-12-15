@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Push a published-* tag. Confirmation is read from the terminal, not from a pipe.
-# The tag runs .github/workflows/deploy-live.yml, which releases a preview channel.
-# It does not deploy channelId live, and this script does not run firebase deploy.
+# The tag runs .github/workflows/deploy-live.yml, which releases channelId live.
+# This script does not run firebase deploy.
 set -euo pipefail
 
 if [[ ! -r /dev/tty ]]; then
@@ -23,4 +23,4 @@ cd "$(git rev-parse --show-toplevel)"
 tag="published-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M%S)"
 git tag -a "$tag" -m "Published tag ${tag}"
 git push origin "refs/tags/${tag}"
-echo "Pushed ${tag}. The hosting workflow releases it to a preview channel."
+echo "Pushed ${tag}. The hosting workflow releases it to the live channel."
