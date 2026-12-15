@@ -215,3 +215,6 @@ Reviewed 1 closed bead (`lens-42v`).
 - Wiki-worthy: `lens-42v` (byte-preserving rectangular Pandoc grid-table editing in `internal/doc/grid_edit.go` with `ParseEditableGrid`/`Rewrite`/`GridCellColumn` using `uniseg` display widths, plus live single-undo-group `ReplaceSpan` editing, `buf.Revision()` external-change invalidation, locked column ratios in `layoutTable`, `GrabsKey(KeyTab)`, and `GridField()` clipboard integration in `internal/ui/grid_edit.go` and `internal/ui/page.go`).
 - Git evidence used: commit `e47e12d` (`internal/doc/grid_edit.go`, `internal/ui/grid_edit.go`, `internal/ui/page.go`).
 - Updated: `wiki/entities/goldmark-and-markdown.md`, `wiki/entities/lens-editor.md`.
+
+## [2026-12-15T01:53:58.658707+00:00] scan
+New: idle-index.md
