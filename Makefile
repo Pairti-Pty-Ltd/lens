@@ -2,7 +2,7 @@
 APP_NAME := Lens
 BINARY := pairti-lense
 BUNDLE_ID := pairti.lens
-VERSION := 0.4.6
+VERSION := 0.4.7
 BUILD := build
 # nofakecgo fixes a duplicate _cgo_init on macOS; on Linux it fails to link.
 GO_TAGS :=
