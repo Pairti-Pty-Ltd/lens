@@ -49,7 +49,12 @@ func loaded(t *testing.T, w, h int, bounds geometry.Rect) *ImageView {
 
 func waitFor(t *testing.T, v *ImageView, done func() bool) {
 	t.Helper()
-	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+	waitForWithin(t, v, 2*time.Second, done)
+}
+
+func waitForWithin(t *testing.T, v *ImageView, d time.Duration, done func() bool) {
+	t.Helper()
+	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(time.Millisecond) {
 		v.Pump()
 		if done() {
 			return
@@ -185,7 +190,8 @@ func TestImageViewScalesOffTheWindowThread(t *testing.T) {
 	if first == nil || v.shownAt != (fitKey{3000, 2000}) {
 		t.Fatal("first frame should stretch the source")
 	}
-	waitFor(t, v, func() bool { return v.shown != first })
+	// CatmullRom of a 3000×2000 source can outlast the usual wait on a loaded runner.
+	waitForWithin(t, v, 30*time.Second, func() bool { return v.shown != first })
 	if b := v.shown.image.Bounds(); b.Dx() != 652 || b.Dy() != 435 {
 		t.Fatalf("scaled copy %v", b)
 	}
