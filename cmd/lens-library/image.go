@@ -14,14 +14,18 @@ import (
 // maxImageBytes is the largest picture the image pane opens.
 const maxImageBytes = 8 << 20
 
+// rasterImage reports a picture the browser's image pane opens. An SVG is
+// not one: the library does not serve SVG.
+func rasterImage(p string) bool { return doc.IsImage(p) && !doc.IsSVG(p) }
+
 // image serves one tracked picture as it is, for the browser's image pane.
 func (l *library) image(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Query().Get("path")
-	if !fs.ValidPath(p) || !doc.IsImage(p) {
+	if !fs.ValidPath(p) || !rasterImage(p) {
 		http.NotFound(w, r)
 		return
 	}
-	names, e := l.tracked(r.Context(), p, doc.IsImage)
+	names, e := l.tracked(r.Context(), p, rasterImage)
 	if e != nil || !slices.Contains(names, p) {
 		http.NotFound(w, r)
 		return

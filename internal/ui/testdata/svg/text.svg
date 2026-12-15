@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="200" viewBox="0 0 360 200">
+  <rect width="360" height="200" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="20" y="40" font-family="Helvetica, Arial, sans-serif" font-size="24" fill="#24292f">Quarterly results</text>
+  <text x="180" y="80" font-family="Georgia, 'Times New Roman', serif" font-size="18" text-anchor="middle" fill="#1f6feb">Centred <tspan font-weight="bold" fill="#d1242f">bold</tspan> and <tspan font-style="italic">italic</tspan></text>
+  <text x="340" y="115" font-family="Courier New, monospace" font-size="14" text-anchor="end">right-aligned mono 0123</text>
+  <text x="20" y="150" font-family="sans-serif" font-size="13"><tspan x="20" dy="0">First line of a label</tspan><tspan x="20" dy="18">Second line, dy offset</tspan></text>
+  <text x="300" y="180" font-size="16" transform="rotate(-20 300 180)" fill="#8250df">rotated</text>
+</svg>

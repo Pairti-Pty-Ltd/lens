@@ -985,6 +985,7 @@ func (s *shell) tick(ctx widget.Context) {
 			case len(changed) > 0:
 				s.kickIndexRoots(changed)
 			}
+			s.reloadImages()
 			edited = true
 		}
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"pairti-lense/internal/theme"
 	"pairti-lense/internal/ui"
@@ -25,6 +26,29 @@ func (s *shell) imageLine() string {
 	return "Image"
 }
 
+// imageVersion changes when the file at path is written. It is empty when
+// the file cannot be seen.
+func imageVersion(path string) string {
+	st, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%d-%d", st.Size(), st.ModTime().UnixNano())
+}
+
+// reloadImages reads again each open picture whose file an agent or a
+// drawing tool has saved since the pane loaded it.
+func (s *shell) reloadImages() {
+	for _, id := range s.layoutTree().Leaves() {
+		for path, v := range s.paneAt(id).imageViews {
+			if now := imageVersion(path); now != "" && now != v.Version {
+				v.Version = now
+				v.Reload()
+			}
+		}
+	}
+}
+
 func (s *shell) loadImage(id int, d openDoc) {
 	p := s.paneAt(id)
 	if p.imageViews == nil {
@@ -45,6 +69,7 @@ func (s *shell) loadImage(id int, d openDoc) {
 				s.writeFooter()
 			}
 		}
+		v.Version = imageVersion(d.path)
 		v.Show(imageLoader(ui.Item{Path: d.path, Rel: d.rel}), s.workspaceTheme())
 		v.SetZoom(theme.ZoomScale(s.paneZoom(id)))
 	}

@@ -88,15 +88,19 @@ func TestFenceLanguageHighlights(t *testing.T) {
 }
 
 func TestImageFilesOpenInTheirOwnPane(t *testing.T) {
-	for _, name := range []string{"a.png", "A.PNG", "b.jpg", "b.jpeg", "c.gif", "d.webp", "dir/e.Png"} {
-		if !IsImage(name) || !IsViewed(name) || !IsDocument(name) || IsSource(name) {
+	for _, name := range []string{"a.png", "A.PNG", "b.jpg", "b.jpeg", "c.gif", "d.webp", "dir/e.Png", "f.svg", "dir/G.SVG"} {
+		// An SVG is also XML the highlighter knows. The pane comes first.
+		if !IsImage(name) || !IsViewed(name) || !IsDocument(name) || IsSource(name) && !IsSVG(name) {
 			t.Errorf("%s should be an image", name)
 		}
 	}
-	for _, name := range []string{"a.svg", "a.pdf", "note.md", "png", "a.png.txt", "a.bmp"} {
-		if IsImage(name) {
+	for _, name := range []string{"a.pdf", "note.md", "png", "svg", "a.png.txt", "a.svg.txt", "a.svgz", "a.bmp"} {
+		if IsImage(name) || IsSVG(name) {
 			t.Errorf("%s is not an image the pane decodes", name)
 		}
+	}
+	if IsSVG("a.png") {
+		t.Error("a.png is not an SVG")
 	}
 	if IsImage("a.pdf") || !IsViewed("a.pdf") || IsViewed("note.md") {
 		t.Fatal("viewed files are PDFs and images only")

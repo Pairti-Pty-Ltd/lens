@@ -15,15 +15,18 @@ var lexerHit sync.Map
 // IsPDF identifies a project PDF for the review pane.
 func IsPDF(path string) bool { return strings.EqualFold(filepath.Ext(path), ".pdf") }
 
-// IsImage reports a picture the image pane can show. The formats are the
-// ones the inline renderer decodes.
+// IsImage reports a picture the image pane can show: the formats the inline
+// renderer decodes, and SVG, which the pane rasterizes.
 func IsImage(path string) bool {
 	switch strings.ToLower(filepath.Ext(path)) {
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg":
 		return true
 	}
 	return false
 }
+
+// IsSVG reports an SVG picture.
+func IsSVG(path string) bool { return strings.EqualFold(filepath.Ext(path), ".svg") }
 
 // IsViewed reports a file shown by its own pane, a PDF or an image, rather
 // than as text in a buffer.

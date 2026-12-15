@@ -23,6 +23,7 @@ const (
 var (
 	errImageTooLarge = errors.New("Image is larger than 8 MB.")
 	errImageEmpty    = errors.New("Image has no pixels.")
+	errImagePixels   = errors.New("Image has too many pixels to preview.")
 )
 
 // LoadImageFile decodes the picture at path with the decoders the inline
@@ -46,8 +47,9 @@ func LoadImageFile(path string) (image.Image, error) {
 	return LoadImage(f)
 }
 
-// LoadImage decodes PNG, JPEG, GIF, or WebP bytes. The first frame of a GIF
-// is the picture. A file over 8 MB or 64 megapixels is refused.
+// LoadImage decodes PNG, JPEG, GIF, WebP, or SVG bytes. The first frame of a
+// GIF is the picture. A file over 8 MB or 64 megapixels is refused. An SVG
+// comes back as a picture the view paints again at each size it shows.
 func LoadImage(r io.Reader) (image.Image, error) {
 	data, err := io.ReadAll(io.LimitReader(r, maxImageBytes+1))
 	if err != nil {
@@ -55,6 +57,11 @@ func LoadImage(r io.Reader) (image.Image, error) {
 	}
 	if len(data) > maxImageBytes {
 		return nil, errImageTooLarge
+	}
+	if isSVG(data) {
+		if img, ok, err := loadSVG(data); ok || err != nil {
+			return img, err
+		}
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -64,7 +71,7 @@ func LoadImage(r io.Reader) (image.Image, error) {
 		return nil, errImageEmpty
 	}
 	if cfg.Width*cfg.Height > maxImagePixels {
-		return nil, errors.New("Image has too many pixels to preview.")
+		return nil, errImagePixels
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -78,12 +85,15 @@ func LoadImage(r io.Reader) (image.Image, error) {
 // until the zoom asks for it.
 type ImageView struct {
 	OnActivate, OnLoad func()
+	// Version is the owner's note of which save of the file was loaded.
+	Version string
 	widget.WidgetBase
 	wake    func()
 	pending chan func()
 	ctx     context.Context
 	cancel  context.CancelFunc
 	theme   theme.Theme
+	load    func(context.Context) (image.Image, error)
 	status  string
 	src     image.Image
 	zoom    float32
@@ -122,19 +132,36 @@ func (v *ImageView) Show(load func(context.Context) (image.Image, error), t them
 	v.Close()
 	v.ctx, v.cancel = context.WithCancel(context.Background())
 	v.theme = t
+	v.load = load
 	v.status = "Opening…"
 	v.zoom = 1
-	ctx := v.ctx
+	v.read(true)
+}
+
+// Reload reads the picture again after its file changed. The picture on
+// screen, the zoom and the place stay until the new one has loaded. A file
+// that no longer loads shows why.
+func (v *ImageView) Reload() {
+	if v.Open() && v.load != nil {
+		v.read(false)
+	}
+}
+
+func (v *ImageView) read(first bool) {
+	ctx, load := v.ctx, v.load
 	go func() {
 		img, err := load(ctx)
 		v.post(ctx, func() {
+			v.shown, v.job = nil, fitKey{}
 			if err != nil {
-				v.status = err.Error()
+				v.src, v.status = nil, err.Error()
 				return
 			}
 			v.status = ""
 			v.src = img
-			v.center()
+			if first {
+				v.center()
+			}
 			if v.OnLoad != nil {
 				v.OnLoad()
 			}
@@ -147,7 +174,7 @@ func (v *ImageView) Close() {
 	if v.cancel != nil {
 		v.cancel()
 	}
-	v.cancel, v.ctx = nil, nil
+	v.cancel, v.ctx, v.load = nil, nil, nil
 	v.src, v.shown, v.job = nil, nil, fitKey{}
 	v.SetNeedsRedraw(true)
 }
@@ -222,26 +249,41 @@ func (v *ImageView) clamp() {
 
 // raster is the picture cut to the pixels it covers. Until a downscaled copy
 // is ready the source is stretched, so resizing never waits on a resample.
+// An SVG is painted again at the size shown, so a larger zoom stays sharp.
 func (v *ImageView) raster(c widget.Canvas, w, h float32) *pdfRaster {
 	scale := rasterScale(c)
 	want := fitKey{int(w*scale + 0.5), int(h*scale + 0.5)}
 	b := v.src.Bounds()
-	if want.w >= b.Dx() || want.h >= b.Dy() {
+	first := v.src
+	vec, _ := v.src.(*svgPicture)
+	if vec != nil {
+		want, first = vec.bound(want), vec.Image
+	} else if want.w >= b.Dx() || want.h >= b.Dy() {
 		want = fitKey{b.Dx(), b.Dy()}
 	}
 	if v.shown == nil {
-		v.shown, v.shownAt = &pdfRaster{image: v.src}, fitKey{b.Dx(), b.Dy()}
+		v.shown, v.shownAt = &pdfRaster{image: first}, fitKey{b.Dx(), b.Dy()}
 	}
 	if want != v.shownAt && want != v.job {
 		v.job = want
 		src, ctx := v.src, v.ctx
 		go func() {
 			var img image.Image = src
-			if want.w != b.Dx() || want.h != b.Dy() {
+			switch {
+			case vec != nil:
+				// A size that fails to paint keeps the raster on screen.
+				img, _ = vec.raster(want.w, want.h)
+			case want.w != b.Dx() || want.h != b.Dy():
 				img = scalePicture(src, want.w, want.h)
 			}
 			v.post(ctx, func() {
-				v.shown, v.shownAt, v.job = &pdfRaster{image: img}, want, fitKey{}
+				if v.job != want || v.src != src {
+					return
+				}
+				v.shownAt, v.job = want, fitKey{}
+				if img != nil {
+					v.shown = &pdfRaster{image: img}
+				}
 			})
 		}()
 	}

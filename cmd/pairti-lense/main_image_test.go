@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -187,4 +188,67 @@ func TestImagePaneSplitsAndRestoresWithTheSession(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("restored %d image panes, want 2", n)
 	}
+}
+
+const svgPlate = `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><rect width="10" height="10" fill="#1f6feb"/></svg>`
+
+func imageSize(t *testing.T, s *shell, w, h int) {
+	t.Helper()
+	v := s.activeImage()
+	if v == nil {
+		t.Fatal("no image view in the focused pane")
+	}
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		v.Pump()
+		if gw, gh, ok := v.Size(); ok && gw == w && gh == h {
+			return
+		}
+	}
+	gw, gh, ok := v.Size()
+	t.Fatalf("picture is %d x %d (loaded %v), want %d x %d", gw, gh, ok, w, h)
+}
+
+func TestSVGOpensAsAPictureNotAsXML(t *testing.T) {
+	dir := t.TempDir()
+	pic := filepath.Join(dir, "figure.svg")
+	write(t, pic, fmt.Sprintf(svgPlate, 320, 240))
+	s := imageShell()
+	s.openReplacing(ui.Item{Path: pic, Rel: "figure.svg", ProjectRoot: dir, ProjectName: "proj"})
+	if len(s.docs) != 1 || s.docs[0].buf != nil {
+		t.Fatalf("an SVG should open with no text buffer: %+v", s.docs)
+	}
+	loadedImage(t, s)
+	s.writeFooter()
+	if got := s.foot.Get(); got != "Image · 320 × 240" {
+		t.Fatalf("footer %q", got)
+	}
+}
+
+// An agent or a drawing tool saves the SVG while it is open.
+func TestWatcherReloadsAnOpenSVG(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "figures"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pic := filepath.Join(root, "figures", "figure.svg")
+	write(t, pic, fmt.Sprintf(svgPlate, 320, 240))
+	s := restored(t, root, []session.Doc{{Path: pic}}, 0)
+	s.loadPane(s.focus)
+	imageSize(t, s, 320, 240)
+	settle := liveWatch(t, s)
+	run(t, root, fmt.Sprintf(`printf '%s' > figures/.f && mv figures/.f figures/figure.svg`, fmt.Sprintf(svgPlate, 400, 100)))
+	settle(800 * time.Millisecond)
+	imageSize(t, s, 400, 100)
+	if len(s.docs) != 1 || s.docs[0].buf != nil {
+		t.Fatalf("docs %+v", s.docs)
+	}
+	// A save that is not an SVG yet shows why, and the next good save is the picture again.
+	write(t, pic, `<svg xmlns="http://www.w3.org/2000/svg"><g>`)
+	settle(800 * time.Millisecond)
+	if _, _, ok := s.activeImage().Size(); ok {
+		t.Fatal("a broken save still shows as loaded")
+	}
+	write(t, pic, fmt.Sprintf(svgPlate, 64, 64))
+	settle(800 * time.Millisecond)
+	imageSize(t, s, 64, 64)
 }

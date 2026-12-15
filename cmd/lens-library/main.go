@@ -107,7 +107,7 @@ func (l *library) api(w http.ResponseWriter, r *http.Request) {
 	var names []string
 	var err error
 	if r.URL.Path == "/api/documents" {
-		names, err = l.tracked(r.Context(), path, func(name string) bool { return doc.IsMarkdown(name) || doc.IsViewed(name) })
+		names, err = l.tracked(r.Context(), path, func(name string) bool { return doc.IsMarkdown(name) || doc.IsPDF(name) || rasterImage(name) })
 	} else {
 		names, err = l.documents(r.Context(), path)
 	}

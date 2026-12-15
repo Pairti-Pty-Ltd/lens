@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="160" viewBox="0 0 320 160">
+  <style>
+    .bar { fill: #1f6feb; }
+    .bar.hot { fill: #d1242f; }
+    .axis { stroke: #57606a; stroke-width: 2; fill: none; }
+    #cap { font: bold 14px sans-serif; fill: #24292f; }
+    rect:nth-of-type(3) { opacity: 0.5; }
+  </style>
+  <rect class="bar" x="40" y="80" width="40" height="50"/>
+  <rect class="bar hot" x="100" y="40" width="40" height="90"/>
+  <rect class="bar" x="160" y="60" width="40" height="70"/>
+  <rect class="bar" x="220" y="100" width="40" height="30" style="fill:#1a7f37"/>
+  <path class="axis" d="M30 20V130H290"/>
+  <text id="cap" x="160" y="152" text-anchor="middle">Styled by a style element</text>
+</svg>
