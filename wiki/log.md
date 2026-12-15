@@ -218,3 +218,6 @@ Reviewed 1 closed bead (`lens-42v`).
 
 ## [2026-12-15T01:53:58.658707+00:00] scan
 New: idle-index.md
+
+## [2026-12-15T04:39:42.983521+00:00] scan
+New: feature-proposals/report-builder.md

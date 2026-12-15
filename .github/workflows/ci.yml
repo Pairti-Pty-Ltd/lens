@@ -1,0 +1,312 @@
+name: CI
+
+# Same shape as gogpu/gg CI, scoped to Lens:
+# - Build and test on Linux, macOS, and Windows.
+# - Go: build and tool jobs read go-version-file: go.mod. The test suite runs on
+#   the stable alias, and test-minimum runs the go.mod floor. GOTOOLCHAIN=local.
+# - CGO_ENABLED=0 is the build we ship. macOS also needs -tags nofakecgo so
+#   goffi and purego do not both define _cgo_init. That tag fails to link on
+#   Linux, so the other runners stay untagged (Makefile GO_TAGS).
+# - Race detection is the toolchain -race with CGO_ENABLED=1, on Linux and macOS.
+#   windows-latest has no C compiler, and the shipped Windows build does not use cgo.
+# - Ubuntu uploads coverage with secrets.CODECOV_TOKEN.
+# - No GPU/lavapipe job: Lens has no gg golden tests.
+# - No golangci-lint job yet: this repo has no .golangci.yml. vet-targets
+#   type-checks the darwin and windows files from Linux, which is the part of
+#   gg's lint-targets job that applies here.
+
+env:
+  CGO_ENABLED: "0"
+  GOTOOLCHAIN: local
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            go_tags: ""
+          - os: macos-latest
+            go_tags: "-tags nofakecgo"
+          - os: windows-latest
+            go_tags: ""
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Download dependencies
+      run: go mod download
+
+    - name: Verify dependencies
+      run: go mod verify
+
+    - name: Build all packages
+      shell: bash
+      run: go build ${{ matrix.go_tags }} ./...
+
+    - name: Build desktop and library commands
+      shell: bash
+      run: |
+        go build ${{ matrix.go_tags }} -o "$RUNNER_TEMP/pairti-lense" ./cmd/pairti-lense
+        go build ${{ matrix.go_tags }} -o "$RUNNER_TEMP/lens-library" ./cmd/lens-library
+
+    - name: Build the browser editor
+      if: matrix.os == 'ubuntu-latest'
+      shell: bash
+      run: GOOS=js GOARCH=wasm go build -o "$RUNNER_TEMP/lens.wasm" ./cmd/pairti-lense
+
+  test:
+    name: Test - ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            go_tags: ""
+            go-version: stable
+          - os: macos-latest
+            go_tags: "-tags nofakecgo"
+            go-version: stable
+          - os: windows-latest
+            go_tags: ""
+            go-version: stable
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ matrix.go-version }}
+        cache: true
+
+    - name: Download dependencies
+      run: go mod download
+
+    - name: Run go vet
+      if: matrix.os == 'ubuntu-latest'
+      shell: bash
+      run: go vet ./...
+
+    - name: Run tests
+      shell: bash
+      run: go test ${{ matrix.go_tags }} -count=1 -coverprofile=coverage.txt -covermode=atomic ./...
+
+    # Real cgo, not fakecgo. nofakecgo stays off: that tag is only for the
+    # CGO_ENABLED=0 macOS link. windows-latest has no gcc, so it skips this step.
+    - name: Run tests with the race detector
+      if: matrix.os != 'windows-latest'
+      shell: bash
+      env:
+        CGO_ENABLED: "1"
+      run: go test -race -count=1 ./...
+
+    - name: Verify coverage file
+      if: matrix.os == 'ubuntu-latest'
+      shell: bash
+      run: ls -la coverage.txt && echo "$(wc -l < coverage.txt) lines"
+
+    - name: Upload coverage to Codecov
+      if: matrix.os == 'ubuntu-latest'
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        files: ./coverage.txt
+        flags: unittests
+        name: codecov-lens
+        fail_ci_if_error: true
+
+  test-minimum:
+    name: Test - ubuntu-latest - Go minimum
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Download dependencies
+      run: go mod download
+
+    - name: Run tests
+      shell: bash
+      run: go test -count=1 ./...
+
+  # golangci-lint on Linux never type-checks the darwin or windows files.
+  # CGO_ENABLED=0 lets GOOS/GOARCH select them on one Linux runner.
+  vet-targets:
+    name: Vet - ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+            go_tags: ""
+          - goos: darwin
+            goarch: arm64
+            go_tags: "-tags nofakecgo"
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Run go vet
+      shell: bash
+      env:
+        GOOS: ${{ matrix.goos }}
+        GOARCH: ${{ matrix.goarch }}
+      run: go vet ${{ matrix.go_tags }} ./...
+
+  formatting:
+    name: Formatting
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: stable
+        cache: true
+
+    - name: Check formatting
+      shell: bash
+      run: |
+        unformatted=$(git ls-files '*.go' | xargs gofmt -l)
+        if [ -n "$unformatted" ]; then
+          echo "ERROR: The following files are not formatted:"
+          echo "$unformatted"
+          echo ""
+          echo "Run 'go fmt ./...' to fix formatting issues."
+          exit 1
+        fi
+        echo "All files are properly formatted"
+
+  deps:
+    name: Dependencies
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Check direct dependencies for updates
+      shell: bash
+      run: |
+        echo "## Direct dependencies with updates"
+        OUTDATED=$(go list -u -m -json all 2>/dev/null | go run github.com/psampaz/go-mod-outdated@v0.9.0 -update -direct || true)
+        if [ -n "$OUTDATED" ]; then
+          echo "$OUTDATED"
+          echo "::warning::Some direct dependencies have updates available"
+        else
+          echo "All direct dependencies are up to date"
+        fi
+
+    # Replaced modules (gg, fswatch) are forks, so a release compare would always warn.
+    - name: Check ecosystem dependencies
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        echo "## Ecosystem dependencies"
+        WARNINGS=0
+
+        check_dep() {
+          local DEP=$1 REPO=$2
+          LOCAL=$(go list -m -f '{{if not .Replace}}{{.Version}}{{end}}' "$DEP" 2>/dev/null || true)
+          [ -z "$LOCAL" ] && return 0
+
+          LATEST=$(gh release view --repo "$REPO" --json tagName -q '.tagName' 2>/dev/null || echo "")
+          [ -z "$LATEST" ] && { echo "warning: $DEP: $LOCAL (cannot verify)"; return 0; }
+
+          if [ "$LOCAL" = "$LATEST" ]; then
+            echo "ok $DEP: $LOCAL"
+          else
+            echo "behind $DEP: $LOCAL -> $LATEST available"
+            WARNINGS=$((WARNINGS + 1))
+          fi
+        }
+
+        check_dep "github.com/gogpu/wgpu" "gogpu/wgpu"
+        check_dep "github.com/gogpu/naga" "gogpu/naga"
+        check_dep "github.com/gogpu/gogpu" "gogpu/gogpu"
+        check_dep "github.com/gogpu/ui" "gogpu/ui"
+        check_dep "github.com/gogpu/gpucontext" "gogpu/gpucontext"
+        check_dep "github.com/gogpu/systray" "gogpu/systray"
+
+        [ "$WARNINGS" -gt 0 ] && echo "::warning::$WARNINGS ecosystem dep(s) outdated"
+        exit 0
+
+    - name: Verify go.mod is tidy
+      shell: bash
+      run: |
+        go mod tidy
+        if ! git diff --exit-code go.mod go.sum; then
+          echo "::error::go.mod/go.sum are not tidy. Run 'go mod tidy' and commit"
+          exit 1
+        fi
+
+  # One check for a branch ruleset. Every job that must pass is listed in needs.
+  required:
+    name: Required checks
+    if: always()
+    needs: [build, test, test-minimum, vet-targets, formatting, deps]
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Every required job succeeded
+      shell: bash
+      env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        echo "results: $RESULTS"
+        for r in $RESULTS; do
+          if [ "$r" != success ]; then
+            echo "::error::a required job ended with: $r"
+            exit 1
+          fi
+        done
