@@ -43,7 +43,7 @@ page = Path("web/index.html").read_text()
 css = Path("web/site.css").read_text()
 sentence = "Read and publish the Markdown in your Git projects."
 command = "brew install --cask pairti-pty-ltd/tap/pairti-lens"
-assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index(sentence) < page.index(command) < page.index("<details>") < page.index("lens-screenshot.png")
+assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < page.index(command) < page.index("<details>") < page.index("lens-screenshot.png")
 assert 'name="robots" content="noindex"' in page
 assert "<script" not in page
 assert "<form" not in page
