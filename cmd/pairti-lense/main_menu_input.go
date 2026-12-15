@@ -59,8 +59,9 @@ func (in *menuInput) OnScrollEvent(fn func(gpucontext.ScrollEvent)) {
 	})
 }
 
-func (in *menuInput) OnKeyPress(fn func(gpucontext.Key, gpucontext.Modifiers)) {
-	in.desktopInput.OnKeyPress(func(key gpucontext.Key, mods gpucontext.Modifiers) {
+func (in *menuInput) OnKeyPress(fn func(gpucontext.KeyEvent)) {
+	in.desktopInput.OnKeyPress(func(ev gpucontext.KeyEvent) {
+		key, mods := ev.Key, ev.Mods
 		// Command-modified text is never document input, including when the
 		// currently focused target disables the command.
 		// The web backend also emits printable text for a Control chord.
@@ -86,7 +87,7 @@ func (in *menuInput) OnKeyPress(fn func(gpucontext.Key, gpucontext.Modifiers)) {
 				return
 			}
 		}
-		fn(key, mods)
+		fn(ev)
 	})
 }
 
@@ -110,10 +111,10 @@ func menuKey(key gpucontext.Key) string {
 	return strings.ToLower(key.String())
 }
 
-func (in *menuInput) OnKeyRelease(fn func(gpucontext.Key, gpucontext.Modifiers)) {
-	in.desktopInput.OnKeyRelease(func(key gpucontext.Key, mods gpucontext.Modifiers) {
+func (in *menuInput) OnKeyRelease(fn func(gpucontext.KeyEvent)) {
+	in.desktopInput.OnKeyRelease(func(ev gpucontext.KeyEvent) {
 		in.skipText = false
-		fn(key, mods)
+		fn(ev)
 	})
 }
 

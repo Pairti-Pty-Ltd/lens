@@ -10,13 +10,14 @@ require (
 	github.com/charmbracelet/x/vt v0.1.2
 	github.com/creack/pty v1.1.24
 	github.com/go-webgpu/goffi v0.6.9
-	github.com/gogpu/gg v0.52.9
-	github.com/gogpu/gogpu v0.56.1
-	github.com/gogpu/gpucontext v0.32.2
+	github.com/gogpu/gg v0.52.11
+	github.com/gogpu/gogpu v0.56.3
+	github.com/gogpu/gpucontext v0.32.3
 	github.com/gogpu/gputypes v0.9.3
 	github.com/gogpu/systray v0.4.0
-	github.com/gogpu/ui v0.1.56
-	github.com/gogpu/wgpu v0.35.9
+	// v0.1.58 is not tagged. This commit is the first ui that takes gpucontext.KeyEvent.
+	github.com/gogpu/ui v0.1.58-0.20261215200006-12c03e8178c6
+	github.com/gogpu/wgpu v0.35.11
 	github.com/ironpark/fswatch v0.4.2
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pdfcpu/pdfcpu v0.16.4
@@ -64,7 +65,7 @@ require (
 
 // Upstream gg main, the Coverage/ClassDef cache, and multi-page glyph draws.
 // Drop when gogpu/gg#581 is tagged.
-replace github.com/gogpu/gg => github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215004824-f6c63e33a770
+replace github.com/gogpu/gg => github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215214708-b89537261b56
 
 // Tree batches name the changed files. Drop when ironpark/fswatch#1 is tagged.
 replace github.com/ironpark/fswatch => github.com/Pairti-Pty-Ltd/fswatch v0.4.3-0.20261215014750-ee88d32f490d

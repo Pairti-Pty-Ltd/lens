@@ -393,14 +393,17 @@ func checkNativeEditShortcuts(t *testing.T, s *shell, r *menuRuntime, bar uintpt
 func checkQueuedMenuInput(t *testing.T, s *shell, app *gogpu.App, r *menuRuntime, nsApp uintptr) func() {
 	t.Helper()
 	var raw, delivered []string
-	recordKey := func(log *[]string) func(gpucontext.Key, gpucontext.Modifiers) {
+	recordWindowKey := func(log *[]string) func(gpucontext.Key, gpucontext.Modifiers) {
 		return func(key gpucontext.Key, _ gpucontext.Modifiers) { *log = append(*log, "key "+key.String()) }
 	}
+	recordBridgeKey := func(log *[]string) func(gpucontext.KeyEvent) {
+		return func(ev gpucontext.KeyEvent) { *log = append(*log, "key "+ev.Key.String()) }
+	}
 	recordText := func(log *[]string) func(string) { return func(text string) { *log = append(*log, "text "+text) } }
-	app.PrimaryWindow().SetOnKeyPress(recordKey(&raw))
+	app.PrimaryWindow().SetOnKeyPress(recordWindowKey(&raw))
 	app.PrimaryWindow().SetOnTextInput(recordText(&raw))
 	bridge := s.menuEventSource(app.EventSource())
-	bridge.OnKeyPress(recordKey(&delivered))
+	bridge.OnKeyPress(recordBridgeKey(&delivered))
 	bridge.OnTextInput(recordText(&delivered))
 	for _, input := range []struct{ key, mods uintptr }{{6, menuCommandKey}, {0, 0}} {
 		e, err := testMenuKey(r, input.key, input.mods)
