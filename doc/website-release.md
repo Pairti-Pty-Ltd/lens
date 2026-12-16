@@ -40,4 +40,4 @@ Repository ruleset `main` (id 29633089) is active. It blocks force-pushes and bl
 
 ## Not done yet
 
-The preview of this page is https://pairti-lens--product-xzkthkbf.web.app. It is `noindex`. https://pairti-lens.web.app is still empty. The live release waits for an explicit yes to that preview URL. Then `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
+The preview of this page is https://pairti-lens--stage-j34xho17.web.app. It is `noindex`. https://pairti-lens.web.app is still empty. The live release waits for an explicit yes to that preview URL. Then `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
