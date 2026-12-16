@@ -314,3 +314,9 @@ Changed: feature-proposals/report-builder.md
 
 ## [2026-12-16T04:02:30.328669+00:00] scan
 Changed: feature-proposals/report-builder.md
+
+## [2026-12-16T04:07:45.843339+00:00] scan
+Changed: release-note.md
+
+## [2026-12-16T04:30:02.272252+00:00] scan
+Changed: release-note.md, website-release.md
