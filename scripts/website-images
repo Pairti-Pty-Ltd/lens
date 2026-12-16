@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Make the smaller copies of the site's pictures and recordings in web/media/.
+#   media/<name>-<width>.webp  for each JPEG still, at 720, 1440 and 2160 px
+#   media/<name>-1360.mp4      for each recording, for screens up to 48rem
+# Run it after replacing a picture or recording. Needs cwebp and ffmpeg.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)/web/media"
+
+for jpg in *.jpg; do
+  name="${jpg%.jpg}"
+  [[ "$name" == og ]] && continue
+  full=$(sips -g pixelWidth "$jpg" | awk '/pixelWidth/ {print $2}')
+  for w in 720 1440 2160; do
+    (( w < full )) || w=$full
+    out="$name-$w.webp"
+    [[ "$out" -nt "$jpg" ]] || cwebp -quiet -q 80 -m 6 -resize "$w" 0 "$jpg" -o "$out"
+    (( w < full )) || break
+  done
+done
+
+for mp4 in *.mp4; do
+  name="${mp4%.mp4}"
+  [[ "$name" == *-1360 ]] && continue
+  out="$name-1360.mp4"
+  [[ "$out" -nt "$mp4" ]] || ffmpeg -loglevel error -y -i "$mp4" -vf "scale=1360:-2:flags=lanczos,format=yuv420p" \
+    -c:v libx264 -profile:v high -crf 24 -preset slow -an -movflags +faststart "$out"
+done

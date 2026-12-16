@@ -171,11 +171,15 @@ figure { margin: 0; }
   border-radius: var(--radius);
 }
 
-.window .still { display: none; }
+/* The still shows until its recording plays (motion.js). */
+.window .motion { display: none; }
+.window.playing .motion { display: block; }
+.window.playing .still { display: none; }
+picture { display: contents; }
 
 @media (prefers-reduced-motion: reduce) {
-  .window .motion { display: none; }
-  .window .still { display: block; }
+  .window.playing .motion { display: none; }
+  .window.playing .still { display: block; }
 }
 
 figcaption {
@@ -477,3 +481,9 @@ h2[id] { scroll-margin-top: 2.5rem; }
 
 .say.agent { margin-top: 2.5rem; }
 .say.agent + .steps.wide { margin-top: 1.25rem; }
+
+/* Keep the page clear of the spine on both sides while it shows. */
+@media (min-width: 90rem) {
+  .wrap { width: min(72rem, 100% - 20rem); }
+  .window.bleed { width: min(100% - 20rem, 110rem); }
+}

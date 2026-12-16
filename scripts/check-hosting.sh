@@ -57,7 +57,7 @@ assert "mark.svg" in page
 assert 'name="robots" content="noindex"' in page
 # One self-hosted script, the section spine. It reads the page and sends nothing.
 # Two script tags: nav.js, and the schema.org data block, which never runs.
-assert re.findall(r"<script[^>]*>", page) == ['<script type="application/ld+json">', '<script src="nav.js" defer>'], re.findall(r"<script[^>]*>", page)
+assert re.findall(r"<script[^>]*>", page) == ['<script type="application/ld+json">', '<script src="nav.js" defer>', '<script src="motion.js" defer>'], re.findall(r"<script[^>]*>", page)
 ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
 assert ld["@type"] == "SoftwareApplication" and ld["name"] == "Lens" and ld["url"] == "https://lens.pairti.com.au/"
 assert "aggregateRating" not in ld and "review" not in ld
@@ -75,14 +75,20 @@ assert "Disallow: /\n" not in robots and f"Sitemap: {site}sitemap.xml" in robots
 keys = [f for f in Path("web").iterdir() if re.fullmatch(r"[0-9a-f]{32}\.txt", f.name)]
 assert len(keys) == 1 and keys[0].read_text() == keys[0].stem, "IndexNow key file"
 assert not Path("web/sitemap.xml").exists(), "sitemap.xml is built at deploy time"
-nav = Path("web/nav.js").read_text()
+nav = Path("web/nav.js").read_text() + Path("web/motion.js").read_text()
 for banned in ("http", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage", "sessionStorage", "document.cookie", "eval(", "import("):
     assert banned not in nav, "nav.js: " + banned
 for banned in ("<form", "<iframe", "<embed", "<object", "gtag", "googletagmanager", "google-analytics", "plausible", "analytics"):
     assert banned not in page.lower(), banned
 
 # Every resource is self-hosted and present.
-for ref in re.findall(r'(?:src|poster|href)="([^"]+)"', page):
+# Recordings load when they come near the screen; nothing autoplays on load.
+assert " autoplay" not in page and "poster=" not in page
+assert page.count('fetchpriority="high"') == 1 and 'src="media/hero.jpg" width="2720" height="1700" alt=' in page
+refs = re.findall(r'(?:src|poster|href)="([^"]+)"', page)
+for srcset in re.findall(r'srcset="([^"]+)"', page):
+    refs += [part.split()[0] for part in srcset.split(",")]
+for ref in refs:
     if ref.startswith("#"):
         assert 'id="' + ref[1:] + '"' in page, "no anchor " + ref
         continue

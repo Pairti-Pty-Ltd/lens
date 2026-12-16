@@ -22,7 +22,10 @@
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Lens","url":"https://lens.pairti.com.au/","description":"Lens is a free, open-source Markdown editor for macOS. Read and publish the Markdown in your Git projects, with Vim keys, split panes, reports to PDF and Word, and an agent that edits beside you.","applicationCategory":"DeveloperApplication","applicationSubCategory":"Markdown editor","operatingSystem":"macOS","downloadUrl":"https://github.com/Pairti-Pty-Ltd/lens/releases/latest","installUrl":"https://github.com/Pairti-Pty-Ltd/lens/releases/latest","softwareHelp":"https://github.com/Pairti-Pty-Ltd/lens","license":"https://opensource.org/license/mit","isAccessibleForFree":true,"image":"https://lens.pairti.com.au/media/og.jpg","screenshot":"https://lens.pairti.com.au/media/hero.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"AUD"},"publisher":{"@type":"Organization","name":"Pairti Pty Ltd","url":"https://pairti.com.au/","logo":"https://lens.pairti.com.au/mark.svg","sameAs":["https://www.linkedin.com/company/pairti","https://github.com/Pairti-Pty-Ltd"]}}</script>
   <link rel="stylesheet" href="site.css">
+  <link rel="preload" href="fonts/Inter-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/Inter-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
   <script src="nav.js" defer></script>
+  <script src="motion.js" defer></script>
 </head>
 <body>
   <header class="top wrap">
@@ -57,7 +60,10 @@
     </section>
 
     <figure class="window lead wrap">
-      <img src="media/hero.jpg" width="2720" height="1700" alt="Lens with two project folders, harbour-survey and team-handbook, in the file tree, the note overview.md open in Formatted view, and its outline on the right.">
+      <picture>
+        <source type="image/webp" srcset="media/hero-720.webp 720w, media/hero-1440.webp 1440w, media/hero-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+        <img src="media/hero.jpg" width="2720" height="1700" alt="Lens with two project folders, harbour-survey and team-handbook, in the file tree, the note overview.md open in Formatted view, and its outline on the right." fetchpriority="high">
+      </picture>
       <figcaption>Two project folders in the tree, a note from one of them, and that note’s outline.</figcaption>
     </figure>
 
@@ -67,10 +73,14 @@
         <p>View is Normal mode and Edit is Insert. Raw and Formatted share one buffer, one cursor, and one undo history, so you can change a word in one and undo it in the other. Markup Lens does not recognise stays in the file as you wrote it.</p>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="1700" poster="media/vim.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: a measurement is changed with Vim keys in Formatted view, then undone in Raw view.">
+        <video class="motion" width="2720" height="1700" muted loop playsinline preload="none" aria-label="Recording: a measurement is changed with Vim keys in Formatted view, then undone in Raw view.">
+          <source media="(max-width: 48rem)" src="media/vim-1360.mp4" type="video/mp4">
           <source src="media/vim.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/vim.jpg" width="2720" height="1700" alt="Raw view of overview.md with the cursor on the changed measurement, 45.">
+        <picture>
+          <source type="image/webp" srcset="media/vim-720.webp 720w, media/vim-1440.webp 1440w, media/vim-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/vim.jpg" width="2720" height="1700" alt="Raw view of overview.md with the cursor on the changed measurement, 45." loading="lazy" decoding="async">
+        </picture>
         <figcaption class="seq">
           <ol class="steps">
             <li><kbd>/40</kbd> <kbd>Enter</kbd> finds the measurement.</li>
@@ -89,10 +99,14 @@
         <p><kbd>:vsp</kbd> splits the pane to the right and <kbd>:sp</kbd> splits it down. Two panes on the same note share its buffer, so an edit in one appears in the other as you type. <kbd>Ctrl-W</kbd> then <span class="nb"><kbd>h</kbd>,</span> <span class="nb"><kbd>j</kbd>,</span> <span class="nb"><kbd>k</kbd>,</span> or <kbd>l</kbd> moves between panes, and each pane can hold a note from any project.</p>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="1700" poster="media/split.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: the note is split right with :vsp, edited in the right pane while the left pane updates, then the left pane is split down with :sp and a note from another project opens in it.">
+        <video class="motion" width="2720" height="1700" muted loop playsinline preload="none" aria-label="Recording: the note is split right with :vsp, edited in the right pane while the left pane updates, then the left pane is split down with :sp and a note from another project opens in it.">
+          <source media="(max-width: 48rem)" src="media/split-1360.mp4" type="video/mp4">
           <source src="media/split.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/split.jpg" width="2720" height="1700" alt="Three panes: overview.md on the left and right with the same unsaved change, and onboarding.md from team-handbook in the lower left pane.">
+        <picture>
+          <source type="image/webp" srcset="media/split-720.webp 720w, media/split-1440.webp 1440w, media/split-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/split.jpg" width="2720" height="1700" alt="Three panes: overview.md on the left and right with the same unsaved change, and onboarding.md from team-handbook in the lower left pane." loading="lazy" decoding="async">
+        </picture>
         <figcaption class="seq">
           <ol class="steps">
             <li><kbd>:vsp</kbd> <kbd>Enter</kbd> opens the note in a second pane.</li>
@@ -111,10 +125,14 @@
         <p>Keep several project folders open. Opening a second note keeps the first draft, its cursor, and its undo history. You never save to switch.</p>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="1700" poster="media/proj.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: an unsaved sentence is added to a note, a note from another project is opened, and the first note is reopened with the draft intact.">
+        <video class="motion" width="2720" height="1700" muted loop playsinline preload="none" aria-label="Recording: an unsaved sentence is added to a note, a note from another project is opened, and the first note is reopened with the draft intact.">
+          <source media="(max-width: 48rem)" src="media/proj-1360.mp4" type="video/mp4">
           <source src="media/proj.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/proj.jpg" width="2720" height="1700" alt="overview.md reopened with the unsaved sentence ‘Photo 14 shows it.’ and the cursor at its end.">
+        <picture>
+          <source type="image/webp" srcset="media/proj-720.webp 720w, media/proj-1440.webp 1440w, media/proj-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/proj.jpg" width="2720" height="1700" alt="overview.md reopened with the unsaved sentence ‘Photo 14 shows it.’ and the cursor at its end." loading="lazy" decoding="async">
+        </picture>
         <figcaption class="seq">
           <ol class="steps">
             <li><kbd>A</kbd> adds a sentence in harbour-survey. Nothing is saved.</li>
@@ -132,10 +150,14 @@
         <p>A report lists the notes it publishes, in order, and the template that project selected. Work in one project folder at a time, as in Zettlr, then export the report as one consolidated PDF or Word document.</p>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="1700" poster="media/report.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: the Reports tab shows the Harbour survey report with overview.md and methods.md, each note opens from the report, and Export Report opens on the Pairti template.">
+        <video class="motion" width="2720" height="1700" muted loop playsinline preload="none" aria-label="Recording: the Reports tab shows the Harbour survey report with overview.md and methods.md, each note opens from the report, and Export Report opens on the Pairti template.">
+          <source media="(max-width: 48rem)" src="media/report-1360.mp4" type="video/mp4">
           <source src="media/report.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/report.jpg" width="2720" height="1700" alt="The Harbour survey report in the Reports tab, holding overview.md and methods.md, with the Export panel set to Pairti (pdf).">
+        <picture>
+          <source type="image/webp" srcset="media/report-720.webp 720w, media/report-1440.webp 1440w, media/report-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/report.jpg" width="2720" height="1700" alt="The Harbour survey report in the Reports tab, holding overview.md and methods.md, with the Export panel set to Pairti (pdf)." loading="lazy" decoding="async">
+        </picture>
         <figcaption class="seq">
           <ol class="steps">
             <li>The Reports tab lists the Harbour survey report.</li>
@@ -155,15 +177,22 @@
           <p>Word export uses the same report and that template’s styles. Check pagination in Word.</p>
         </div>
         <figure class="window small">
-          <img src="media/word.jpg" width="625" height="490" alt="The Export panel for the Harbour survey report with the format set to Pairti (docx).">
+          <picture>
+            <source type="image/webp" srcset="media/word-625.webp 625w" sizes="22rem">
+            <img src="media/word.jpg" width="625" height="490" alt="The Export panel for the Harbour survey report with the format set to Pairti (docx)." loading="lazy" decoding="async">
+          </picture>
           <figcaption>The same report, exported to Word with the Pairti template.</figcaption>
         </figure>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="1700" poster="media/pdf.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: the exported Harbour survey PDF is paged through inside Lens, from the cover to the findings.">
+        <video class="motion" width="2720" height="1700" muted loop playsinline preload="none" aria-label="Recording: the exported Harbour survey PDF is paged through inside Lens, from the cover to the findings.">
+          <source media="(max-width: 48rem)" src="media/pdf-1360.mp4" type="video/mp4">
           <source src="media/pdf.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/pdf.jpg" width="2720" height="1700" alt="The Harbour survey PDF open in Lens on its Pairti cover page, with the PDF’s outline on the right.">
+        <picture>
+          <source type="image/webp" srcset="media/pdf-720.webp 720w, media/pdf-1440.webp 1440w, media/pdf-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/pdf.jpg" width="2720" height="1700" alt="The Harbour survey PDF open in Lens on its Pairti cover page, with the PDF’s outline on the right." loading="lazy" decoding="async">
+        </picture>
         <figcaption>The exported Harbour survey report opened in Lens: a cover, the licence page, one contents page for both notes, then overview and methods. The outline lists the PDF’s own headings and pages.</figcaption>
       </figure>
     </section>
@@ -174,10 +203,14 @@
         <p>You edit in Lens while another person uses their own editor and an agent edits a file beside you. In the browser workspace, a save over a file that changed since you opened it is refused, so nobody’s work is overwritten.</p>
       </div>
       <figure class="window">
-        <video class="motion" width="2720" height="2112" poster="media/concurrent.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: two Lens windows on the same note. In the top window a sentence is added and left unsaved. In the bottom window 40 is changed to 45 and saved. The top window’s save is then refused and its draft stays.">
+        <video class="motion" width="2720" height="2112" muted loop playsinline preload="none" aria-label="Recording: two Lens windows on the same note. In the top window a sentence is added and left unsaved. In the bottom window 40 is changed to 45 and saved. The top window’s save is then refused and its draft stays.">
+          <source media="(max-width: 48rem)" src="media/concurrent-1360.mp4" type="video/mp4">
           <source src="media/concurrent.mp4" type="video/mp4">
         </video>
-        <img class="still" src="media/concurrent.jpg" width="2720" height="2112" alt="Two Lens windows on overview.md. The top window shows ‘File changed on the server’ with its unsaved sentence kept. The bottom window shows the saved change to 45.">
+        <picture>
+          <source type="image/webp" srcset="media/concurrent-720.webp 720w, media/concurrent-1440.webp 1440w, media/concurrent-2160.webp 2160w" sizes="(min-width: 90rem) min(72rem, 100vw - 20rem), min(72rem, 100vw - 2rem)">
+          <img class="still" src="media/concurrent.jpg" width="2720" height="2112" alt="Two Lens windows on overview.md. The top window shows ‘File changed on the server’ with its unsaved sentence kept. The bottom window shows the saved change to 45." loading="lazy" decoding="async">
+        </picture>
         <figcaption class="seq">
           <ol class="steps">
             <li>Top window: you add a sentence. It is not saved.</li>
@@ -205,7 +238,10 @@
         </div>
       </div>
       <figure class="window bleed">
-        <img src="media/history.jpg" width="2720" height="1700" alt="The History tab for overview.md showing the commit ‘Order the recommendations’ as a before and after diff of one line.">
+        <picture>
+          <source type="image/webp" srcset="media/history-720.webp 720w, media/history-1440.webp 1440w, media/history-2160.webp 2160w" sizes="(min-width: 90rem) min(100vw - 20rem, 110rem), calc(100vw - 2rem)">
+          <img src="media/history.jpg" width="2720" height="1700" alt="The History tab for overview.md showing the commit ‘Order the recommendations’ as a before and after diff of one line." loading="lazy" decoding="async">
+        </picture>
         <figcaption>The History tab on overview.md, showing one commit before and after.</figcaption>
       </figure>
     </section>

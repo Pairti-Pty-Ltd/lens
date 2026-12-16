@@ -39,6 +39,7 @@ stage_commit() {
   day="$(git log -1 --format=%cs "$1" -- web)"
   git archive "$1" web firebase.json | tar -x -C "$dir"
   (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$2" &&
+    python3 "$root/scripts/hosting_hash.py" &&
     python3 "$root/scripts/hosting_sitemap.py" "$day")
   echo "$dir"
 }
@@ -49,6 +50,7 @@ stage_tree() {
   dir="$(mktemp -d)"
   cp -R web firebase.json "$dir/"
   (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$1" &&
+    python3 "$root/scripts/hosting_hash.py" &&
     python3 "$root/scripts/hosting_sitemap.py" "$(TZ=Australia/Sydney date +%F)")
   echo "$dir"
 }

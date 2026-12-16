@@ -16,7 +16,7 @@ The public page is in `web/`. The Hosting site is `pairti-lens` in project `pair
 | You, another person, and an agent | `concurrent.mp4`, `concurrent.jpg` | two browser windows on the same note, recorded at once and stacked: the top one drafts, the bottom one saves 40 → 45, the top one's `:w` is refused with "File changed on the server" and its draft stays. The agent steps are text |
 | Everything sits with the note | `history.jpg` | the History diff of one commit, full width |
 
-The command is repeated at the end. The footer says Lens is MIT-licensed, links the source, Pairti, Pairti on LinkedIn, and the Homebrew tap, and credits GoGPU (`gogpu/ui`, `gg`, `wgpu`, `gogpu`). The GitHub and LinkedIn marks are inline SVG in the link colour, the Pairti link uses `mark.svg`, and the GoGPU credit shows GoGPU's own logo (`media/gogpu.png`, their GitHub organisation avatar) unaltered. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`, with `#111111` and `#222222` for surfaces and rules. Type is Inter, self-hosted, and the system monospace for keys and the command. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. `web/nav.js` is the only script: on screens 90rem and wider it turns the section list in the left margin into a drum that rotates with the scroll, with the current section at a blue tick on the spine and a ruler that moves at a different rate. Clicking a name scrolls to it. Without the script the list is plain links; under `prefers-reduced-motion` it does not turn. It reads the page and sends nothing. Under `prefers-reduced-motion` the recordings are replaced by their stills.
+The command is repeated at the end. The footer says Lens is MIT-licensed, links the source, Pairti, Pairti on LinkedIn, and the Homebrew tap, and credits GoGPU (`gogpu/ui`, `gg`, `wgpu`, `gogpu`). The GitHub and LinkedIn marks are inline SVG in the link colour, the Pairti link uses `mark.svg`, and the GoGPU credit shows GoGPU's own logo (`media/gogpu.png`, their GitHub organisation avatar) unaltered. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`, with `#111111` and `#222222` for surfaces and rules. Type is Inter, self-hosted, and the system monospace for keys and the command. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. `web/nav.js` and `web/motion.js` are the only scripts. `nav.js`: on screens 90rem and wider it turns the section list in the left margin into a drum that rotates with the scroll, with the current section at a blue tick on the spine and a ruler that moves at a different rate. Clicking a name scrolls to it. Without the script the list is plain links; under `prefers-reduced-motion` it does not turn. It reads the page and sends nothing. Under `prefers-reduced-motion` the recordings are replaced by their stills.
 
 ### How the media were made
 
@@ -24,7 +24,7 @@ Every picture is a frame or screencast of the browser editor (`make wasm`, `buil
 
 The browser editor has no search index, no terminal, and no MCP server, and it does not pick up a change made on disk by another editor, though it refuses a save over one (HTTP 412 from `cmd/lens-library`). It cannot add a file to a report, so the report was defined in the fixture's `.pairti-reports.json` with `"template": "pairti"`. Search, the terminal, and the agent therefore have no picture. Capturing them needs the native app in a session with Screen Recording permission.
 
-`scripts/check-hosting.sh` checks the page: the command comes before the product, `noindex` is present, the only script is `nav.js` and it makes no requests, there is no form, frame or analytics, every file the page names is in `web/`, only the brand colours are used, the tenet sentences are present, and there is no speed number, toolchain version, or pixel-for-pixel Word claim.
+`scripts/check-hosting.sh` checks the page: the command comes before the product, `noindex` is present, the only scripts are `nav.js` and `motion.js` and they make no requests, there is no form, frame or analytics, every file the page names is in `web/`, only the brand colours are used, the tenet sentences are present, and there is no speed number, toolchain version, or pixel-for-pixel Word claim.
 
 Look at it locally:
 
@@ -35,6 +35,15 @@ make website-serve
 Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which uses 8081.
 
 `firebase.json` sets `hosting.site` to `pairti-lens` and `hosting.public` to `web`. The Go module is not part of the upload.
+
+## Loading
+
+- Each still has WebP copies at 720, 1440 and 2160 px (`media/<name>-<width>.webp`) in a `<picture>` with `sizes`, and the JPEG as the fallback. The hero is fetched first (`fetchpriority="high"`); the rest are lazy.
+- Each recording has a 1360 px copy (`media/<name>-1360.mp4`) for screens up to 48rem. Recordings do not autoplay. `web/motion.js` loads and plays one when it comes near the screen and pauses it when it leaves; until then its still shows. Without the script, or with reduced motion, the stills stay.
+- `make website-images` (`scripts/website-images`, needs `cwebp` and `ffmpeg`) remakes the copies after a picture or recording changes.
+- At deploy, `scripts/hosting_hash.py` renames the fonts, media, `site.css`, `nav.js` and `motion.js` in the staged copy to `<name>.<10 hex>.<ext>` and rewrites every reference. `firebase.json` caches those names for a year as immutable. `og.jpg` and `mark.svg` keep their names because other sites link to them.
+- The two Inter files are preloaded.
+- On screens 90rem and wider the content keeps 10rem clear on both sides, so the spine never sits over a picture.
 
 ## Search
 
