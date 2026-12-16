@@ -95,6 +95,7 @@ func main() {
 	defer s.diagramWorker.Close()
 	s.rescan()
 	s.initWidgets()
+	gg.SetAcceleratorMaxSampleCount(1)
 	window := app.New(app.WithWindowProvider(host), app.WithPlatformProvider(host), app.WithEventSource(host.EventSource()), app.WithTheme(material3.NewDark(widget.Hex(look.Accent)).AsTheme()))
 	root := &timedRoot{Pulse: ui.NewPulse(s.build(), s.tick)}
 	window.SetRoot(root)

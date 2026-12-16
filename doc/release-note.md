@@ -30,7 +30,15 @@ After that first sync, opening the same cache and syncing again took 1.4 s and r
 
 An earlier disk layout stored the full path on every posting. The same library produced 2.4 GB of cache files, and search took about 600 ms. The largest project file in that layout was 1.7 GB. It is 226 MB with integer postings.
 
-The footprint falls from the 154 MB peak to 94 MB after an ordinary garbage collection, with every project still open. `debug.FreeOSMemory` is not called. This process is the index alone. It does not include the GPU renderer, so it is not a measurement of the windowed app.
+The footprint falls from the 154 MB peak to 94 MB after an ordinary garbage collection, with every project still open. `debug.FreeOSMemory` is not called. That process is the index alone.
+
+The installed app uses the same cache. `~/Applications/Lens.app` (pid 63838, started 11:36 on 16 December 2026) had 14 SQLite files open under `~/Library/Caches/pairti-lense/index/`, written at 11:37–11:38. Three and a half minutes later the largest project’s write-ahead log was still growing, from 16 MB to 30 MB, and the cache directory was 305 MB. The app’s physical footprint was 911 MB, with a peak of 2.0 GB. About 166 MB of that was `IOSurface`, the window. The rest of the spike is the first index. RSS was about 796 MB.
+
+After that index had finished, the same window sat near 1,239 MB. The posting lists were not in the heap. The Go heap was 436 MB. The window kept three 3920×3656 frames, 166 MB. Another 520 MB was the 4× multisample color buffer and the 4× depth/stencil buffer, one full-window set. gg already had `SetAcceleratorMaxSampleCount`. Desktop startup now calls it with 1 before `app.New`. Text, rounded controls, and scrolling do not use that buffer. Strokes and non-convex paths, such as diagram outlines, lose that smoothing. At one sample the unmapped graphics memory fell to 8 MB. The three window frames stayed.
+
+A large Mermaid diagram then took the heap from that range to 1,184 MB, and the footprint to 1,561 MB. The page fitted the picture to the column and at most 2400 pixels tall, and kept the full raster as well. Image scale stops at 200%, so the cache now keeps a source only up to a 4096-pixel edge and 4800 pixels tall. The fitted copy is separate. Ordinary pictures already had the 4096 edge and a 64 MB budget.
+
+Relaunched at 12:46 without that diagram (pid 79369), the app was 353 MB physical footprint and 274 MB RSS. The Go heap was 119 MB. Unmapped graphics stayed at 8 MB. The window held two frames, 111 MB, and the GPU driver held 78 MB. The cache was unchanged: 19,267 notes and no write-ahead log. The in-memory index process, with no window, was 1,304 MB.
 
 ## Text drawing (lens-89e.6)
 

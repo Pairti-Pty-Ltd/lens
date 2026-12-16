@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gogpu/gg"
 	_ "github.com/gogpu/gg/gpu"
 
 	"github.com/gogpu/gogpu"
@@ -165,6 +166,9 @@ func main() {
 		s.mcpErr = err.Error()
 	}
 	s.noteMCP()
+	// One sample. The 4x color and stencil targets are the size of the window
+	// and do not antialias the text. This has to be set before the first canvas.
+	gg.SetAcceleratorMaxSampleCount(1)
 	uiApp := app.New(
 		app.WithWindowProvider(gogpuApp),
 		app.WithPlatformProvider(gogpuApp),

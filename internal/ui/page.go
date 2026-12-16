@@ -1602,6 +1602,14 @@ func (p *Page) diagramOf(b doc.Block, width float32) (image.Image, string, bool)
 	if hit.err != nil || hit.img == nil {
 		return nil, diagramNote(hit.err), true
 	}
+	// The page never draws more than diagramMaxH, and image scale stops at
+	// 200%. Keep a source only large enough for that. The fitted copy is
+	// separate and small.
+	if next := boundDiagram(hit.img); next != hit.img {
+		hit.img = next
+		hit.fitted = nil
+		p.diagrams[key] = hit
+	}
 	bounds := hit.img.Bounds()
 	w, h := fitScaledPicture(bounds.Dx(), bounds.Dy(), max(48, width), diagramMaxH, p.imgScale())
 	if w == bounds.Dx() && h == bounds.Dy() {
@@ -1612,6 +1620,29 @@ func (p *Page) diagramOf(b doc.Block, width float32) (image.Image, string, bool)
 		p.diagrams[key] = hit
 	}
 	return hit.fitted, "", true
+}
+
+// boundDiagram drops a raster the page cannot show. Width matches the picture
+// edge cap. Height is twice diagramMaxH, the tallest 200% image-scale fit.
+func boundDiagram(img image.Image) image.Image {
+	if img == nil {
+		return nil
+	}
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	maxW, maxH := maxImageEdge, int(diagramMaxH*2)
+	if w <= maxW && h <= maxH {
+		return img
+	}
+	if w > maxW {
+		h = max(1, h*maxW/w)
+		w = maxW
+	}
+	if h > maxH {
+		w = max(1, w*maxH/h)
+		h = maxH
+	}
+	return scalePicture(img, w, h)
 }
 
 // Highlighted fence text is independent of pane width and font size.

@@ -22,4 +22,7 @@ func TestStartupChoosesTheIndexForTheBuild(t *testing.T) {
 	if !strings.Contains(text, "index.New()") || strings.Contains(text, "index.Open") {
 		t.Fatal("browser startup does not keep the memory index")
 	}
+	if capAt := strings.Index(string(native), "gg.SetAcceleratorMaxSampleCount(1)"); capAt < 0 || capAt > strings.Index(string(native), "app.New(") {
+		t.Fatal("desktop startup does not cap multisampling before the window")
+	}
 }

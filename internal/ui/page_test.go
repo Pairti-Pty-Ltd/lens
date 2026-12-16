@@ -124,6 +124,23 @@ func TestPageMermaidFenceBecomesThePicture(t *testing.T) {
 	}
 }
 
+func TestDiagramDropsAnOversizedRaster(t *testing.T) {
+	diagram.Reset()
+	t.Cleanup(diagram.Reset)
+	diagram.Register(&fakeDiagram{img: image.NewNRGBA(image.Rect(0, 0, 100, 6000))})
+	p := NewPage()
+	p.SetBlocks(doc.Blocks([]byte("```mermaid\ngraph TD\nA-->B\n```\n")))
+	if len(drawPage(p, 640, 800).Images) != 1 {
+		t.Fatal("diagram was not drawn")
+	}
+	for _, hit := range p.diagrams {
+		b := hit.img.Bounds()
+		if b.Dy() >= 6000 || b.Dx() > maxImageEdge || b.Dy() > int(diagramMaxH*2) {
+			t.Fatalf("kept %dx%d", b.Dx(), b.Dy())
+		}
+	}
+}
+
 func TestDiagramKeepsItsHeight(t *testing.T) {
 	diagram.Reset()
 	t.Cleanup(diagram.Reset)
