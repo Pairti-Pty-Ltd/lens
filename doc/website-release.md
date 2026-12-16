@@ -62,7 +62,7 @@ Repository ruleset `main` (id 29633089) blocks force-pushes and deleting `main`.
 
 ## The old GitHub key
 
-The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. The secret was deleted from the repo on 2026-12-16. The key itself is still valid until it, or the service account, is deleted in Google Cloud IAM.
+The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. On 2026-12-16 the secret was deleted from the repo, the `roles/firebasehosting.admin` binding was removed, and the service account was deleted with its keys. A copy of the old JSON key no longer works. A deleted service account can be restored for 30 days with `gcloud iam service-accounts undelete`.
 
 ## Not done yet
 
