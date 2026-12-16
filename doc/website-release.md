@@ -4,7 +4,7 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 
 ## What is in the repo
 
-`web/index.html` opens on the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the screenshot. A closed disclosure under the command states the tenets. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
+`web/index.html` is the product page. The first screen is the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the screenshot. Under the screenshot, six sections state the tenets in prose. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
 
 Look at it locally:
 

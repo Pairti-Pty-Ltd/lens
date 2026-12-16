@@ -43,12 +43,13 @@ page = Path("web/index.html").read_text()
 css = Path("web/site.css").read_text()
 sentence = "Read and publish the Markdown in your Git projects."
 command = "brew install --cask pairti-pty-ltd/tap/pairti-lens"
-assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < page.index(command) < page.index("<details>") < page.index("lens-screenshot.png")
+assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < page.index(command) < page.index("lens-screenshot.png") < page.index("several project folders")
 assert 'name="robots" content="noindex"' in page
 assert "<script" not in page
 assert "<form" not in page
 assert "mark.svg" in page
-assert "<details>" in page and "<details open" not in page
+assert "card" not in page
+assert page.count("<h2>") == 6
 for token in ("#050505", "#ffffff", "#a3a3a3", "#2979ff", "Inter"):
     assert token in css, token
 hexes = set(re.findall(r"#[0-9A-Fa-f]{6}", css))

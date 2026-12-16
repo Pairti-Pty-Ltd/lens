@@ -9,21 +9,43 @@
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
+  <header class="bar">
+    <img class="mark" src="mark.svg" alt="" width="180" height="180">
+    <p class="brand">Pairti</p>
+  </header>
   <main>
-    <img class="mark" src="mark.svg" alt="Pairti" width="180" height="180">
-    <h1>Lens</h1>
-    <p class="lede">Read and publish the Markdown in your Git projects.</p>
-    <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
-    <details>
-      <summary>What you can do</summary>
-      <p>You keep several project folders open in one window. Opening a second note leaves the first draft, cursor, and undo history where you left them.</p>
-      <p>Folder navigation and publishing follow Zettlr. You work one folder at a time, then publish through the template that project selected.</p>
-      <p>Vim keys edit the note. View is Normal mode and Edit is Insert mode. Raw and Formatted share one buffer, one cursor, and one undo history. Markup that Lens does not use stays in the file.</p>
-      <p>You can edit in Lens while another person uses their own editor and an agent edits a file beside yours. The agent reads the passage you are on, including text you have not saved. If you have moved on, that edit is refused. You decide when to save. A clean file reloads after a write settles.</p>
-      <p>The PDF you preview is the file you download. Page breaks, tables, and images match because both are that PDF, from the template the project selected. Word export uses the same report and that template’s styles. Check pagination in Word.</p>
-      <p>Markdown on disk is what Git reviews. Search finds a passage across the open projects. The outline, Git history, and a terminal sit with the note. The browser opens the same editor on a checkout.</p>
-    </details>
+    <section class="hero">
+      <h1>Lens</h1>
+      <p class="lede">Read and publish the Markdown in your Git projects.</p>
+      <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
+    </section>
     <img class="product" src="lens-screenshot.png" alt="Lens with the file tree, a Markdown note, and the table of contents" width="1440" height="900">
+    <section class="story">
+      <article>
+        <h2>Several projects, one window</h2>
+        <p>You keep several project folders open. Opening a second note leaves the first draft, cursor, and undo history where you left them.</p>
+      </article>
+      <article>
+        <h2>Folders and templates, in the Zettlr way</h2>
+        <p>You work one folder at a time, then publish through the template that project selected.</p>
+      </article>
+      <article>
+        <h2>Vim keys, one history</h2>
+        <p>View is Normal mode and Edit is Insert mode. Raw and Formatted share one buffer, one cursor, and one undo history. Markup that Lens does not use stays in the file.</p>
+      </article>
+      <article>
+        <h2>You, another editor, and an agent</h2>
+        <p>You can edit in Lens while another person uses their own editor and an agent edits a file beside yours. The agent reads the passage you are on, including text you have not saved. If you have moved on, that edit is refused. You decide when to save. A clean file reloads after a write settles.</p>
+      </article>
+      <article>
+        <h2>The PDF you preview is the file you download</h2>
+        <p>Page breaks, tables, and images match because both are that PDF, from the template the project selected. Word export uses the same report and that template’s styles. Check pagination in Word.</p>
+      </article>
+      <article>
+        <h2>The file Git reviews</h2>
+        <p>Markdown on disk is what Git reviews. Search finds a passage across the open projects. The outline, Git history, and a terminal sit with the note. The browser opens the same editor on a checkout.</p>
+      </article>
+    </section>
   </main>
 </body>
 </html>
