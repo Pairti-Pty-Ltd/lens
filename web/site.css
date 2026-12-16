@@ -192,18 +192,6 @@ figcaption {
 
 .window.lead { margin-top: clamp(2rem, 5vh, 3rem); }
 
-.window.bleed {
-  width: min(100% - 2rem, 110rem);
-  margin: 2rem auto 0;
-}
-
-.window.bleed figcaption {
-  width: min(72rem, 100%);
-  max-width: none;
-  margin-left: auto;
-  margin-right: auto;
-}
-
 /* Statements */
 
 .demo { margin-top: clamp(5rem, 10vw, 9rem); }
@@ -485,5 +473,4 @@ h2[id] { scroll-margin-top: 2.5rem; }
 /* Keep the page clear of the spine on both sides while it shows. */
 @media (min-width: 90rem) {
   .wrap { width: min(72rem, 100% - 20rem); }
-  .window.bleed { width: min(100% - 20rem, 110rem); }
 }
