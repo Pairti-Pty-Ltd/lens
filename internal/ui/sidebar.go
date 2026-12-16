@@ -30,6 +30,7 @@ type Item struct {
 	More        bool
 	Revision    string // Git commit for a historical file
 	Note        string // report id when this row is a file inside a report
+	Missing     bool   // a report note whose file is gone
 }
 
 // Sidebar draws the project tree and hit-tests in the same coordinates it paints.
@@ -49,6 +50,21 @@ type Sidebar struct {
 	lastPath      string
 	lastAt        time.Time
 	theme         theme.Theme
+
+	dragOK   func(Item) bool
+	onDrag   func(Item, geometry.Point, bool)
+	press    *event.MouseEvent // A held press on a draggable file, not yet a click.
+	pressI   int
+	dragging bool
+	captured bool
+}
+
+// OnDrag lets a file row be dragged out of the tree. ok says whether a row
+// may be dragged now; while it may, a click opens the file on release
+// instead of on press. move gets the pointer in window coordinates, with
+// drop true on release.
+func (s *Sidebar) OnDrag(ok func(Item) bool, move func(it Item, window geometry.Point, drop bool)) {
+	s.dragOK, s.onDrag = ok, move
 }
 
 // NewSidebar returns an empty sidebar. onPick runs for a directory toggle or a file.
@@ -169,6 +185,12 @@ func (s *Sidebar) Event(ctx widget.Context, e event.Event) bool {
 	if !ok {
 		return false
 	}
+	if s.press != nil {
+		return s.dragEvent(ctx, me)
+	}
+	if me.MouseType == event.MousePress && me.Button == event.ButtonLeft && me.ClickCount < 2 && s.startDrag(ctx, me) {
+		return true
+	}
 	switch me.MouseType {
 	case event.MouseDoubleClick:
 		return s.activate(ctx, me, true)
@@ -281,6 +303,71 @@ func (s *Sidebar) rightClick(ctx widget.Context, me *event.MouseEvent) bool {
 
 // Children returns nil.
 func (s *Sidebar) Children() []widget.Widget { return nil }
+
+func (s *Sidebar) startDrag(ctx widget.Context, me *event.MouseEvent) bool {
+	if s.dragOK == nil || s.onDrag == nil || !s.Bounds().Contains(me.Position) {
+		return false
+	}
+	i := RowIndex(me.Position.Y, s.Bounds().Min.Y, s.scroll, sidebarRow, len(s.items))
+	if i < 0 {
+		return false
+	}
+	it := s.items[i]
+	if it.Dir || it.More || it.Path == "" || it.Note != "" || !s.dragOK(it) {
+		return false
+	}
+	cp := *me
+	s.press, s.pressI, s.dragging = &cp, i, false
+	if cap, ok := ctx.(widget.PointerCapturer); ok {
+		cap.CapturePointer(s)
+		s.captured = true
+	}
+	return true
+}
+
+// dragEvent follows a held press. A small move is still a click.
+func (s *Sidebar) dragEvent(ctx widget.Context, me *event.MouseEvent) bool {
+	window := me.Position
+	if !s.captured || me.MouseType == event.MouseDrag {
+		origin := screenOrigin(s)
+		window = me.Position.Sub(s.Bounds().Min).Add(origin)
+	}
+	start := screenOrigin(s).Add(s.press.Position.Sub(s.Bounds().Min))
+	it := s.items[min(s.pressI, len(s.items)-1)]
+	switch me.MouseType {
+	case event.MouseMove, event.MouseDrag:
+		if !s.dragging && (absf(window.X-start.X) > organiserSlack || absf(window.Y-start.Y) > organiserSlack) {
+			s.dragging = true
+		}
+		if s.dragging {
+			s.onDrag(it, window, false)
+			invalidate(ctx)
+		}
+		return true
+	case event.MouseRelease:
+		press, dragged := s.press, s.dragging
+		if cap, ok := ctx.(widget.PointerCapturer); ok && s.captured {
+			cap.ReleasePointer(s)
+		}
+		s.press, s.dragging, s.captured = nil, false, false
+		if dragged {
+			s.onDrag(it, window, true)
+			invalidate(ctx)
+			return true
+		}
+		return s.activate(ctx, press, false)
+	case event.MousePress:
+		// A second press without a release: treat the first as a click.
+		press := s.press
+		if cap, ok := ctx.(widget.PointerCapturer); ok && s.captured {
+			cap.ReleasePointer(s)
+		}
+		s.press, s.dragging, s.captured = nil, false, false
+		s.activate(ctx, press, false)
+		return s.Event(ctx, me)
+	}
+	return true
+}
 
 const orderW = float32(18)
 

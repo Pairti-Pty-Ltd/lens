@@ -358,7 +358,7 @@ func TestReportListStaysOnTheChosenProject(t *testing.T) {
 	}
 }
 
-func TestReportListShowsShortNames(t *testing.T) {
+func TestReportListShowsReportNamesOnly(t *testing.T) {
 	s := testShell()
 	root := t.TempDir()
 	rel := "wiki/topics/orchard-survey-and-sampling-plan.md"
@@ -370,24 +370,24 @@ func TestReportListShowsShortNames(t *testing.T) {
 	s.book.Add()
 	s.book.AddFile(rel)
 	s.reportOpen = map[string]bool{"report-2": true}
-	var sawFile, sawFirst, sawSecond, sawPath bool
+	var sawFirst, sawSecond bool
 	for _, it := range s.items() {
 		switch it.Label {
-		case "orchard-survey-and-sampling-plan.md":
-			sawFile = it.Note == "report-2"
 		case "Report":
-			sawFirst = it.Dir && !it.Expanded
+			sawFirst = it.Dir
 		case "Report 2":
-			sawSecond = it.Dir && it.Expanded
+			sawSecond = it.Dir
 		case "New report":
 			t.Fatal("new report is still a row")
+		default:
+			t.Fatalf("page row %+v on the Reports tab", it)
 		}
-		if strings.Contains(it.Label, "wiki/topics") {
-			sawPath = true
+		if it.Note != "" || !it.Dir {
+			t.Fatalf("page row %+v on the Reports tab", it)
 		}
 	}
-	if !sawFile || !sawFirst || !sawSecond || sawPath {
-		t.Fatalf("file %v first %v second %v path %v items %+v", sawFile, sawFirst, sawSecond, sawPath, s.items())
+	if !sawFirst || !sawSecond {
+		t.Fatalf("first %v second %v items %+v", sawFirst, sawSecond, s.items())
 	}
 }
 

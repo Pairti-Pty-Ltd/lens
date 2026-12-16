@@ -91,36 +91,85 @@ func Order(root string, saved []string) ([]string, error) {
 
 // Join reads the files in order into one Markdown document.
 // The first file keeps its front matter. Later front matter is removed.
-// A missing file is skipped.
+// A missing file is skipped. An entry may name a note in another project
+// (see ForeignEntry).
 func Join(root string, rels []string) ([]byte, error) {
-	var b strings.Builder
-	n := 0
-	for _, rel := range rels {
-		rel = cleanRel(rel)
-		if rel == "" {
-			continue
-		}
-		src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-		if err != nil {
-			continue
-		}
-		if n > 0 {
-			src = stripFront(src)
-			b.WriteString("\n\n")
-		}
-		b.Write(retargetImages(src, filepath.Dir(filepath.Join(root, filepath.FromSlash(rel))), root))
-		n++
-	}
+	src, _, n := join(root, rels, false)
 	if n == 0 {
 		return nil, fmt.Errorf("no documents in the project")
 	}
-	return []byte(b.String()), nil
+	return src, nil
 }
 
-// retargetImages rewrites a relative image to a path from the report root,
-// so a later file's picture is not resolved against the first file.
-func retargetImages(src []byte, fromDir, root string) []byte {
+// Reading joins the entries like Join, but a missing file stays in its place
+// as a visible "Missing" line. starts holds the 1-based line where each
+// entry begins in src, in entry order.
+func Reading(root string, entries []string) (src []byte, starts []int) {
+	src, starts, _ = join(root, entries, true)
+	return src, starts
+}
+
+// MissingLine is the reading's placeholder for a listed file that is gone.
+func MissingLine(entry string) string {
+	_, rel := SplitEntry(entry)
+	return "> Missing: " + rel
+}
+
+func join(root string, rels []string, keepMissing bool) ([]byte, []int, int) {
+	var b strings.Builder
+	var starts []int
+	n, line := 0, 1
+	for _, rel := range rels {
+		foreign, inner := SplitEntry(rel)
+		if inner == "" {
+			continue
+		}
+		path := EntryPath(root, rel)
+		src, err := os.ReadFile(path)
+		if err != nil {
+			if !keepMissing {
+				continue
+			}
+			src = []byte(MissingLine(rel) + "\n")
+		} else {
+			if n > 0 {
+				src = stripFront(src)
+			}
+			if foreign != "" {
+				src = absoluteImages(src, filepath.Dir(path))
+			} else {
+				src = retargetImages(src, filepath.Dir(path), root)
+			}
+		}
+		if b.Len() > 0 {
+			b.WriteString("\n\n")
+			line += 2
+		}
+		starts = append(starts, line)
+		b.Write(src)
+		line += strings.Count(string(src), "\n")
+		if err == nil {
+			n++
+		}
+	}
+	return []byte(b.String()), starts, n
+}
+
+// absoluteImages points a foreign note's relative pictures at their files,
+// because the report root is another project.
+func absoluteImages(src []byte, fromDir string) []byte {
 	text := string(src)
+	for _, link := range imageLinks(src) {
+		if filepath.IsAbs(link) {
+			continue
+		}
+		abs := filepath.ToSlash(filepath.Clean(filepath.Join(fromDir, filepath.FromSlash(link))))
+		text = replaceImageLink(text, link, abs)
+	}
+	return []byte(text)
+}
+
+func imageLinks(src []byte) []string {
 	seen := map[string]bool{}
 	var links []string
 	for _, block := range doc.Blocks(src) {
@@ -137,7 +186,14 @@ func retargetImages(src []byte, fromDir, root string) []byte {
 		}
 	}
 	sort.Slice(links, func(i, j int) bool { return len(links[i]) > len(links[j]) })
-	for _, link := range links {
+	return links
+}
+
+// retargetImages rewrites a relative image to a path from the report root,
+// so a later file's picture is not resolved against the first file.
+func retargetImages(src []byte, fromDir, root string) []byte {
+	text := string(src)
+	for _, link := range imageLinks(src) {
 		abs := filepath.Clean(filepath.Join(fromDir, filepath.FromSlash(link)))
 		if filepath.IsAbs(link) {
 			abs = filepath.Clean(link)

@@ -47,6 +47,7 @@ func (s *shell) initWidgets() {
 		s.saveReports()
 		s.refresh()
 	})
+	s.side.OnDrag(func(ui.Item) bool { return s.organiserShown() }, s.dragNote)
 	s.side.SetTheme(look)
 	s.menu = ui.NewTreeMenu(s.onTreeMenu)
 	s.menu.SetTheme(look)
@@ -222,6 +223,9 @@ type shell struct {
 	reports       *ui.ReportBar
 	viewing       string
 	book          project.Book
+	organiser     *ui.Organiser
+	orgSplit      *ui.Split
+	reportStarts  []int // Reading line where each note of the open report starts.
 	commits       []gitlog.Commit
 	histRoot      string
 	histRel       string
@@ -311,6 +315,7 @@ func (s *shell) refresh() {
 	if s.side != nil {
 		s.side.SetItems(s.items())
 	}
+	s.syncOrganiser()
 	s.syncReportBar()
 	s.syncActions()
 }
@@ -2566,6 +2571,7 @@ func (s *shell) build() widget.Widget {
 			s.side, s.actions, bar, fileTools, left, plus, s.histScopeBar,
 			s.act, s.mode, tools, railBtn, exportBtn, s.imgScaleCtl, s.zoomCtl,
 			split, s.pair, s.rail, s.railSplit, s.sheet, s.rename, s.mcpHelp,
+			s.organiser, s.orgSplit,
 		} {
 			w.SetTheme(t)
 		}
@@ -2707,9 +2713,10 @@ func (s *shell) showTreeMenu(it ui.Item, at geometry.Point) {
 		return
 	}
 	reportDir := s.reportMode && it.Dir && it.Rel != "" && it.Rel != "new"
-	reportFile := s.reportMode && !it.Dir && it.Note != ""
+	// A report note is a row on the Reports tab or in the organiser.
+	reportFile := !it.Dir && it.Note != ""
 	s.menu.AllowShell(s.console != nil && s.remote == nil && !s.reportMode)
-	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "", reportFile, reportDir)
+	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "" && it.Note == "", reportFile, reportDir)
 	if s.tabMenu != nil {
 		s.tabMenu.Hide()
 	}
@@ -2785,18 +2792,15 @@ func (s *shell) onTreeMenu(it ui.Item, action string) {
 		return
 	case ui.MenuReportDrop:
 		s.book.RemoveFile(it.Note, it.Rel)
-		s.saveReports()
-		s.refresh()
+		s.reportChanged(it.Note)
 		return
 	case ui.MenuReportUp:
 		s.book.Move(it.Note, it.Rel, -1)
-		s.saveReports()
-		s.refresh()
+		s.reportChanged(it.Note)
 		return
 	case ui.MenuReportDown:
 		s.book.Move(it.Note, it.Rel, 1)
-		s.saveReports()
-		s.refresh()
+		s.reportChanged(it.Note)
 		return
 	case ui.MenuReportRename:
 		s.renameID = it.Rel
@@ -2854,7 +2858,10 @@ func (s *shell) reportItems() []ui.Item {
 	name := filepath.Base(root)
 	var out []ui.Item
 	for _, r := range s.book.Reports {
-		open := s.reportOpen[r.ID]
+		// The desktop shows the open report's notes in the organiser, so the
+		// Reports tab is the report names only. The browser workspace has no
+		// organiser and still lists the saved publication order here.
+		open := s.reportOpen[r.ID] && s.remote != nil
 		out = append(out, ui.Item{
 			Label: r.Name, Path: "report:" + r.ID, Rel: r.ID, Dir: true, Expanded: open,
 			ProjectRoot: root, ProjectName: name,
@@ -2862,10 +2869,7 @@ func (s *shell) reportItems() []ui.Item {
 		if !open {
 			continue
 		}
-		orderID := r.ID
-		if s.remote != nil {
-			orderID = "" // Library reports expose their saved publication order.
-		}
+		orderID := "" // Library reports expose their saved publication order.
 		for _, rel := range r.Files {
 			out = append(out, ui.Item{
 				Depth: 1, Label: filepath.Base(rel), Note: orderID, Rel: rel,
@@ -2991,15 +2995,14 @@ func (s *shell) addToReport(it ui.Item) {
 		s.reportOpen = map[string]bool{}
 	}
 	s.reportOpen[s.book.Open] = true
-	rel := it.Rel
+	rel := s.reportEntry(it)
 	if rel == "" {
-		r, err := filepath.Rel(s.reportRoot, it.Path)
-		if err != nil {
-			return
-		}
-		rel = filepath.ToSlash(r)
+		return
 	}
-	s.book.AddFile(rel)
+	if s.book.AddFile(rel) {
+		s.reportChanged(s.book.Open)
+		return
+	}
 	s.saveReports()
 	s.refresh()
 }
@@ -3063,14 +3066,18 @@ func (s *shell) openReport(id string) {
 	s.remember()
 	s.book.Open = id
 	s.saveReports()
-	src, err := project.Join(s.reportRoot, rep.Files)
-	if err != nil {
+	// Missing files stay in place as a visible line, so the reading and the
+	// organiser keep the same order.
+	src, starts := project.Reading(s.reportRoot, rep.Files)
+	empty := len(rep.Files) == 0
+	if empty {
 		src = []byte("# " + rep.Name + "\n")
 		if s.line3 != nil {
 			s.line3.Set("Add a file to the report")
 			s.writeFooter()
 		}
 	}
+	s.reportStarts = starts
 	s.viewing = id
 	s.docPath = ""
 	s.docRel = ""
@@ -3096,7 +3103,7 @@ func (s *shell) openReport(id string) {
 	if s.line2 != nil {
 		s.line2.Set("Report")
 	}
-	if s.line3 != nil && err == nil {
+	if s.line3 != nil && !empty {
 		s.line3.Set("Report")
 		s.writeFooter()
 	}

@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 const reportsName = ".pairti-reports.json"
 
 // Report is one ordered publication. Files are relative to the library folder.
-// A file is included only when it is listed.
+// A file is included only when it is listed. A note from another library
+// project is one entry holding that project's root and the path within it,
+// joined by "//" (see ForeignEntry). Relative entries are written unchanged.
 type Report struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
@@ -74,7 +77,7 @@ func SaveBook(root string, book Book) error {
 		var files []string
 		seen := map[string]bool{}
 		for _, rel := range r.Files {
-			rel = cleanRel(rel)
+			rel = cleanEntry(rel)
 			if rel == "" || seen[rel] {
 				continue
 			}
@@ -114,20 +117,54 @@ func (b *Book) Add() Report {
 
 // AddFile appends rel to the open report. A repeat is ignored.
 func (b *Book) AddFile(rel string) bool {
+	return b.InsertFile(rel, -1)
+}
+
+// InsertFile puts rel at index at in the open report. An index outside the
+// list, or negative, appends. A repeat of the same entry is refused.
+func (b *Book) InsertFile(rel string, at int) bool {
 	r := b.byID(b.Open)
 	if r == nil {
 		return false
 	}
-	rel = cleanRel(rel)
+	rel = cleanEntry(rel)
 	if rel == "" {
 		return false
 	}
 	for _, have := range r.Files {
-		if have == rel {
+		if cleanEntry(have) == rel {
 			return false
 		}
 	}
-	r.Files = append(r.Files, rel)
+	if at < 0 || at > len(r.Files) {
+		at = len(r.Files)
+	}
+	r.Files = slices.Insert(r.Files, at, rel)
+	return true
+}
+
+// MoveTo moves the entry at index from so that it lands before the entry
+// that was at index to. A to past the end moves it last.
+func (b *Book) MoveTo(id string, from, to int) bool {
+	r := b.byID(id)
+	if r == nil || from < 0 || from >= len(r.Files) {
+		return false
+	}
+	if to < 0 {
+		to = 0
+	}
+	if to > len(r.Files) {
+		to = len(r.Files)
+	}
+	if to > from {
+		to--
+	}
+	if to == from {
+		return false
+	}
+	rel := r.Files[from]
+	r.Files = slices.Delete(r.Files, from, from+1)
+	r.Files = slices.Insert(r.Files, to, rel)
 	return true
 }
 
@@ -162,7 +199,7 @@ func (b *Book) RemoveFile(id, rel string) {
 	if r == nil {
 		return
 	}
-	rel = cleanRel(rel)
+	rel = cleanEntry(rel)
 	var keep []string
 	for _, have := range r.Files {
 		if have != rel {
@@ -178,7 +215,7 @@ func (b *Book) Move(id, rel string, dir int) {
 	if r == nil || dir == 0 {
 		return
 	}
-	rel = cleanRel(rel)
+	rel = cleanEntry(rel)
 	i := -1
 	for n, have := range r.Files {
 		if have == rel {
@@ -209,4 +246,55 @@ func (b *Book) byID(id string) *Report {
 		}
 	}
 	return nil
+}
+
+// foreignSep joins a foreign project's root to the path inside it.
+const foreignSep = "//"
+
+// ForeignEntry is the report entry for rel inside another project at root.
+func ForeignEntry(root, rel string) string {
+	root, rel = filepath.ToSlash(filepath.Clean(root)), cleanRel(rel)
+	if rel == "" || !strings.HasPrefix(root, "/") {
+		return ""
+	}
+	return strings.TrimSuffix(root, "/") + foreignSep + rel
+}
+
+// SplitEntry is the project root and the path inside it. The root is empty
+// for an entry in the owning project.
+func SplitEntry(entry string) (root, rel string) {
+	entry = strings.TrimSpace(filepath.ToSlash(entry))
+	if strings.HasPrefix(entry, "/") {
+		if i := strings.Index(entry, foreignSep); i > 0 {
+			root, rel = filepath.Clean(filepath.FromSlash(entry[:i])), cleanRel(entry[i+len(foreignSep):])
+			if rel != "" {
+				return root, rel
+			}
+		}
+		return "", ""
+	}
+	return "", cleanRel(entry)
+}
+
+// EntryPath is the file an entry names, given the owning project root.
+func EntryPath(owner, entry string) string {
+	root, rel := SplitEntry(entry)
+	if rel == "" {
+		return ""
+	}
+	if root == "" {
+		root = owner
+	}
+	return filepath.Join(root, filepath.FromSlash(rel))
+}
+
+func cleanEntry(entry string) string {
+	root, rel := SplitEntry(entry)
+	if rel == "" {
+		return ""
+	}
+	if root == "" {
+		return rel
+	}
+	return ForeignEntry(root, rel)
 }

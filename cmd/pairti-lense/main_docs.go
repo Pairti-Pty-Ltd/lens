@@ -1053,7 +1053,7 @@ func (s *shell) documentColumn() widget.Widget {
 		s.rail.OnMention = s.openMention
 	}
 	s.rail.SetTheme(s.workspaceTheme())
-	s.railSplit = ui.NewSplit(s.rail, column, 300)
+	s.railSplit = ui.NewSplit(s.rail, s.organiserColumn(column), 300)
 	s.railSplit.SetTheme(s.workspaceTheme())
 	s.railSplit.SetRight(true)
 	s.railSplit.Toggle()
