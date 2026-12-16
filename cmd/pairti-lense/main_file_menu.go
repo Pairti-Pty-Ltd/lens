@@ -250,6 +250,29 @@ func (s *shell) createFolder(parent, name string) {
 	s.syncWatch()
 }
 
+// locateFile selects path in the Files tree. It shows the sidebar, leaves
+// History or Reports, clears a filter that could hide the row, expands each
+// parent folder and scrolls the row into view. Open tabs are unchanged.
+func (s *shell) locateFile(path string) {
+	root, _, _ := s.placeOf(path)
+	if path == "" || root == "" || s.side == nil {
+		return
+	}
+	s.goToSidebar(ui.SideFiles)
+	if s.filter != "" {
+		if s.filterField != nil {
+			s.filterField.SetText("")
+		}
+		s.setFilter("")
+	}
+	s.chosen = root
+	s.reveal(path)
+	s.side.Select(path)
+	s.refresh()
+	s.side.RevealSelected(root)
+	s.redraw()
+}
+
 func (s *shell) revealFolder(dir string) {
 	root, _, _ := s.placeOf(dir)
 	if root == "" || s.side == nil {

@@ -102,3 +102,17 @@ func TestTabMenuDropsCommandsWithNothingToClose(t *testing.T) {
 		t.Fatal("escape left the menu open")
 	}
 }
+
+func TestTabMenuOffersLocateOnlyForFiles(t *testing.T) {
+	menu := NewTabMenu(nil)
+	menu.SetBounds(geometry.NewRect(0, 0, 800, 600))
+	menu.Show("a.md", 0, 1, geometry.Pt(40, 40))
+	if strings.Contains(painted(uitest.DrawWidget(menu)), "Locate in Files") {
+		t.Fatal("a tab with no file offered Locate in Files")
+	}
+	menu.AllowLocate(true)
+	menu.Show("a.md", 0, 1, geometry.Pt(40, 40))
+	if n := strings.Count(painted(uitest.DrawWidget(menu)), "Locate in Files"); n != 1 {
+		t.Fatalf("Locate in Files painted %d times", n)
+	}
+}

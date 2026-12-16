@@ -2769,12 +2769,17 @@ func (s *shell) showTabMenu(i int, at geometry.Point) {
 	}
 	s.tabMenu.SetTheme(s.workspaceTheme())
 	s.tabMenu.AllowClosePane(s.layoutTree().First != nil)
+	s.tabMenu.AllowLocate(s.docs[i].path != "")
 	s.tabMenu.Show(tabTitle(s.docs[i]), i, len(s.docs), at)
 	s.redraw()
 }
 
 func (s *shell) onTabMenu(i int, action string) {
 	switch action {
+	case ui.TabLocate:
+		if i >= 0 && i < len(s.docs) {
+			s.locateFile(s.docs[i].path)
+		}
 	case ui.TabClosePane:
 		s.closePane()
 	case ui.TabClose:

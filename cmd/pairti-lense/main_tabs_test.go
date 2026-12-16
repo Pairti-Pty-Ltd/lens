@@ -154,3 +154,75 @@ func pathOf(s *shell, i int) string {
 	}
 	return s.docs[i].path
 }
+
+func TestTabMenuLocatesANestedFileInFiles(t *testing.T) {
+	s := testShell()
+	project := t.TempDir()
+	a := filepath.Join(project, "a")
+	b := filepath.Join(a, "b")
+	if err := os.MkdirAll(b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other := treeNote(t, project, "other.md", "# Other\n")
+	deep := treeNote(t, b, "deep.md", "# Deep\n")
+	deep.Rel = "a/b/deep.md"
+	s.lib = &library.Library{Paths: []string{project}}
+	s.rescan()
+	s.open(deep)
+	s.open(other)
+	s.tabMenu = ui.NewTabMenu(s.onTabMenu)
+	s.tabMenu.SetBounds(geometry.NewRect(0, 0, 800, 600))
+
+	count := func() int {
+		c := uitest.DrawWidget(s.tabMenu)
+		n := 0
+		for _, tx := range c.Texts {
+			if tx.Text == "Locate in Files" {
+				n++
+			}
+		}
+		for _, tx := range c.StyledTexts {
+			if tx.Text == "Locate in Files" {
+				n++
+			}
+		}
+		return n
+	}
+	s.showTabMenu(0, geometry.Pt(40, 40))
+	s.tabMenu.Hide()
+	s.showTabMenu(0, geometry.Pt(40, 40))
+	if n := count(); n != 1 {
+		t.Fatalf("Locate in Files painted %d times", n)
+	}
+	locate, ok := s.tabMenu.Spot(ui.TabLocate)
+	closeAt, okClose := s.tabMenu.Spot(ui.TabClose)
+	if !ok || !okClose || locate.Y >= closeAt.Y {
+		t.Fatalf("locate %v close %v", locate, closeAt)
+	}
+
+	s.expanded[a] = false
+	s.expanded[b] = false
+	s.setSide(ui.SideReports)
+	s.setFilter("other")
+	if !uitest.SimulateClick(s.tabMenu, locate.X, locate.Y) {
+		t.Fatal("locate was not hit")
+	}
+	if s.reportMode || s.histMode || s.filter != "" {
+		t.Fatalf("reports %v history %v filter %q", s.reportMode, s.histMode, s.filter)
+	}
+	if !s.expanded[project] || !s.expanded[a] || !s.expanded[b] {
+		t.Fatalf("parents not expanded: %v", s.expanded)
+	}
+	if s.side.Selected() != deep.Path {
+		t.Fatalf("selected %q", s.side.Selected())
+	}
+	shown := false
+	for _, it := range s.items() {
+		if it.Path == deep.Path {
+			shown = true
+		}
+	}
+	if !shown || len(s.docs) != 2 || s.docs[0].path != deep.Path {
+		t.Fatalf("row shown %v docs %d", shown, len(s.docs))
+	}
+}

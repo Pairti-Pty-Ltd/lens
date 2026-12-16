@@ -10,6 +10,7 @@ import (
 
 const (
 	TabClosePane   = "Close Pane"
+	TabLocate      = "locate"
 	TabClose       = "close"
 	TabCloseOthers = "close-others"
 	TabCloseRight  = "close-right"
@@ -17,13 +18,15 @@ const (
 	TabCloseAll    = "close-all"
 )
 
-// TabMenu is the tab-bar context menu. It names the tab once, then the
-// close commands that have something to close.
+// TabMenu is the tab-bar context menu. It names the tab once, offers to
+// locate a file tab in the Files tree, then the close commands that have
+// something to close.
 type TabMenu struct {
 	widget.WidgetBase
 	theme     theme.Theme
 	on        bool
 	paneSplit bool
+	locate    bool
 	label     string
 	index     int
 	count     int
@@ -57,6 +60,9 @@ func (m *TabMenu) Show(label string, index, count int, at geometry.Point) {
 }
 
 func (m *TabMenu) AllowClosePane(on bool) { m.paneSplit = on }
+
+// AllowLocate shows Locate in Files. A tab with no file leaves it off.
+func (m *TabMenu) AllowLocate(on bool) { m.locate = on }
 
 // Hide closes the menu.
 func (m *TabMenu) Hide() {
@@ -143,6 +149,9 @@ func (m *TabMenu) Spot(id string) (geometry.Point, bool) {
 
 func (m *TabMenu) place() (geometry.Rect, []exportHit) {
 	ids := tabMenuIDs(m.index, m.count)
+	if m.locate {
+		ids = append([]string{TabLocate}, ids...)
+	}
 	if m.paneSplit {
 		ids = append(ids, TabClosePane)
 	}
@@ -190,6 +199,8 @@ func tabMenuIDs(index, count int) []string {
 
 func tabMenuLabel(id string) string {
 	switch id {
+	case TabLocate:
+		return "Locate in Files"
 	case TabClose:
 		return "Close"
 	case TabCloseOthers:
