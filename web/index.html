@@ -6,51 +6,140 @@
   <meta name="robots" content="noindex">
   <title>Lens</title>
   <meta name="description" content="Read and publish the Markdown in your Git projects.">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
 </head>
 <body>
-  <header class="bar">
-    <img class="mark" src="mark.svg" alt="" width="180" height="180">
-    <p class="brand">Pairti</p>
+  <header class="top wrap">
+    <a class="brand" href="https://pairti.com.au/">
+      <img src="mark.svg" alt="" width="28" height="28">
+      <span>Pairti</span>
+    </a>
+    <a class="source" href="https://github.com/Pairti-Pty-Ltd/lens">Source on GitHub</a>
   </header>
+
   <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <h1>Lens</h1>
-        <p class="lede">Read and publish the Markdown in your Git projects.</p>
-        <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
+    <section class="hero wrap">
+      <h1>Lens</h1>
+      <p class="lede">Read and publish the Markdown in your Git projects.</p>
+      <pre class="command"><code>brew install --cask <span class="arg">pairti-pty-ltd/tap/pairti-lens</span></code></pre>
+      <p class="aside">Free and open source under the MIT licence, for macOS. You can also <a href="https://github.com/Pairti-Pty-Ltd/lens/releases/latest">download the app from GitHub</a>.</p>
+    </section>
+
+    <figure class="window lead wrap">
+      <img src="media/hero.jpg" width="2720" height="1700" alt="Lens with two project folders, harbour-survey and team-handbook, in the file tree, the note overview.md open in Formatted view, and its outline on the right.">
+      <figcaption>Two project folders in the tree, a note from one of them, and that note’s outline.</figcaption>
+    </figure>
+
+    <section class="demo wrap" aria-labelledby="vim">
+      <div class="say">
+        <h2 id="vim">Vim keys, on the page you are reading</h2>
+        <p>View is Normal mode and Edit is Insert. Raw and Formatted share one buffer, one cursor, and one undo history, so you can change a word in one and undo it in the other. Markup Lens does not recognise stays in the file as you wrote it.</p>
       </div>
-      <figure class="shot">
-        <img src="window-files.png" alt="Lens with the file tree, a Markdown note, and the outline" width="1600" height="1867">
-        <figcaption>The file tree, the note, and the outline, in one window.</figcaption>
-      </figure>
-    </section>
-    <section class="keys">
-      <figure class="shot">
-        <video class="motion" poster="window-poster.png" muted loop playsinline autoplay>
-          <source src="window.mp4" type="video/mp4">
+      <figure class="window">
+        <video class="motion" width="2720" height="1700" poster="media/vim.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: a measurement is changed with Vim keys in Formatted view, then undone in Raw view.">
+          <source src="media/vim.mp4" type="video/mp4">
         </video>
-        <img class="still" src="window-keys.png" alt="Lens open on the editor keymap, with Files, Reports, and History" width="1600" height="990">
-        <figcaption>Vim keys. View is Normal mode and Edit is Insert mode. Raw and Formatted share one buffer, one cursor, and one undo history.</figcaption>
+        <img class="still" src="media/vim.jpg" width="2720" height="1700" alt="Raw view of overview.md with the cursor on the changed measurement, 45.">
+        <figcaption class="seq">
+          <ol class="steps">
+            <li><kbd>/40</kbd> <kbd>Enter</kbd> finds the measurement.</li>
+            <li><kbd>cw</kbd> starts Edit and replaces the word.</li>
+            <li><kbd>45</kbd> <kbd>Esc</kbd> returns to View. The note is unsaved.</li>
+            <li>Raw shows the same cursor on the same 45.</li>
+            <li><kbd>u</kbd> in Raw undoes the change made in Formatted.</li>
+          </ol>
+        </figcaption>
       </figure>
     </section>
-    <section class="tenets">
-      <article>
-        <h2>Several projects, one window</h2>
-        <p>You keep several project folders open. Opening a second note leaves the first draft, cursor, and undo history where you left them. You work one folder at a time, in the Zettlr way, then publish through the template that project selected.</p>
-      </article>
-      <article>
-        <h2>You, another editor, and an agent</h2>
-        <p>You can edit in Lens while another person uses their own editor and an agent edits a file beside yours. The agent reads the passage you are on, including text you have not saved. If you have moved on, that edit is refused. You decide when to save. Markdown on disk is what Git reviews. Search, the outline, Git history, and a terminal sit with the note.</p>
-      </article>
-      <article>
-        <h2>The PDF you preview is the file you download</h2>
-        <p>Page breaks, tables, and images match because both are that PDF, from the template the project selected. Word export uses the same report and that template’s styles. Check pagination in Word.</p>
-      </article>
+
+    <section class="demo wrap" aria-labelledby="projects">
+      <div class="say">
+        <h2 id="projects">Several project folders, one window</h2>
+        <p>Keep several project folders open. Opening a second note keeps the first draft, its cursor, and its undo history. You never save to switch.</p>
+      </div>
+      <figure class="window">
+        <video class="motion" width="2720" height="1700" poster="media/proj.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: an unsaved sentence is added to a note, a note from another project is opened, and the first note is reopened with the draft intact.">
+          <source src="media/proj.mp4" type="video/mp4">
+        </video>
+        <img class="still" src="media/proj.jpg" width="2720" height="1700" alt="overview.md reopened with the unsaved sentence ‘Photo 14 shows it.’ and the cursor at its end.">
+        <figcaption class="seq">
+          <ol class="steps">
+            <li><kbd>A</kbd> adds a sentence in harbour-survey. Nothing is saved.</li>
+            <li>onboarding.md from team-handbook opens in a second tab.</li>
+            <li>Back in overview.md, the draft and cursor are where you left them.</li>
+            <li><kbd>u</kbd> and <kbd>Ctrl-R</kbd> still undo and redo the draft.</li>
+          </ol>
+        </figcaption>
+      </figure>
     </section>
-    <section class="close">
-      <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
+
+    <section class="demo wrap" aria-labelledby="pdf">
+      <div class="pair">
+        <div class="say">
+          <h2 id="pdf">The PDF you preview is the file you download</h2>
+          <p>Work in one project folder at a time, as in Zettlr, then publish through the template that project selected. The PDF Lens shows is the PDF that template produced, page for page.</p>
+          <p>Word export uses the same report and that template’s styles. Check pagination in Word.</p>
+        </div>
+        <figure class="window small">
+          <img src="media/word.jpg" width="625" height="490" alt="The Export panel for the Harbour survey report with the format set to Pairti (docx).">
+          <figcaption>The same report, exported to Word with the Pairti template.</figcaption>
+        </figure>
+      </div>
+      <figure class="window">
+        <video class="motion" width="2720" height="1700" poster="media/pdf.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Recording: the exported Harbour survey PDF is paged through inside Lens, from the cover to the findings.">
+          <source src="media/pdf.mp4" type="video/mp4">
+        </video>
+        <img class="still" src="media/pdf.jpg" width="2720" height="1700" alt="The Harbour survey PDF open in Lens on its Pairti cover page, with the PDF’s outline on the right.">
+        <figcaption>The Harbour survey report, exported with the Pairti template and opened in Lens. The outline lists the PDF’s own headings and pages.</figcaption>
+      </figure>
+    </section>
+
+    <section class="demo wrap" aria-labelledby="together">
+      <div class="say">
+        <h2 id="together">You, another person, and an agent, in the same files</h2>
+        <p>You edit in Lens while another person uses their own editor and an agent edits a file beside you.</p>
+      </div>
+      <ol class="steps wide">
+        <li>The agent reads the passage you are on, including text you have not saved.</li>
+        <li>If that passage changed after it read it, its edit is refused.</li>
+        <li>You decide when to save.</li>
+        <li>The Markdown on disk is what Git reviews.</li>
+      </ol>
+    </section>
+
+    <section class="demo" aria-labelledby="beside">
+      <div class="wrap">
+        <div class="say">
+          <h2 id="beside">Everything sits with the note</h2>
+          <p>Search, the outline, Git history, and a terminal sit with the note. History shows each commit to the file you have open as a diff of its Markdown.</p>
+        </div>
+      </div>
+      <figure class="window bleed">
+        <img src="media/history.jpg" width="2720" height="1700" alt="The History tab for overview.md showing the commit ‘Order the recommendations’ as a before and after diff of one line.">
+        <figcaption>The History tab on overview.md, showing one commit before and after.</figcaption>
+      </figure>
+    </section>
+
+    <section class="close wrap" aria-labelledby="install">
+      <h2 id="install">Install Lens</h2>
+      <pre class="command"><code>brew install --cask <span class="arg">pairti-pty-ltd/tap/pairti-lens</span></code></pre>
+      <p class="aside">Or <a href="https://github.com/Pairti-Pty-Ltd/lens/releases/latest">download the app from GitHub</a>.</p>
     </section>
   </main>
+
+  <footer class="foot wrap">
+    <div class="credits">
+      <p>Lens is open source under the MIT licence. Read the code, report a problem, or send a change on <a href="https://github.com/Pairti-Pty-Ltd/lens">GitHub</a>.</p>
+      <p>Lens draws its window with <a href="https://github.com/gogpu">GoGPU</a>: <a href="https://github.com/gogpu/ui">ui</a>, <a href="https://github.com/gogpu/gg">gg</a>, <a href="https://github.com/gogpu/wgpu">wgpu</a>, and <a href="https://github.com/gogpu/gogpu">gogpu</a>. Thank you to the people who build it.</p>
+    </div>
+    <ul class="links">
+      <li><a href="https://pairti.com.au/">Pairti</a></li>
+      <li><a href="https://www.linkedin.com/company/pairti">Pairti on LinkedIn</a></li>
+      <li><a href="https://github.com/Pairti-Pty-Ltd/lens">Lens on GitHub</a></li>
+      <li><a href="https://github.com/Pairti-Pty-Ltd/homebrew-tap">Pairti Homebrew tap</a></li>
+    </ul>
+    <p class="legal">© 2026 Pairti Pty Ltd</p>
+  </footer>
 </body>
 </html>

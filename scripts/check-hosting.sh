@@ -43,30 +43,73 @@ page = Path("web/index.html").read_text()
 css = Path("web/site.css").read_text()
 sentence = "Read and publish the Markdown in your Git projects."
 command = "brew install --cask pairti-pty-ltd/tap/pairti-lens"
-assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < page.index(command) < page.index("window-files.png") < page.index("several project folders")
-assert 'name="robots" content="noindex"' in page
-assert "<script" not in page
-assert "<form" not in page
+text = re.sub(r"<[^>]+>", "", page)
+
+# The first screen is the install decision: name, sentence, command, then the product.
+first_command = page.index('<pre class="command">')
+assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < first_command
+assert first_command < page.index("media/hero.jpg") < page.index("Several project folders")
+assert text.count(command) == 2, "the command appears in the first screen and once at the end"
 assert "mark.svg" in page
-assert "window.mp4" in page
-assert "window-keys.png" in page
-assert "card" not in page.lower()
-assert page.count("<h2>") == 3
+
+# Preview stays noindex until a published-* tag. No script, form, frame, or analytics.
+assert 'name="robots" content="noindex"' in page
+for banned in ("<script", "<form", "<iframe", "<embed", "<object", "gtag", "googletagmanager", "google-analytics", "plausible", "analytics"):
+    assert banned not in page.lower(), banned
+
+# Every resource is self-hosted and present.
+for ref in re.findall(r'(?:src|poster|href)="([^"]+)"', page):
+    if ref.startswith(("https://", "mailto:")):
+        assert re.search(r'<a [^>]*href="' + re.escape(ref) + '"', page), "external URL outside a link: " + ref
+        continue
+    assert not ref.startswith(("http:", "//")), ref
+    assert Path("web", ref).is_file(), "missing " + ref
+assert "@import" not in css and "url(http" not in css
+
+# Brand colours only.
 for token in ("#050505", "#ffffff", "#a3a3a3", "#2979ff", "Inter"):
     assert token in css, token
-hexes = set(re.findall(r"#[0-9A-Fa-f]{6}", css))
+hexes = {h.lower() for h in re.findall(r"#[0-9A-Fa-f]{3,8}\b", css)}
 assert hexes <= {"#050505", "#ffffff", "#a3a3a3", "#2979ff", "#111111", "#222222"}, hexes
+assert "rgb(" not in css and "hsl(" not in css
+
+# The tenets, in the page's words.
 for present in (
-    "several project folders",
+    "Several project folders",
+    "keeps the first draft, its cursor, and its undo history",
     "Zettlr",
+    "the template that project selected",
     "Vim keys",
-    "another person",
-    "an agent",
+    "View is Normal mode and Edit is Insert",
+    "one buffer, one cursor, and one undo history",
+    "does not recognise stays in the file",
+    "another person uses their own editor",
+    "an agent edits a file beside you",
+    "including text you have not saved",
+    "its edit is refused",
+    "You decide when to save",
+    "The Markdown on disk is what Git reviews",
     "The PDF you preview is the file you download",
-    "Word export",
-    "Git reviews",
-    "terminal",
+    "Word export uses the same report and that template",
+    "Check pagination in Word",
+    "Search, the outline, Git history, and a terminal sit with the note",
 ):
-    assert present in page, present
+    assert present in text, present
+
+# No speed claims, no toolchain versions, no pixel-perfect Word claim.
+for banned in ("pixel", "Typst", "Pandoc", "faster", "instant", "blazing"):
+    assert banned.lower() not in text.lower(), banned
+assert not re.search(r"\b\d+(\.\d+)?\s*(ms|fps)\b", text), "speed number"
+assert not re.search(r"\bv?\d+\.\d+\.\d+\b", text), "version number"
+
+# Open source, the company, and the GoGPU credit link out.
+for link in (
+    "https://github.com/Pairti-Pty-Ltd/lens",
+    "https://pairti.com.au/",
+    "https://www.linkedin.com/company/pairti",
+    "https://github.com/gogpu",
+):
+    assert 'href="' + link + '"' in page, link
+assert "MIT licence" in text
 print("hosting files ok")
 PY

@@ -4,15 +4,33 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 
 ## What is in the repo
 
-`web/index.html` is the product page. The first screen is the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the app window (`web/window-files.png`). The next screen is the keymap, a short muted video (`web/window.mp4`) of that window with the file tree held still while the note moves. Three sections then state the tenets in prose, and the command is repeated. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
+`web/index.html` is the product page. The first screen is the install decision: the Pairti mark, the name, one sentence, the Homebrew command, a link to the GitHub release, and the app window (`web/media/hero.jpg`) with two project folders, a note, and its outline. Each statement after that is a sentence followed by a recording of Lens doing it, with the keys pressed listed in order under the recording:
+
+| Statement | Media | What it shows |
+| --- | --- | --- |
+| Vim keys | `vim.mp4`, `vim.jpg` | `/40` Enter, `cw45` Esc in Formatted, the same cursor in Raw, `u` undoes it in Raw |
+| Several project folders | `proj.mp4`, `proj.jpg` | an unsaved sentence, a note opened from the other project, the draft and cursor kept, undo and redo |
+| The PDF you preview | `pdf.mp4`, `pdf.jpg`, `word.jpg` | the report exported with the Pairti template and paged in Lens, and the Export panel set to Pairti (docx) |
+| You, another person, and an agent | none | text only |
+| Everything sits with the note | `history.jpg` | the History diff of one commit, full width |
+
+The command is repeated at the end. The footer says Lens is MIT-licensed, links the source, Pairti, Pairti on LinkedIn, and the Homebrew tap, and credits GoGPU (`gogpu/ui`, `gg`, `wgpu`, `gogpu`). There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`, with `#111111` and `#222222` for surfaces and rules. Type is Inter, self-hosted, and the system monospace for keys and the command. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script. Under `prefers-reduced-motion` the recordings are replaced by their stills.
+
+### How the media were made
+
+Every picture is a frame or screencast of the browser editor (`make wasm`, `build/lens-library -repo <fixture> -assets build/wasm`) on a fixture library written for the page: `harbour-survey/` and `team-handbook/`, with a report file and a short Git history. No client document is in a picture. Headless Chrome drove the editor with real key presses through Playwright, recorded with the DevTools screencast at 2× and encoded with ffmpeg. The PDF in `pdf.mp4` is the file that Export produced with the Pairti template, committed to the fixture and opened in Lens. The Word export was checked as a real `.docx`. Nothing is a pan over a still.
+
+The browser editor has no search index, no terminal, and no MCP server, and it does not pick up a change made on disk by another editor. Search, the terminal, and the agent therefore have no picture. Capturing them needs the native app in a session with Screen Recording permission.
+
+`scripts/check-hosting.sh` checks the page: the command comes before the product, `noindex` is present, there is no script, form, frame or analytics, every file the page names is in `web/`, only the brand colours are used, the tenet sentences are present, and there is no speed number, toolchain version, or pixel-for-pixel Word claim.
 
 Look at it locally:
 
 ```sh
-python3 -m http.server -d web 8080
+python3 -m http.server -b 127.0.0.1 -d web 8090
 ```
 
-Open http://localhost:8080. Port 8080 stays clear of `make wasm-serve`, which uses 8081.
+Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which uses 8081.
 
 `firebase.json` sets `hosting.site` to `pairti-lens` and `hosting.public` to `web`. The Go module is not part of the upload.
 
