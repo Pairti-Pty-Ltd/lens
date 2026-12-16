@@ -22,18 +22,23 @@ ICON_ICNS := $(BUILD)/AppIcon.icns
 
 help:
 	@printf '\n  Pairti Lens\n\n'
-	@printf '  %-10s %s\n' help 'show this list'
-	@printf '  %-10s %s\n' binary 'build the executable into $(BUILD)/$(BINARY)'
-	@printf '  %-10s %s\n' test 'run the Go test suite'
-	@printf '  %-10s %s\n' bench 'benchmark the generated editor and report corpus'
-	@printf '  %-10s %s\n' profile 'write Go CPU and heap profiles under build/perf/'
-	@printf '  %-10s %s\n' perf-window 'measure actions in a native macOS window'
-	@printf '  %-10s %s\n' perf-browser 'measure the WASM workspace in headless Chrome'
-	@printf '  %-10s %s\n' perf-samples 'repeat window and browser measurements and summarize percentiles'
-	@printf '  %-10s %s\n' wasm 'build the browser editor into $(BUILD)/wasm/'
-	@printf '  %-10s %s\n' wasm-serve 'serve the Git library on localhost:8081 (LIBRARY defaults to this checkout)'
-	@printf '  %-10s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
-	@printf '  %-10s %s\n' clean 'remove $(BUILD)/'
+	@printf '  %-16s %s\n' help 'show this list'
+	@printf '  %-16s %s\n' binary 'build the executable into $(BUILD)/$(BINARY)'
+	@printf '  %-16s %s\n' test 'run the Go test suite'
+	@printf '  %-16s %s\n' bench 'benchmark the generated editor and report corpus'
+	@printf '  %-16s %s\n' profile 'write Go CPU and heap profiles under build/perf/'
+	@printf '  %-16s %s\n' perf-window 'measure actions in a native macOS window'
+	@printf '  %-16s %s\n' perf-browser 'measure the WASM workspace in headless Chrome'
+	@printf '  %-16s %s\n' perf-samples 'repeat window and browser measurements and summarize percentiles'
+	@printf '  %-16s %s\n' wasm 'build the browser editor into $(BUILD)/wasm/'
+	@printf '  %-16s %s\n' wasm-serve 'serve the Git library on localhost:8081 (LIBRARY defaults to this checkout)'
+	@printf '  %-16s %s\n' website 'check the site in web/ (scripts/check-hosting.sh)'
+	@printf '  %-16s %s\n' website-serve 'check, then serve web/ on localhost:8090'
+	@printf '  %-16s %s\n' website-preview 'check, then upload a noindex preview: CHANNEL=<name>'
+	@printf '  %-16s %s\n' website-publish 'check, then release web/ live (type PUBLISH)'
+	@printf '  %-16s %s\n' website-rollback 'release an earlier published-* tag live (type YES)'
+	@printf '  %-16s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
+	@printf '  %-16s %s\n' clean 'remove $(BUILD)/'
 	@printf '  Spotlight name: $(APP_NAME)\n'
 	@printf '  Installed at:   $(DEST)\n\n'
 
@@ -91,6 +96,25 @@ wasm-serve: export LIBRARY := $(LIBRARY)
 wasm-serve: wasm
 	CGO_ENABLED=0 go build $(GO_TAGS) -o $(BUILD)/lens-library ./cmd/lens-library
 	$(BUILD)/lens-library -repo "$$LIBRARY" -assets $(BUILD)/wasm
+
+# The website is static files in web/. "Building" it is the hosting check.
+# Deploys use your own `firebase login`; nothing on GitHub can deploy it.
+.PHONY: website website-serve website-preview website-publish website-rollback
+website:
+	./scripts/check-hosting.sh
+
+website-serve: website
+	python3 -m http.server -b 127.0.0.1 -d web 8090
+
+website-preview: website
+	@test -n "$(CHANNEL)" || { echo "usage: make website-preview CHANNEL=<name>" >&2; exit 1; }
+	./scripts/preview "$(CHANNEL)"
+
+website-publish: website
+	./scripts/publish
+
+website-rollback:
+	./scripts/rollback
 
 $(ICON_ICNS): $(ICON_PNG)
 	@mkdir -p $(ICONSET)

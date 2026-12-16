@@ -29,7 +29,7 @@ The browser editor has no search index, no terminal, and no MCP server, and it d
 Look at it locally:
 
 ```sh
-python3 -m http.server -b 127.0.0.1 -d web 8090
+make website-serve
 ```
 
 Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which uses 8081.
@@ -41,6 +41,8 @@ Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which us
 The site is deployed from a Mac by a person signed in with `firebase login`, using their own Google account. No deploy key is stored in the repo or on GitHub, and no GitHub workflow deploys the site. A commit or tag on GitHub does not deploy anything. `scripts/check-hosting.sh` fails if a workflow mentions Firebase.
 
 Anyone who can deploy to `pairti-com-au` Hosting with their own Google account can publish. Today that is the project's owners in Google Cloud IAM.
+
+Each script has a make target that runs the hosting check first: `make website`, `make website-serve`, `make website-preview CHANNEL=<name>`, `make website-publish`, and `make website-rollback`.
 
 | Script | What it does |
 | --- | --- |
@@ -60,7 +62,7 @@ Repository ruleset `main` (id 29633089) blocks force-pushes and deleting `main`.
 
 ## The old GitHub key
 
-The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. Remove the secret from GitHub, and delete the key or the service account in Google Cloud IAM. Deleting the secret alone leaves the key valid.
+The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. The secret was deleted from the repo on 2026-12-16. The key itself is still valid until it, or the service account, is deleted in Google Cloud IAM.
 
 ## Not done yet
 
