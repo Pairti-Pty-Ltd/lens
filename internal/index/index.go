@@ -62,6 +62,7 @@ type record struct {
 }
 
 // Index answers keyword queries over the open projects.
+// disk is set for the desktop cache. The browser index leaves it nil.
 type Index struct {
 	mu       sync.RWMutex
 	docs     []*record
@@ -69,11 +70,38 @@ type Index struct {
 	df       map[string]int
 	avg      float64
 	incoming map[string][]Mention
+	disk     diskStore
 }
 
-// New returns an empty index.
+// diskStore is the per-project SQLite index. It is nil for the memory index.
+type diskStore interface {
+	syncFiles(root string, seen map[string]os.FileInfo, read func(string) ([]byte, error), pause func())
+	touch(roots, paths []string)
+	put(path, root string, src []byte)
+	drop(path string)
+	keep(roots []string)
+	search(query string, limit int) []Hit
+	backlinks(path string) []Mention
+	close()
+}
+
+// readIndexed reads a note while building the disk index. Tests count these
+// calls. A search snippet reads the file on its own, through os.ReadFile.
+var readIndexed = os.ReadFile
+
+// New returns an empty index. The browser build uses this. It does not open a cache file.
 func New() *Index {
 	return &Index{post: map[string][]posting{}, df: map[string]int{}}
+}
+
+// indexRoot is the cleaned absolute project root. The cache file name is its SHA-256.
+func indexRoot(root string) string {
+	root = filepath.Clean(root)
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return root
+	}
+	return abs
 }
 
 // Sync reads Markdown under root. Unchanged files stay. Cache directories
@@ -86,6 +114,11 @@ func (x *Index) Sync(root string) {
 // of files. A launch walk passes pause so it does not hold a core. pause
 // may be nil.
 func (x *Index) SyncPaced(root string, pause func()) {
+	if x.disk != nil {
+		root = indexRoot(root)
+		x.disk.syncFiles(root, markdownFiles(root, pause), readIndexed, pause)
+		return
+	}
 	root = filepath.Clean(root)
 	x.syncFiles(root, x.projectSnapshot(root), markdownFiles(root, pause), os.ReadFile, pause)
 }
@@ -122,6 +155,10 @@ func markdownFiles(root string, pause func()) map[string]os.FileInfo {
 
 // SyncFiles indexes only caller-supplied files through the caller's storage boundary.
 func (x *Index) SyncFiles(root string, seen map[string]os.FileInfo, read func(string) ([]byte, error)) {
+	if x.disk != nil {
+		x.disk.syncFiles(root, seen, read, nil)
+		return
+	}
 	x.syncFiles(root, x.projectSnapshot(root), seen, read, nil)
 }
 
@@ -195,6 +232,10 @@ func (x *Index) syncFiles(root string, before map[string]*record, seen map[strin
 // anything under it. A directory is listed on its own, not by walking the
 // project. roots are the open projects; a path outside them is ignored.
 func (x *Index) Touch(roots, paths []string) {
+	if x.disk != nil {
+		x.disk.touch(roots, paths)
+		return
+	}
 	rootSet := make([]string, 0, len(roots))
 	for _, root := range roots {
 		rootSet = append(rootSet, filepath.Clean(root))
@@ -316,6 +357,10 @@ func pathDropped(drops []string, path string) bool {
 
 // Put replaces one note, usually after a save.
 func (x *Index) Put(path, root string, src []byte) {
+	if x.disk != nil {
+		x.disk.put(path, root, src)
+		return
+	}
 	info, err := os.Stat(path)
 	mtime, size := int64(0), int64(len(src))
 	if err == nil {
@@ -338,6 +383,10 @@ func (x *Index) Put(path, root string, src []byte) {
 
 // Drop removes one path and any note under it.
 func (x *Index) Drop(path string) {
+	if x.disk != nil {
+		x.disk.drop(path)
+		return
+	}
 	path = filepath.Clean(path)
 	x.mu.Lock()
 	fresh := x.docs[:0]
@@ -357,6 +406,10 @@ func (x *Index) Drop(path string) {
 
 // Keep drops notes whose project is no longer open.
 func (x *Index) Keep(roots []string) {
+	if x.disk != nil {
+		x.disk.keep(roots)
+		return
+	}
 	set := map[string]bool{}
 	for _, r := range roots {
 		set[filepath.Clean(r)] = true
@@ -467,6 +520,9 @@ func (rec *record) foldTerms() {
 // Search ranks notes for a keyword query. The last word matches a prefix
 // so a half-typed word still hits. At most limit hits come back.
 func (x *Index) Search(query string, limit int) []Hit {
+	if x.disk != nil {
+		return x.disk.search(query, limit)
+	}
 	terms := tokens(query)
 	if len(terms) == 0 || limit <= 0 {
 		return nil
@@ -493,56 +549,73 @@ func (x *Index) Search(query string, limit int) []Hit {
 			if df == 0 {
 				continue
 			}
-			idf := math.Log(1 + (n-df+0.5)/(df+0.5))
 			for _, p := range x.post[word] {
 				if seenDoc[p.doc] {
 					continue
 				}
 				seenDoc[p.doc] = true
-				dl := float64(x.docs[p.doc].len)
-				if dl < 1 {
-					dl = 1
-				}
-				avg := x.avg
-				if avg < 1 {
-					avg = dl
-				}
-				tf := float64(p.tf)
-				denom := tf + bm25K1*(1-bm25B+bm25B*dl/avg)
-				add := idf * (tf * (bm25K1 + 1)) / denom
 				a := score[p.doc]
 				if a == nil {
 					a = &acc{}
 					score[p.doc] = a
 				}
-				a.score += add
+				a.score += bm25(float64(p.tf), float64(x.docs[p.doc].len), x.avg, n, df)
 				a.got++
 			}
 		}
 	}
-	if len(score) == 0 {
+	cands := make([]candidate, 0, len(score))
+	for id, a := range score {
+		rec := x.docs[id]
+		cands = append(cands, candidate{
+			path: rec.path, root: rec.root, rel: rec.rel, title: rec.title,
+			score: a.score, got: a.got,
+		})
+	}
+	return finishRank(cands, terms, limit)
+}
+
+type candidate struct {
+	path, root, rel, title string
+	score                  float64
+	got                    int
+}
+
+func bm25(tf, dl, avg, docs, df float64) float64 {
+	if dl < 1 {
+		dl = 1
+	}
+	if avg < 1 {
+		avg = dl
+	}
+	idf := math.Log(1 + (docs-df+0.5)/(df+0.5))
+	denom := tf + bm25K1*(1-bm25B+bm25B*dl/avg)
+	return idf * (tf * (bm25K1 + 1)) / denom
+}
+
+// finishRank keeps notes that contain every term when any note does, then
+// returns at most limit hits. The snippet is read from the file.
+func finishRank(cands []candidate, terms []string, limit int) []Hit {
+	if len(cands) == 0 || limit <= 0 {
 		return nil
 	}
 	all := 0
-	for _, a := range score {
-		if a.got == len(terms) {
+	for _, c := range cands {
+		if c.got == len(terms) {
 			all++
 		}
 	}
-	type pair struct {
-		id    int
-		score float64
-	}
-	var rows []pair
-	for id, a := range score {
-		if all > 0 && a.got != len(terms) {
+	rows := make([]candidate, 0, len(cands))
+	for _, c := range cands {
+		if all > 0 && c.got != len(terms) {
 			continue
 		}
-		rows = append(rows, pair{id, a.score + float64(a.got)})
+		c.score += float64(c.got)
+		rows = append(rows, c)
 	}
 	sort.Slice(rows, func(i, j int) bool {
 		if rows[i].score == rows[j].score {
-			return x.docs[rows[i].id].title < x.docs[rows[j].id].title
+			return rows[i].title < rows[j].title
 		}
 		return rows[i].score > rows[j].score
 	})
@@ -551,10 +624,9 @@ func (x *Index) Search(query string, limit int) []Hit {
 	}
 	out := make([]Hit, len(rows))
 	for i, row := range rows {
-		rec := x.docs[row.id]
-		body, head := rec.passage()
+		body, head := passageAt(row.path)
 		out[i] = Hit{
-			Path: rec.path, Root: rec.root, Rel: rec.rel, Title: rec.title,
+			Path: row.path, Root: row.root, Rel: row.rel, Title: row.title,
 			Snippet: snippet(body, head, terms),
 		}
 	}
@@ -594,14 +666,14 @@ func hasTerm(list []string, term string) bool {
 	return false
 }
 
-// passage rereads the note for a search snippet. The index does not keep
+// passageAt rereads one note for a search snippet. The index does not keep
 // a copy of every body.
-func (rec *record) passage() (body, head string) {
-	b, err := os.ReadFile(rec.path)
+func passageAt(path string) (body, head string) {
+	b, err := os.ReadFile(path)
 	if err != nil || len(b) > doc.MaxBytes {
 		return "", ""
 	}
-	_, head, body = splitNote(b, filepath.Base(rec.path))
+	_, head, body = splitNote(b, filepath.Base(path))
 	return body, head
 }
 
@@ -741,7 +813,19 @@ func snippet(body, heads string, terms []string) string {
 
 // Backlinks returns saved referring passages in project path and line order.
 func (x *Index) Backlinks(path string) []Mention {
+	if x.disk != nil {
+		return x.disk.backlinks(path)
+	}
 	x.mu.RLock()
 	defer x.mu.RUnlock()
 	return slices.Clone(x.incoming[path])
+}
+
+// Close releases desktop cache connections and leaves the files in place.
+func (x *Index) Close() {
+	if x == nil || x.disk == nil {
+		return
+	}
+	x.disk.close()
+	x.disk = nil
 }

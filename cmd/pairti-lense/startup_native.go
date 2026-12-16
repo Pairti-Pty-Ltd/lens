@@ -31,6 +31,21 @@ import (
 	"pairti-lense/internal/watch"
 )
 
+// openSearchIndex opens the per-project cache. A cache failure keeps the process on the memory index.
+func openSearchIndex() *index.Index {
+	dir, err := index.Dir()
+	if err != nil {
+		log.Printf("search index: %v", err)
+		dir = filepath.Join(os.TempDir(), "pairti-lense", "index")
+	}
+	idx, err := index.Open(dir)
+	if err != nil {
+		log.Printf("search index: %v", err)
+		return index.New()
+	}
+	return idx
+}
+
 func main() {
 	preferLinuxTextMode()
 	diagram.Register(mermaid.New())
@@ -109,7 +124,7 @@ func main() {
 		documentPane:  documentPane{active: -1},
 		histAt:        -1,
 		sessionPath:   filepath.Join(configDir, "pairti-lense", "session.json"),
-		idx:           index.New(),
+		idx:           openSearchIndex(),
 		imgScaleIndex: imgScaleIndex,
 	}
 	s.loadReadingTheme(filepath.Join(windowGroup, "pairti-lense", "reading-theme"))
