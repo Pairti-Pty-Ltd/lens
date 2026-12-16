@@ -369,3 +369,111 @@ kbd {
   display: block;
   border-radius: 6px;
 }
+
+/* Section spine. A plain list without nav.js; a turning drum with it. */
+
+h1[id],
+h2[id] { scroll-margin-top: 2.5rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+.spine { display: none; }
+
+@media (min-width: 90rem) {
+  .spine {
+    display: block;
+    position: fixed;
+    z-index: 5;
+    left: 1.5rem;
+    top: 50%;
+    width: 7.25rem;
+    transform: translateY(-50%);
+  }
+}
+
+.spine::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--hairline);
+}
+
+.spine-list {
+  margin: 0;
+  padding: 0 0 0 1rem;
+  list-style: none;
+}
+
+.spine-list a {
+  display: block;
+  padding: 0.25rem 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.spine-list a:hover { color: var(--ink); }
+
+.spine-list a[aria-current="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.spine-ruler { display: none; }
+
+.spine.drum { height: 19rem; }
+
+.spine.drum .spine-list {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  perspective: 32rem;
+  transform-style: preserve-3d;
+  -webkit-mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+  mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+}
+
+.spine.drum .spine-list li {
+  position: absolute;
+  left: 1rem;
+  right: 0;
+  top: 50%;
+  transform-origin: 0 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+
+.spine.drum::after {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 50%;
+  width: 0.6rem;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+}
+
+.spine.drum .spine-ruler {
+  display: block;
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  background-image: repeating-linear-gradient(to bottom, var(--hairline) 0 1px, transparent 1px 10px);
+  background-position: 0 calc(var(--turn, 0) * -14px);
+  -webkit-mask-image: linear-gradient(transparent, black 30%, black 70%, transparent);
+  mask-image: linear-gradient(transparent, black 30%, black 70%, transparent);
+}
+
+.say.agent { margin-top: 2.5rem; }
+.say.agent + .steps.wide { margin-top: 1.25rem; }

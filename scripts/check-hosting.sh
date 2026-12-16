@@ -47,18 +47,27 @@ text = re.sub(r"<[^>]+>", "", page)
 
 # The first screen is the install decision: name, sentence, command, then the product.
 first_command = page.index('<pre class="command">')
-assert page.index("<title>Lens</title>") < page.index("<h1>Lens</h1>") < page.index('<p class="lede">' + sentence) < first_command
+assert page.index("<title>Lens</title>") < page.index("<h1 id=\"lens\">Lens</h1>") < page.index('<p class="lede">' + sentence) < first_command
 assert first_command < page.index("media/hero.jpg") < page.index("Several project folders")
 assert text.count(command) == 2, "the command appears in the first screen and once at the end"
 assert "mark.svg" in page
 
 # Preview stays noindex until a published-* tag. No script, form, frame, or analytics.
 assert 'name="robots" content="noindex"' in page
-for banned in ("<script", "<form", "<iframe", "<embed", "<object", "gtag", "googletagmanager", "google-analytics", "plausible", "analytics"):
+# One self-hosted script, the section spine. It reads the page and sends nothing.
+assert re.findall(r"<script[^>]*>", page) == ['<script src="nav.js" defer>'], re.findall(r"<script[^>]*>", page)
+assert "</script>" in page and page.count("<script") == 1
+nav = Path("web/nav.js").read_text()
+for banned in ("http", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage", "sessionStorage", "document.cookie", "eval(", "import("):
+    assert banned not in nav, "nav.js: " + banned
+for banned in ("<form", "<iframe", "<embed", "<object", "gtag", "googletagmanager", "google-analytics", "plausible", "analytics"):
     assert banned not in page.lower(), banned
 
 # Every resource is self-hosted and present.
 for ref in re.findall(r'(?:src|poster|href)="([^"]+)"', page):
+    if ref.startswith("#"):
+        assert 'id="' + ref[1:] + '"' in page, "no anchor " + ref
+        continue
     if ref.startswith(("https://", "mailto:")):
         assert re.search(r'<a [^>]*href="' + re.escape(ref) + '"', page), "external URL outside a link: " + ref
         continue
@@ -95,6 +104,9 @@ for present in (
     "Word export uses the same report and that template",
     "Check pagination in Word",
     "Search, the outline, Git history, and a terminal sit with the note",
+    "Reports combine several notes into one document",
+    "one consolidated PDF or Word document",
+    "is refused because the file changed",
 ):
     assert present in text, present
 
