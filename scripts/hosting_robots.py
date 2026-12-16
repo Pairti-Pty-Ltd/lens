@@ -2,7 +2,7 @@
 """Set or clear the noindex mark on web/index.html.
 
 preview: a Hosting preview channel must stay noindex.
-live: the live release is indexable. Nothing in the current workflow calls this mode.
+live: the live release is indexable. scripts/publish and scripts/rollback stage with this mode.
 """
 
 import sys

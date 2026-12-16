@@ -2,6 +2,8 @@
 
 Read and publish the Markdown that you, your editors, and your agents maintain in Git. Open several project folders in Lens, give a local agent the passage you are editing, and preview the exact PDF your report template produces.
 
+Website: [lens.pairti.com.au](https://lens.pairti.com.au/)
+
 ![Pairti Lens with a project library, a Markdown note, and a Typst PDF preview](docs/images/lens-screenshot.png)
 
 [Project north stars](doc/concept.md) · [Editor keymap](doc/editor-keymap.md) · [Publishing design](doc/export-plan.md)

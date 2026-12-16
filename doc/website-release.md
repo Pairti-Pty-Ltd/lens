@@ -1,6 +1,6 @@
 # Lens website release
 
-The public page is in `web/`. The Hosting site is `pairti-lens` in project `pairti-com-au`. It has no live release yet. The addresses reserved for it are https://pairti-lens.web.app and https://pairti-lens.firebaseapp.com.
+The public page is in `web/`. The Hosting site is `pairti-lens` in project `pairti-com-au`. It is live at https://lens.pairti.com.au/. The same files are also served at https://pairti-lens.web.app and https://pairti-lens.firebaseapp.com, and the page names lens.pairti.com.au as canonical.
 
 ## What is in the repo
 
@@ -108,6 +108,16 @@ Repository ruleset `main` (id 29633089) blocks force-pushes and deleting `main`.
 
 The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. On 2026-12-16 the secret was deleted from the repo, the `roles/firebasehosting.admin` binding was removed, and the service account was deleted with its keys. A copy of the old JSON key no longer works. A deleted service account can be restored for 30 days with `gcloud iam service-accounts undelete`.
 
-## Not done yet
+## Live releases
 
-The preview is https://pairti-lens--landing-gloex3ew.web.app (channel `landing`, uploaded from this Mac at commit `feb6ec9`). It is `noindex`. https://pairti-lens.web.app is still empty. To release it, `grant-traynor` or `grant-pairti` runs `./scripts/publish` in their own terminal and types `PUBLISH`.
+The site went live on 16 December 2026. Each live release is recorded by a `published-*` tag:
+
+| Tag | Commit | Time (AEDT) |
+| --- | --- | --- |
+| `published-2026-12-16-132251` | `59beb16` | 13:23 |
+| `published-2026-12-16-134415` | `2d91a10` | 13:44 |
+| `published-2026-12-16-142008` | `33475c2` | 14:20 |
+
+The newest, `published-2026-12-16-142008`, is the current live release. The live page has no `noindex` mark and names https://lens.pairti.com.au/ as canonical.
+
+To release a later commit, `grant-traynor` or `grant-pairti` runs `./scripts/publish` (or `make website-publish`) in their own terminal and types `PUBLISH`. To put an earlier release back, they run `./scripts/rollback` and type `YES`.

@@ -39,7 +39,7 @@ fi
 
 target="${tags[$((choice - 1))]}"
 commit="$(git rev-parse "${target}^{commit}")"
-ask YES "Type YES to release ${target} (${commit:0:7}) to https://$SITE.web.app: "
+ask YES "Type YES to release ${target} (${commit:0:7}) to https://lens.pairti.com.au: "
 
 tag="$(new_tag)"
 dir="$(stage_commit "$commit" live)"
