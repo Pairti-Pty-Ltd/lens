@@ -20,7 +20,7 @@ fi
 
 commit="$(git rev-parse HEAD)"
 git log -1 --format='Publishing %h %s' "$commit"
-ask PUBLISH "Type PUBLISH to release it to https://$SITE.web.app: "
+ask PUBLISH "Type PUBLISH to release it to https://lens.pairti.com.au: "
 
 tag="$(new_tag)"
 dir="$(stage_commit "$commit" live)"
@@ -32,4 +32,5 @@ if ! git push origin "refs/tags/${tag}"; then
   echo "Published, but the tag ${tag} was not pushed. Push it with: git push origin refs/tags/${tag}" >&2
   exit 1
 fi
-echo "Published ${tag} to https://$SITE.web.app"
+echo "Published ${tag} to https://lens.pairti.com.au"
+"$root/scripts/indexnow" || echo "Run scripts/indexnow again once the site serves the key." >&2

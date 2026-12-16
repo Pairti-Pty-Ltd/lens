@@ -34,10 +34,12 @@ ask() {
 # stage_commit COMMIT MODE: copy web/ and firebase.json at COMMIT to a temp
 # folder and set indexing for MODE (live or preview). Prints the folder.
 stage_commit() {
-  local dir
+  local dir day
   dir="$(mktemp -d)"
+  day="$(git log -1 --format=%cs "$1" -- web)"
   git archive "$1" web firebase.json | tar -x -C "$dir"
-  (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$2")
+  (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$2" &&
+    python3 "$root/scripts/hosting_sitemap.py" "$day")
   echo "$dir"
 }
 
@@ -46,7 +48,8 @@ stage_tree() {
   local dir
   dir="$(mktemp -d)"
   cp -R web firebase.json "$dir/"
-  (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$1")
+  (cd "$dir" && python3 "$root/scripts/hosting_robots.py" "$1" &&
+    python3 "$root/scripts/hosting_sitemap.py" "$(TZ=Australia/Sydney date +%F)")
   echo "$dir"
 }
 

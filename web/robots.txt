@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lens.pairti.com.au/sitemap.xml

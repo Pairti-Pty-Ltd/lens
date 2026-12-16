@@ -48,16 +48,33 @@ text = re.sub(r"<[^>]+>", "", page)
 
 # The first screen is the install decision: name, sentence, command, then the product.
 first_command = page.index('<pre class="command">')
-assert page.index("<title>Lens</title>") < page.index("<h1 id=\"lens\">Lens</h1>") < page.index('<p class="lede">' + sentence) < first_command
-assert first_command < page.index("media/hero.jpg") < page.index("Several project folders")
+assert page.index("<title>Lens: a Markdown editor for your Git projects</title>") < page.index("<h1 id=\"lens\">Lens</h1>") < page.index('<p class="lede">' + sentence) < first_command
+assert first_command < page.index('src="media/hero.jpg"') < page.index("Several project folders")
 assert text.count(command) == 2, "the command appears in the first screen and once at the end"
 assert "mark.svg" in page
 
 # Preview stays noindex until a published-* tag. No script, form, frame, or analytics.
 assert 'name="robots" content="noindex"' in page
 # One self-hosted script, the section spine. It reads the page and sends nothing.
-assert re.findall(r"<script[^>]*>", page) == ['<script src="nav.js" defer>'], re.findall(r"<script[^>]*>", page)
-assert "</script>" in page and page.count("<script") == 1
+# Two script tags: nav.js, and the schema.org data block, which never runs.
+assert re.findall(r"<script[^>]*>", page) == ['<script type="application/ld+json">', '<script src="nav.js" defer>'], re.findall(r"<script[^>]*>", page)
+ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S).group(1))
+assert ld["@type"] == "SoftwareApplication" and ld["name"] == "Lens" and ld["url"] == "https://lens.pairti.com.au/"
+assert "aggregateRating" not in ld and "review" not in ld
+
+# Search and sharing. The live domain is canonical; pairti-lens.web.app is a copy.
+site = "https://lens.pairti.com.au/"
+assert f'<link rel="canonical" href="{site}">' in page
+assert f'<meta property="og:url" content="{site}">' in page
+for meta in re.findall(r'<meta property="og:image" content="([^"]+)">', page):
+    assert meta.startswith(site) and Path("web", meta[len(site):]).is_file(), meta
+assert 'name="twitter:card" content="summary_large_image"' in page
+assert 140 <= len(re.search(r'<meta name="description" content="([^"]+)">', page).group(1)) <= 200
+robots = Path("web/robots.txt").read_text()
+assert "Disallow: /\n" not in robots and f"Sitemap: {site}sitemap.xml" in robots
+keys = [f for f in Path("web").iterdir() if re.fullmatch(r"[0-9a-f]{32}\.txt", f.name)]
+assert len(keys) == 1 and keys[0].read_text() == keys[0].stem, "IndexNow key file"
+assert not Path("web/sitemap.xml").exists(), "sitemap.xml is built at deploy time"
 nav = Path("web/nav.js").read_text()
 for banned in ("http", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "localStorage", "sessionStorage", "document.cookie", "eval(", "import("):
     assert banned not in nav, "nav.js: " + banned
@@ -70,6 +87,8 @@ for ref in re.findall(r'(?:src|poster|href)="([^"]+)"', page):
         assert 'id="' + ref[1:] + '"' in page, "no anchor " + ref
         continue
     if ref.startswith(("https://", "mailto:")):
+        if f'<link rel="canonical" href="{ref}">' in page:
+            continue
         assert re.search(r'<a [^>]*href="' + re.escape(ref) + '"', page), "external URL outside a link: " + ref
         continue
     assert not ref.startswith(("http:", "//")), ref

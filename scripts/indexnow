@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Tell IndexNow (Bing, Yandex, Seznam, Naver and others) that the live site changed.
+# The key is public by design: it is served at https://lens.pairti.com.au/<key>.txt.
+# scripts/publish runs this after a live release. Usage: scripts/indexnow
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+host=lens.pairti.com.au
+keyfile="$(ls web | grep -E '^[0-9a-f]{32}\.txt$' | head -1)"
+if [[ -z "$keyfile" ]]; then
+  echo "No IndexNow key file in web/." >&2
+  exit 1
+fi
+key="${keyfile%.txt}"
+if [[ "$(curl -fsS "https://$host/$keyfile")" != "$key" ]]; then
+  echo "https://$host/$keyfile does not serve the key yet. Publish first." >&2
+  exit 1
+fi
+
+body=$(printf '{"host":"%s","key":"%s","keyLocation":"https://%s/%s","urlList":["https://%s/"]}' "$host" "$key" "$host" "$keyfile" "$host")
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.indexnow.org/indexnow \
+  -H 'Content-Type: application/json; charset=utf-8' --data "$body")
+case "$code" in
+  200|202) echo "IndexNow accepted https://$host/ (HTTP $code)." ;;
+  *) echo "IndexNow answered HTTP $code." >&2; exit 1 ;;
+esac

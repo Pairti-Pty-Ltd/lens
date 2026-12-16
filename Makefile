@@ -37,6 +37,7 @@ help:
 	@printf '  %-16s %s\n' website-preview 'check, then upload a noindex preview: CHANNEL=<name>'
 	@printf '  %-16s %s\n' website-publish 'check, then release web/ live (type PUBLISH)'
 	@printf '  %-16s %s\n' website-rollback 'release an earlier published-* tag live (type YES)'
+	@printf '  %-16s %s\n' website-indexnow 'tell IndexNow search engines the live site changed'
 	@printf '  %-16s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
 	@printf '  %-16s %s\n' clean 'remove $(BUILD)/'
 	@printf '  Spotlight name: $(APP_NAME)\n'
@@ -99,7 +100,7 @@ wasm-serve: wasm
 
 # The website is static files in web/. "Building" it is the hosting check.
 # Deploys use your own `firebase login`; nothing on GitHub can deploy it.
-.PHONY: website website-serve website-preview website-publish website-rollback
+.PHONY: website website-serve website-preview website-publish website-rollback website-indexnow
 website:
 	./scripts/check-hosting.sh
 
@@ -115,6 +116,9 @@ website-publish: website
 
 website-rollback:
 	./scripts/rollback
+
+website-indexnow:
+	./scripts/indexnow
 
 $(ICON_ICNS): $(ICON_PNG)
 	@mkdir -p $(ICONSET)

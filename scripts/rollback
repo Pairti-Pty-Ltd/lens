@@ -52,3 +52,4 @@ if ! git push origin "refs/tags/${tag}"; then
   exit 1
 fi
 echo "Released ${target} as ${tag}."
+"$root/scripts/indexnow" || true

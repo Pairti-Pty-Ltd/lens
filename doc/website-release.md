@@ -36,13 +36,23 @@ Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which us
 
 `firebase.json` sets `hosting.site` to `pairti-lens` and `hosting.public` to `web`. The Go module is not part of the upload.
 
+## Search
+
+The canonical address is https://lens.pairti.com.au/. `pairti-lens.web.app` serves the same files and its page names the custom domain as canonical.
+
+- The head carries the title, a description, the canonical link, Open Graph and Twitter card tags with `media/og.jpg` (1200×630, a crop of `hero.jpg`), and a schema.org `SoftwareApplication` block (free, MIT, macOS, published by Pairti Pty Ltd). The data block does not run, so it is not blocked by the `script-src 'self'` policy. It has no ratings or reviews.
+- `web/robots.txt` allows everything and names the sitemap.
+- `sitemap.xml` is not in the repo. `scripts/hosting_sitemap.py` writes it into the staged copy at deploy time, with the commit date of `web/` as `lastmod` and the page's own pictures as image entries.
+- `web/<32 hex>.txt` is the IndexNow key. It is public by design. `scripts/publish` calls `scripts/indexnow` after a live release, which tells IndexNow (Bing, Yandex, Seznam, Naver and others) that the page changed. `make website-indexnow` sends it again.
+- Google does not use IndexNow. The sitemap is submitted once in Google Search Console, and Google reads it again on its own.
+
 ## Who can publish
 
 The site is deployed from a Mac by a person signed in with `firebase login`, using their own Google account. No deploy key is stored in the repo or on GitHub, and no GitHub workflow deploys the site. A commit or tag on GitHub does not deploy anything. `scripts/check-hosting.sh` fails if a workflow mentions Firebase.
 
 Anyone who can deploy to `pairti-com-au` Hosting with their own Google account can publish. Today that is the project's owners in Google Cloud IAM.
 
-Each script has a make target that runs the hosting check first: `make website`, `make website-serve`, `make website-preview CHANNEL=<name>`, `make website-publish`, and `make website-rollback`.
+Each script has a make target that runs the hosting check first: `make website`, `make website-serve`, `make website-preview CHANNEL=<name>`, `make website-publish`, `make website-rollback`, and `make website-indexnow`.
 
 | Script | What it does |
 | --- | --- |
