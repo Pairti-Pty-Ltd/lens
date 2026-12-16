@@ -199,7 +199,7 @@ func TestReorderUpdatesSavedListReadingAndContents(t *testing.T) {
 	}
 }
 
-func TestOrganiserArrowsAndRemoveSaveTheBook(t *testing.T) {
+func TestOrganiserMenuMoveAndRemoveSaveTheBook(t *testing.T) {
 	s, root := officeManual(t)
 	s.openReport("report-1")
 	rep, _ := s.book.Current()

@@ -36,7 +36,7 @@ type OrganiserReport struct {
 }
 
 // Organiser is the open report's notes in order. A row is the file name, a
-// drag grip, up and down arrows, and a remove control. It does not show the
+// drag grip, and a remove control. Rows are reordered by dragging. It does not show the
 // note's heading or text.
 type Organiser struct {
 	widget.WidgetBase
@@ -58,7 +58,6 @@ type Organiser struct {
 
 	onPick   func(int)
 	onMove   func(from, to int)
-	onStep   func(int, int)
 	onRemove func(int)
 	onSwitch func(string)
 	onMenu   func(Item, geometry.Point)
@@ -80,9 +79,6 @@ func (o *Organiser) OnPick(fn func(int)) { o.onPick = fn }
 
 // OnMove runs when a row is dragged. to is the insert index before the move.
 func (o *Organiser) OnMove(fn func(from, to int)) { o.onMove = fn }
-
-// OnStep runs for the up (-1) and down (1) arrows.
-func (o *Organiser) OnStep(fn func(int, int)) { o.onStep = fn }
 
 // OnRemove runs for a row's remove control.
 func (o *Organiser) OnRemove(fn func(int)) { o.onRemove = fn }
@@ -197,7 +193,7 @@ func (o *Organiser) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 		o.drawGrip(canvas, geometry.NewRect(x-4, y, organiserGrip, organiserRow))
 		left := x - 4 + organiserGrip + 4
-		right := o.control(i, 0).Min.X - 4
+		right := o.control(i).Min.X - 4
 		col := ink
 		label := it.Label
 		if it.Missing {
@@ -206,13 +202,7 @@ func (o *Organiser) Draw(_ widget.Context, canvas widget.Canvas) {
 		}
 		label = fitRun(canvas, label, o.meta(), col, o.theme.UIFont, right-left)
 		drawFace(canvas, label, geometry.NewRect(left, y+6, right-left, 20), o.meta(), col, false, o.theme.UIFont)
-		for c, mark := range []string{"↑", "↓", "×"} {
-			mc := muted
-			if (c == 0 && i == 0) || (c == 1 && i == len(o.rows)-1) {
-				mc = rgb(o.theme.Rule)
-			}
-			drawFace(canvas, mark, o.control(i, c).TranslateXY(4, 6), 13, mc, false, o.theme.UIFont)
-		}
+		o.drawRemove(canvas, o.control(i), muted)
 		y += organiserRow
 	}
 	if o.drop >= 0 && o.drop <= len(o.rows) {
@@ -240,12 +230,21 @@ func (o *Organiser) drawGrip(canvas widget.Canvas, r geometry.Rect) {
 	}
 }
 
-// control is the hit box of row i's up (0), down (1), or remove (2) control.
-func (o *Organiser) control(i, which int) geometry.Rect {
+// control is the hit box of row i's remove control.
+func (o *Organiser) control(i int) geometry.Rect {
 	b := o.Bounds()
 	y := b.Min.Y + organiserTop - o.scroll + float32(i)*organiserRow
-	x := b.Max.X - organiserPad - orderW*3 + float32(which)*orderW
+	x := b.Max.X - organiserPad - orderW
 	return geometry.NewRect(x, y, orderW, organiserRow)
+}
+
+// drawRemove draws the remove cross as two lines on the row's centre line,
+// so it sits level with the file name rather than on a glyph baseline.
+func (o *Organiser) drawRemove(canvas widget.Canvas, r geometry.Rect, col widget.Color) {
+	c := r.Center()
+	const half = float32(3.5)
+	canvas.DrawLine(geometry.Pt(c.X-half, c.Y-half), geometry.Pt(c.X+half, c.Y+half), col, 1.4)
+	canvas.DrawLine(geometry.Pt(c.X-half, c.Y+half), geometry.Pt(c.X+half, c.Y-half), col, 1.4)
 }
 
 func (o *Organiser) rowAt(p geometry.Point) int {
@@ -342,19 +341,9 @@ func (o *Organiser) Event(ctx widget.Context, e event.Event) bool {
 	if i < 0 {
 		return true
 	}
-	for c := 0; c < 3; c++ {
-		if !o.control(i, c).Contains(p) {
-			continue
-		}
-		switch {
-		case c == 2:
-			if o.onRemove != nil {
-				o.onRemove(i)
-			}
-		case c == 0 && i > 0, c == 1 && i < len(o.rows)-1:
-			if o.onStep != nil {
-				o.onStep(i, 2*c-1)
-			}
+	if o.control(i).Contains(p) {
+		if o.onRemove != nil {
+			o.onRemove(i)
 		}
 		return true
 	}

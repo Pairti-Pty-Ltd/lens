@@ -164,7 +164,7 @@ func (s *Sidebar) Draw(_ widget.Context, canvas widget.Canvas) {
 				icon.Draw(canvas, iconReport, box.TranslateXY(16, 0), rgb(s.theme.Accent))
 				x += 34
 			} else if it.Report == ReportNew {
-				icon.Draw(canvas, icon.Add, box.TranslateXY(16, 0), muted)
+				icon.Draw(canvas, iconNewReport, box.TranslateXY(16, 0), muted)
 				color = muted
 				x += 34
 			} else if it.Dir {

@@ -98,21 +98,24 @@ var (
 		icon.Move(14, 3), icon.Line(14, 7), icon.Line(18, 7),
 		icon.Move(10, 14), icon.Line(15, 14),
 	)
-	// iconReportFolder is the virtual Reports folder at the top of a project:
-	// a folder holding two lines of a list, so it reads apart from a disk folder.
-	iconReportFolder = stroke("report-folder",
-		icon.Move(3, 6), icon.Line(10, 6), icon.Line(12, 9), icon.Line(21, 9), icon.Line(21, 20), icon.Line(3, 20), icon.ClosePath(),
-		icon.Move(7, 13), icon.Line(17, 13),
-		icon.Move(7, 16), icon.Line(13, 16),
-	)
-	// iconReport is one report: a bound booklet with a spine and two lines,
-	// unlike the folded corner of a note.
-	iconReport = stroke("report",
-		icon.Move(6, 3), icon.Line(18, 3), icon.Line(18, 21), icon.Line(6, 21), icon.ClosePath(),
-		icon.Move(9, 3), icon.Line(9, 21),
-		icon.Move(12, 8), icon.Line(15, 8),
-		icon.Move(12, 12), icon.Line(15, 12),
-	)
+	// iconReportFolder is the virtual Reports folder at the top of a project.
+	// It is filled like icon.FolderClosed, so it reads at tree size, with two
+	// list bars cut out of it so it reads apart from a disk folder.
+	iconReportFolder = icon.FromSVG("report-folder", 16,
+		"M1,14 L15,14 L15,4 L8,4 L6.5,2 L1,2 Z "+
+			"M4,7 L12,7 L12,8.4 L4,8.4 Z "+
+			"M4,10 L9.5,10 L9.5,11.4 L4,11.4 Z")
+	// iconReport is one report: a filled booklet with a spine and two text
+	// lines cut out, unlike the folded corner of a note.
+	iconReport = icon.FromSVG("report", 16,
+		"M3,1 L13,1 L13,15 L3,15 Z "+
+			"M5,1 L6.2,1 L6.2,15 L5,15 Z "+
+			"M7.8,4.5 L11,4.5 L11,5.9 L7.8,5.9 Z "+
+			"M7.8,7.5 L11,7.5 L11,8.9 L7.8,8.9 Z")
+	// iconNewReport is the New report row: a filled plus at tree weight.
+	iconNewReport = icon.FromSVG("new-report", 16,
+		"M7.25,3 L8.75,3 L8.75,7.25 L13,7.25 L13,8.75 L8.75,8.75 "+
+			"L8.75,13 L7.25,13 L7.25,8.75 L3,8.75 L3,7.25 L7.25,7.25 Z")
 )
 
 // ReportFolderIcon is the Reports folder icon in the file tree.

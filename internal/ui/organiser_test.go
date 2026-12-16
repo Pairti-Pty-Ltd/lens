@@ -72,25 +72,30 @@ func TestOrganiserRowDragMovesToTheRowUnderThePointer(t *testing.T) {
 	}
 }
 
-func TestOrganiserArrowsAndRemove(t *testing.T) {
+func TestOrganiserRemoveSitsOnTheRowCentre(t *testing.T) {
 	o := placedOrganiser()
-	stepped, dir, removed := -1, 0, -1
-	o.OnStep(func(i, d int) { stepped, dir = i, d })
+	removed := -1
 	o.OnRemove(func(i int) { removed = i })
-	up := o.control(1, 0)
-	o.Event(nil, mouse(event.MousePress, up.Center()))
-	if stepped != 1 || dir != -1 {
-		t.Fatalf("up %d %d", stepped, dir)
-	}
-	down := o.control(1, 1)
-	o.Event(nil, mouse(event.MousePress, down.Center()))
-	if stepped != 1 || dir != 1 {
-		t.Fatalf("down %d %d", stepped, dir)
-	}
-	x := o.control(2, 2)
+	x := o.control(2)
 	o.Event(nil, mouse(event.MousePress, x.Center()))
 	if removed != 2 {
 		t.Fatalf("removed %d", removed)
+	}
+	// The cross is drawn about the row's vertical centre, not a text baseline.
+	row := o.control(1)
+	var ys []float32
+	for _, l := range uitest.DrawWidget(o).Lines {
+		if row.Contains(l.From) && row.Contains(l.To) {
+			ys = append(ys, (l.From.Y+l.To.Y)/2)
+		}
+	}
+	if len(ys) != 2 {
+		t.Fatalf("cross lines %v", ys)
+	}
+	for _, y := range ys {
+		if d := y - row.Center().Y; d > 0.5 || d < -0.5 {
+			t.Fatalf("cross centre %v, row centre %v", y, row.Center().Y)
+		}
 	}
 }
 

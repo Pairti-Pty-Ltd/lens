@@ -23,12 +23,6 @@ func (s *shell) organiserColumn(reading widget.Widget) widget.Widget {
 			s.reportChanged(s.book.Open)
 		}
 	})
-	s.organiser.OnStep(func(i, dir int) {
-		if rep, ok := s.book.Current(); ok && i >= 0 && i < len(rep.Files) {
-			s.book.Move(rep.ID, rep.Files[i], dir)
-			s.reportChanged(rep.ID)
-		}
-	})
 	s.organiser.OnRemove(func(i int) {
 		if rep, ok := s.book.Current(); ok && i >= 0 && i < len(rep.Files) {
 			s.book.RemoveFile(rep.ID, rep.Files[i])

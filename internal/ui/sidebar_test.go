@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/gogpu/ui/icon"
 	"runtime"
 	"strings"
 	"testing"
@@ -246,8 +247,15 @@ func TestReportRowsDrawTheirOwnIcons(t *testing.T) {
 	report := iconLines(Item{Depth: 2, Label: "Office Admin", Path: "report:/p#report-1", Report: ReportRow})
 	note := iconLines(Item{Depth: 2, Label: "index", Path: "/p/index.md"})
 	count := func(d []string) string { return strings.Join(d, " ") }
-	if len(folder) != 8 || len(report) != 7 { // the strokes of iconReportFolder and iconReport
+	if len(folder) == 0 || len(report) == 0 {
 		t.Fatalf("folder %d strokes, report %d strokes", len(folder), len(report))
+	}
+	// Thin stroked icons vanish at tree size. Draw these filled, like the
+	// tree's folder and Markdown icons.
+	for _, ic := range []icon.IconData{ReportFolderIcon(), ReportIcon(), iconNewReport} {
+		if ic.SVGData == "" {
+			t.Fatalf("%s is not a filled icon", ic.Name)
+		}
 	}
 	if count(report) == count(note) || count(folder) == count(report) {
 		t.Fatal("report icons look like a note or each other")
