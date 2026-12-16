@@ -40,6 +40,8 @@ A large Mermaid diagram then took the heap from that range to 1,184 MB, and the 
 
 Relaunched at 12:46 without that diagram (pid 79369), the app was 353 MB physical footprint and 274 MB RSS. The Go heap was 119 MB. Unmapped graphics stayed at 8 MB. The window held two frames, 111 MB, and the GPU driver held 78 MB. The cache was unchanged: 19,267 notes and no write-ahead log. The in-memory index process, with no window, was 1,304 MB.
 
+That same process then opened the diagram again. It had started before the raster cap was on disk, so it still built the full image. The footprint peaked at 1,665 MB and settled at 724 MB. Dirty heap was 330 MB, with another 616 MB reclaimable, and RSS was 1,131 MB. A third window frame came back, 166 MB. Text, scrolling, and the diagram still looked right at one sample. The next launch is the one that keeps the stored raster to the 4096 by 4800 cap, about 75 MB.
+
 ## Text drawing (lens-89e.6)
 
 Shaping no longer reparses OpenType GPOS/GSUB Coverage and ClassDef on every `Shape`. Those tables are parsed once when the font cache is built (`otLookup.ready`).

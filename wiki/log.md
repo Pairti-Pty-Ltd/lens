@@ -221,3 +221,63 @@ New: idle-index.md
 
 ## [2026-12-15T04:39:42.983521+00:00] scan
 New: feature-proposals/report-builder.md
+
+## [2026-12-15T22:22:34.986959+00:00] scan
+New: feature-proposals/disk-search-index.md
+
+## [2026-12-15T22:53:42.932191+00:00] scan
+New: website-release.md
+
+## [2026-12-15T23:03:04.522052+00:00] scan
+Changed: website-release.md
+
+## [2026-12-15T23:08:22.903743+00:00] scan
+Changed: website-release.md
+
+## [2026-12-15T23:13:42.300342+00:00] scan
+New: release-note.md
+
+## [2026-12-15T23:58:33.125902+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:03:49.643039+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:09:45.103507+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:15:04.904024+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:25:31.950746+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:36:41.172085+00:00] scan
+Changed: release-note.md
+
+## [2026-12-16T00:41:58.787270+00:00] scan
+Changed: release-note.md
+
+## [2026-12-16T00:50:33.672584+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T00:55:49.302125+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T01:37:12.804098+00:00] scan
+Changed: release-note.md
+
+## [2026-12-16T01:42:28.389670+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T01:53:09.771160+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T01:58:25.298655+00:00] scan
+Changed: release-note.md, website-release.md
+
+## [2026-12-16T02:10:09.536283+00:00] scan
+Changed: website-release.md
+
+## [2026-12-16T02:15:28.816591+00:00] scan
+Changed: release-note.md
