@@ -5,6 +5,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+# Every picture and recording has its smaller copies, made from the current file.
+./scripts/website-images --check
+
 python3 - <<'PY'
 import json
 import re
@@ -36,6 +39,7 @@ preview = Path("scripts/preview").read_text()
 for name, text in (("publish", publish), ("rollback", rollback)):
     assert "need_tty" in text and "ask " in text and "stage_commit" in text and " live)" in text, name
     assert "deploy_live" in text and "published-" in text or "new_tag" in text, name
+assert "website-images" in publish and "website-images" in preview
 assert "ask PUBLISH" in publish and "merge-base --is-ancestor HEAD origin/main" in publish
 assert '"$channel" == "live"' in preview and "stage_tree preview" in preview and "deploy_channel" in preview
 assert "--expires 30d" in lib and "hosting:channel:deploy" in lib

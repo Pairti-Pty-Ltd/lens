@@ -12,6 +12,7 @@ if [[ ! "$channel" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || [[ "$channel" == "live" ]]
   exit 1
 fi
 need_firebase
+"$root/scripts/website-images"
 
 dir="$(stage_tree preview)"
 trap 'rm -rf "$dir"' EXIT

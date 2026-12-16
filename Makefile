@@ -38,7 +38,7 @@ help:
 	@printf '  %-16s %s\n' website-publish 'check, Lighthouse on a release preview, then live (type PUBLISH)'
 	@printf '  %-16s %s\n' website-rollback 'release an earlier published-* tag live (type YES)'
 	@printf '  %-16s %s\n' website-lighthouse 'run the Lighthouse budgets on the live site, or URL=<preview>'
-	@printf '  %-16s %s\n' website-images 'make the smaller WebP pictures and phone-size recordings in web/media/'
+	@printf '  %-16s %s\n' website-images 'remake stale picture copies (preview and publish do this too)'
 	@printf '  %-16s %s\n' website-indexnow 'tell IndexNow search engines the live site changed'
 	@printf '  %-16s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
 	@printf '  %-16s %s\n' clean 'remove $(BUILD)/'

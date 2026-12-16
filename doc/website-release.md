@@ -40,7 +40,7 @@ Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which us
 
 - Each still has WebP copies at 720, 1440 and 2160 px (`media/<name>-<width>.webp`) in a `<picture>` with `sizes`, and the JPEG as the fallback. The hero is fetched first (`fetchpriority="high"`); the rest are lazy.
 - Each recording has a 1360 px copy (`media/<name>-1360.mp4`) for screens up to 48rem. Recordings do not autoplay. `web/motion.js` loads and plays one when it comes near the screen and pauses it when it leaves; until then its still shows. Without the script, or with reduced motion, the stills stay.
-- `make website-images` (`scripts/website-images`, needs `cwebp` and `ffmpeg`) remakes the copies after a picture or recording changes.
+- `scripts/website-images` (needs `cwebp` and `ffmpeg`) makes the copies. `scripts/website-images.lock` records the SHA-256 of each source they were made from, so only a new or changed picture or recording is remade. `make website-preview` and `make website-publish` run it first; if publish makes new copies it stops and asks for them to be committed, so what goes live is always in Git. `scripts/check-hosting.sh` fails if a copy is missing or stale. `make website-images` runs it on its own.
 - At deploy, `scripts/hosting_hash.py` renames the fonts, media, `site.css`, `nav.js` and `motion.js` in the staged copy to `<name>.<10 hex>.<ext>` and rewrites every reference. `firebase.json` caches those names for a year as immutable. `og.jpg` and `mark.svg` keep their names because other sites link to them.
 - The two Inter files are preloaded.
 - On screens 90rem and wider the content keeps 10rem clear on both sides, so the spine never sits over a picture.

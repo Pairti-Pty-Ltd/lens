@@ -1,27 +1,67 @@
 #!/usr/bin/env bash
-# Make the smaller copies of the site's pictures and recordings in web/media/.
+# Make the smaller copies of the site's pictures and recordings in web/media/:
 #   media/<name>-<width>.webp  for each JPEG still, at 720, 1440 and 2160 px
 #   media/<name>-1360.mp4      for each recording, for screens up to 48rem
-# Run it after replacing a picture or recording. Needs cwebp and ffmpeg.
+# scripts/website-images.lock records the SHA-256 of each source the copies
+# were made from, so a changed or new source is remade and the rest are kept.
+# scripts/preview and scripts/publish run this first. Needs cwebp and ffmpeg.
+# Usage: scripts/website-images [--check]   --check only reports what is stale.
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)/web/media"
+root="$(git rev-parse --show-toplevel)"
+lock="$root/scripts/website-images.lock"
+cd "$root/web/media"
+check=no; [[ "${1:-}" == --check ]] && check=yes
 
-for jpg in *.jpg; do
-  name="${jpg%.jpg}"
-  [[ "$name" == og ]] && continue
-  full=$(sips -g pixelWidth "$jpg" | awk '/pixelWidth/ {print $2}')
+sources=()
+for f in *.jpg *.mp4; do
+  [[ "$f" == og.jpg || "$f" =~ -[0-9]+\.(jpg|mp4)$ ]] || sources+=("$f")
+done
+
+copies() { # the copies one source should have
+  local f="$1" name="${1%.*}"
+  if [[ "$f" == *.mp4 ]]; then echo "$name-1360.mp4"; return; fi
+  local full w
+  full=$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')
   for w in 720 1440 2160; do
-    (( w < full )) || w=$full
-    out="$name-$w.webp"
-    [[ "$out" -nt "$jpg" ]] || cwebp -quiet -q 80 -m 6 -resize "$w" 0 "$jpg" -o "$out"
-    (( w < full )) || break
+    if (( w < full )); then echo "$name-$w.webp"; else echo "$name-$full.webp"; break; fi
   done
+}
+
+make_copy() { # source copy
+  local f="$1" out="$2" w
+  if [[ "$f" == *.mp4 ]]; then
+    ffmpeg -loglevel error -y -i "$f" -vf "scale=1360:-2:flags=lanczos,format=yuv420p" \
+      -c:v libx264 -profile:v high -crf 24 -preset slow -an -movflags +faststart "$out"
+  else
+    w="${out##*-}"; w="${w%.webp}"
+    cwebp -quiet -q 80 -m 6 -resize "$w" 0 "$f" -o "$out"
+  fi
+}
+
+new_lock=""
+stale=()
+for f in "${sources[@]}"; do
+  sum="$(shasum -a 256 "$f" | cut -c1-64)"
+  new_lock+="$sum  $f"$'\n'
+  fresh=yes
+  grep -qxF "$sum  $f" "$lock" 2>/dev/null || fresh=no
+  for out in $(copies "$f"); do
+    [[ -f "$out" ]] || fresh=no
+  done
+  if [[ "$fresh" == no ]]; then
+    stale+=("$f")
+    if [[ "$check" == no ]]; then
+      for out in $(copies "$f"); do make_copy "$f" "$out"; done
+      echo "Made the copies of media/$f"
+    fi
+  fi
 done
 
-for mp4 in *.mp4; do
-  name="${mp4%.mp4}"
-  [[ "$name" == *-1360 ]] && continue
-  out="$name-1360.mp4"
-  [[ "$out" -nt "$mp4" ]] || ffmpeg -loglevel error -y -i "$mp4" -vf "scale=1360:-2:flags=lanczos,format=yuv420p" \
-    -c:v libx264 -profile:v high -crf 24 -preset slow -an -movflags +faststart "$out"
-done
+if [[ "$check" == yes ]]; then
+  if (( ${#stale[@]} )); then
+    echo "Out of date in web/media: ${stale[*]}. Run make website-images." >&2
+    exit 1
+  fi
+  exit 0
+fi
+printf '%s' "$new_lock" > "$lock"

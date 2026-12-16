@@ -7,9 +7,11 @@ source "$(dirname "$0")/hosting-lib.sh"
 
 need_tty
 need_firebase
+"$root/scripts/website-images"
 
-if ! git diff --quiet HEAD -- web firebase.json || [[ -n "$(git ls-files --others --exclude-standard web)" ]]; then
-  echo "web/ or firebase.json has uncommitted changes. Commit and push them first." >&2
+if ! git diff --quiet HEAD -- web firebase.json scripts/website-images.lock ||
+  [[ -n "$(git ls-files --others --exclude-standard web scripts/website-images.lock)" ]]; then
+  echo "web/ has uncommitted changes, or new picture copies were just made. Commit and push them first." >&2
   exit 1
 fi
 git fetch -q origin main
