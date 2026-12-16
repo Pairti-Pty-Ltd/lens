@@ -37,7 +37,15 @@ for name, text in (("publish", publish), ("rollback", rollback)):
     assert "need_tty" in text and "ask " in text and "stage_commit" in text and " live)" in text, name
     assert "deploy_live" in text and "published-" in text or "new_tag" in text, name
 assert "ask PUBLISH" in publish and "merge-base --is-ancestor HEAD origin/main" in publish
-assert '"$channel" == "live"' in preview and "stage_tree preview" in preview and "--expires 30d" in preview
+assert '"$channel" == "live"' in preview and "stage_tree preview" in preview and "deploy_channel" in preview
+assert "--expires 30d" in lib and "hosting:channel:deploy" in lib
+# Lighthouse gates both: a preview reports, and publish stops before PUBLISH if a budget is missed.
+assert 'scripts/lighthouse" "$url/" preview' in preview
+gate = publish.index('scripts/lighthouse" "$url/" preview')
+assert gate < publish.index("ask PUBLISH") < publish.index('deploy_live "$dir"')
+assert 'stage_commit "$commit" live' in publish and 'stage_commit "$commit" preview' in publish
+budget = Path("scripts/lighthouse_budget.py").read_text()
+assert '"accessibility": 100, "best-practices": 100, "seo": 100' in budget
 assert "deploy_live" not in preview and "firebase deploy" not in preview
 
 page = Path("web/index.html").read_text()

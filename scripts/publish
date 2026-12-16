@@ -20,11 +20,23 @@ fi
 
 commit="$(git rev-parse HEAD)"
 git log -1 --format='Publishing %h %s' "$commit"
-ask PUBLISH "Type PUBLISH to release it to https://lens.pairti.com.au: "
+"$root/scripts/check-hosting.sh"
 
-tag="$(new_tag)"
+# The exact files that will go live, first on the release preview channel,
+# where Lighthouse must meet the budgets before anything is released.
 dir="$(stage_commit "$commit" live)"
 trap 'rm -rf "$dir"' EXIT
+check="$(stage_commit "$commit" preview)"
+trap 'rm -rf "$dir" "$check"' EXIT
+url="$(deploy_channel "$check" release)"
+echo "Release check: $url"
+if ! "$root/scripts/lighthouse" "$url/" preview; then
+  echo "Not published: the release check is over a Lighthouse budget." >&2
+  exit 1
+fi
+
+ask PUBLISH "Type PUBLISH to release it to https://lens.pairti.com.au: "
+tag="$(new_tag)"
 deploy_live "$dir" "$tag"
 
 git tag -a "$tag" "$commit" -m "Published tag ${tag}"
@@ -34,3 +46,4 @@ if ! git push origin "refs/tags/${tag}"; then
 fi
 echo "Published ${tag} to https://lens.pairti.com.au"
 "$root/scripts/indexnow" || echo "Run scripts/indexnow again once the site serves the key." >&2
+"$root/scripts/lighthouse" https://lens.pairti.com.au/ live || echo "The live page is over a Lighthouse budget. See build/lighthouse/." >&2

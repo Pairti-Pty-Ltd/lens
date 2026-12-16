@@ -62,3 +62,10 @@ deploy_live() {
 new_tag() {
   echo "published-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M%S)"
 }
+
+# deploy_channel DIR CHANNEL: upload a staged folder to a 30-day preview
+# channel and print its URL.
+deploy_channel() {
+  (cd "$1" && firebase hosting:channel:deploy "$2" --only "$SITE" --project "$PROJECT" --expires 30d --non-interactive --json) |
+    python3 -c 'import json, sys; r = json.load(sys.stdin); assert r["status"] == "success", r; print(r["result"]["'"$SITE"'"]["url"])'
+}

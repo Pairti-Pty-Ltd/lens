@@ -34,9 +34,10 @@ help:
 	@printf '  %-16s %s\n' wasm-serve 'serve the Git library on localhost:8081 (LIBRARY defaults to this checkout)'
 	@printf '  %-16s %s\n' website 'check the site in web/ (scripts/check-hosting.sh)'
 	@printf '  %-16s %s\n' website-serve 'check, then serve web/ on localhost:8090'
-	@printf '  %-16s %s\n' website-preview 'check, then upload a noindex preview: CHANNEL=<name>'
-	@printf '  %-16s %s\n' website-publish 'check, then release web/ live (type PUBLISH)'
+	@printf '  %-16s %s\n' website-preview 'check, upload a noindex preview, run Lighthouse: CHANNEL=<name>'
+	@printf '  %-16s %s\n' website-publish 'check, Lighthouse on a release preview, then live (type PUBLISH)'
 	@printf '  %-16s %s\n' website-rollback 'release an earlier published-* tag live (type YES)'
+	@printf '  %-16s %s\n' website-lighthouse 'run the Lighthouse budgets on the live site, or URL=<preview>'
 	@printf '  %-16s %s\n' website-images 'make the smaller WebP pictures and phone-size recordings in web/media/'
 	@printf '  %-16s %s\n' website-indexnow 'tell IndexNow search engines the live site changed'
 	@printf '  %-16s %s\n' app 'build $(APP_NAME).app, sign it, and install it for Spotlight'
@@ -101,7 +102,7 @@ wasm-serve: wasm
 
 # The website is static files in web/. "Building" it is the hosting check.
 # Deploys use your own `firebase login`; nothing on GitHub can deploy it.
-.PHONY: website website-serve website-preview website-publish website-rollback website-indexnow website-images
+.PHONY: website website-serve website-preview website-publish website-rollback website-indexnow website-images website-lighthouse
 website:
 	./scripts/check-hosting.sh
 
@@ -123,6 +124,9 @@ website-indexnow:
 
 website-images:
 	./scripts/website-images
+
+website-lighthouse:
+	./scripts/lighthouse $(or $(URL),https://lens.pairti.com.au/) $(if $(URL),preview,live)
 
 $(ICON_ICNS): $(ICON_PNG)
 	@mkdir -p $(ICONSET)

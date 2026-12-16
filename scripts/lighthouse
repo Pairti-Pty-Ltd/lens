@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run Lighthouse on a deployed page, on a phone and a desktop, and fail if it
+# is below the site's budgets. Reports go to build/lighthouse/.
+# Usage: scripts/lighthouse URL preview|live
+#   preview: a Hosting preview is noindex on purpose, so only that SEO audit is skipped.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+url="${1:-}"; mode="${2:-}"
+if [[ -z "$url" || ! "$mode" =~ ^(preview|live)$ ]]; then
+  echo "usage: scripts/lighthouse URL preview|live" >&2
+  exit 1
+fi
+if ! command -v npx > /dev/null; then
+  echo "npx is not on PATH. Install Node.js to run Lighthouse." >&2
+  exit 1
+fi
+
+out=build/lighthouse
+mkdir -p "$out"
+for form in mobile desktop; do
+  preset=(); [[ "$form" == desktop ]] && preset=(--preset=desktop)
+  # Performance moves a few points between runs; take the best of three.
+  passed=no
+  for try in 1 2 3; do
+    npx -y lighthouse@12.8.2 "$url" "${preset[@]}" --quiet --chrome-flags="--headless=new" \
+      --output=json --output=html --output-path="$out/$mode-$form-$try" > /dev/null 2>&1 || true
+    if python3 "$(dirname "$0")/lighthouse_budget.py" "$out/$mode-$form-$try.report.json" "$form" "$mode" --quiet; then
+      passed=yes
+      break
+    fi
+  done
+  if [[ "$passed" == no ]]; then
+    python3 "$(dirname "$0")/lighthouse_budget.py" "$out/$mode-$form-3.report.json" "$form" "$mode" || true
+    echo "Lighthouse report: $out/$mode-$form-3.report.html" >&2
+    exit 1
+  fi
+done

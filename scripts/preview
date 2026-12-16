@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Upload the working tree's web/ to a 30-day noindex preview channel:
-# https://pairti-lens--<channel>-<hash>.web.app. It never touches the live site.
+# https://pairti-lens--<channel>-<hash>.web.app, then run the Lighthouse budgets on it.
+# It never touches the live site.
 # Usage: scripts/preview <channel>
 set -euo pipefail
 source "$(dirname "$0")/hosting-lib.sh"
@@ -15,4 +16,6 @@ need_firebase
 dir="$(stage_tree preview)"
 trap 'rm -rf "$dir"' EXIT
 grep -q '<meta name="robots" content="noindex">' "$dir/web/index.html"
-(cd "$dir" && firebase hosting:channel:deploy "$channel" --only "$SITE" --project "$PROJECT" --expires 30d --non-interactive)
+url="$(deploy_channel "$dir" "$channel")"
+echo "Preview: $url"
+"$root/scripts/lighthouse" "$url/" preview

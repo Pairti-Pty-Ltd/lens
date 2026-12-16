@@ -45,6 +45,27 @@ Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which us
 - The two Inter files are preloaded.
 - On screens 90rem and wider the content keeps 10rem clear on both sides, so the spine never sits over a picture.
 
+## Lighthouse
+
+`scripts/lighthouse URL preview|live` runs Lighthouse 12.8.2 on a phone and a desktop profile and fails if the page misses a budget in `scripts/lighthouse_budget.py`. Performance moves a few points between runs, so each profile gets up to three tries. Reports are written to `build/lighthouse/`.
+
+| | Phone | Desktop |
+| --- | --- | --- |
+| Performance | ≥ 90 | ≥ 95 |
+| Accessibility, Best practices, SEO | 100 | 100 |
+| Largest Contentful Paint | ≤ 2.5 s | ≤ 1.2 s |
+| Total Blocking Time | ≤ 200 ms | ≤ 100 ms |
+| Layout shift | ≤ 0.1 | ≤ 0.1 |
+| Page weight on load | ≤ 1.5 MB | ≤ 1.5 MB |
+
+A preview is `noindex` on purpose, so on a preview the "page is blocked from indexing" audit is skipped and every other SEO audit must still pass.
+
+- `make website-preview` runs the budgets on the preview it uploaded.
+- `make website-publish` uploads the exact commit to the `release` preview channel and runs the budgets there before it asks for `PUBLISH`. If a budget is missed, nothing is released. After the live release it runs them once more on https://lens.pairti.com.au/ and reports.
+- `make website-lighthouse` runs them on the live site, or on `URL=<preview>`.
+
+Raise a budget when the page gets better. Do not lower one to make a release pass.
+
 ## Search
 
 The canonical address is https://lens.pairti.com.au/. `pairti-lens.web.app` serves the same files and its page names the custom domain as canonical.
@@ -61,12 +82,12 @@ The site is deployed from a Mac by a person signed in with `firebase login`, usi
 
 Anyone who can deploy to `pairti-com-au` Hosting with their own Google account can publish. Today that is the project's owners in Google Cloud IAM.
 
-Each script has a make target that runs the hosting check first: `make website`, `make website-serve`, `make website-preview CHANNEL=<name>`, `make website-publish`, `make website-rollback`, and `make website-indexnow`.
+Each script has a make target that runs the hosting check first: `make website`, `make website-serve`, `make website-preview CHANNEL=<name>`, `make website-publish`, `make website-rollback`, `make website-indexnow`, `make website-images`, and `make website-lighthouse`.
 
 | Script | What it does |
 | --- | --- |
-| `./scripts/preview <channel>` | Uploads the working tree's `web/` to a 30-day `noindex` preview channel, `https://pairti-lens--<channel>-<hash>.web.app`. It refuses `live`. |
-| `./scripts/publish` | Refuses unless `web/` and `firebase.json` are committed and `HEAD` is on `origin/main`. Reads `PUBLISH` from the terminal, removes `noindex` in a temporary copy of the committed `web/`, runs `firebase deploy --only hosting:pairti-lens`, then pushes a `published-*` tag that records the commit. |
+| `./scripts/preview <channel>` | Uploads the working tree's `web/` to a 30-day `noindex` preview channel, `https://pairti-lens--<channel>-<hash>.web.app`, and runs the Lighthouse budgets on it. It refuses `live`. |
+| `./scripts/publish` | Refuses unless `web/` and `firebase.json` are committed and `HEAD` is on `origin/main`. Runs the hosting check and the Lighthouse budgets on a `release` preview of the commit. Reads `PUBLISH` from the terminal, removes `noindex` in a temporary copy of the committed `web/`, runs `firebase deploy --only hosting:pairti-lens`, then pushes a `published-*` tag that records the commit. |
 | `./scripts/rollback` | Lists the `published-*` tags, reads `YES` from the terminal, deploys the chosen tag's `web/` live, and pushes a new `published-*` tag at that commit. |
 
 `publish` and `rollback` read from the terminal, so a pipe or an agent cannot answer them. The shared steps are in `scripts/hosting-lib.sh`. A preview stays `noindex` and the live site does not.
