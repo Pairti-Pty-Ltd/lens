@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
-# Point a new published-* tag at an older published-* commit.
-# Confirmation is read from the terminal, not from a pipe.
-# This script does not run firebase deploy.
+# Release an older published-* commit to the live site again, from this Mac,
+# and push a new published-* tag that records it.
+# Confirmation is read from the terminal, not from a pipe. Agents do not run this.
 set -euo pipefail
+source "$(dirname "$0")/hosting-lib.sh"
 
-if [[ ! -r /dev/tty ]]; then
-  echo "Refusing to roll back: there is no terminal." >&2
-  exit 1
-fi
-
-cd "$(git rev-parse --show-toplevel)"
+need_tty
+need_firebase
+git fetch -q --tags origin
 
 tags=()
 while IFS= read -r line; do
@@ -26,11 +24,7 @@ for i in "${!tags[@]}"; do
 done
 
 printf '%s' "Number of the version to restore (or press Enter to cancel): "
-if ! IFS= read -r choice < /dev/tty; then
-  echo "Cancelled." >&2
-  exit 1
-fi
-if [[ -z "$choice" ]]; then
+if ! IFS= read -r choice < /dev/tty || [[ -z "$choice" ]]; then
   echo "Cancelled."
   exit 0
 fi
@@ -45,17 +39,16 @@ fi
 
 target="${tags[$((choice - 1))]}"
 commit="$(git rev-parse "${target}^{commit}")"
-printf '%s' "Type YES to tag ${commit} as a new published-* tag: "
-if ! IFS= read -r word < /dev/tty; then
-  echo "Cancelled." >&2
+ask YES "Type YES to release ${target} (${commit:0:7}) to https://$SITE.web.app: "
+
+tag="$(new_tag)"
+dir="$(stage_commit "$commit" live)"
+trap 'rm -rf "$dir"' EXIT
+deploy_live "$dir" "Rollback to ${target}"
+
+git tag -a "$tag" "$commit" -m "Rollback to ${target}"
+if ! git push origin "refs/tags/${tag}"; then
+  echo "Released, but the tag ${tag} was not pushed. Push it with: git push origin refs/tags/${tag}" >&2
   exit 1
 fi
-if [[ "$word" != "YES" ]]; then
-  echo "Cancelled."
-  exit 0
-fi
-
-tag="published-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M%S)"
-git tag -a "$tag" "$commit" -m "Rollback to ${target}"
-git push origin "refs/tags/${tag}"
-echo "Pushed ${tag} at ${commit}."
+echo "Released ${target} as ${tag}."

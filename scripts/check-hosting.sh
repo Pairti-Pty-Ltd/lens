@@ -21,23 +21,24 @@ assert "googletagmanager" not in csp["value"]
 assert "google-analytics" not in csp["value"]
 assert "script-src 'self'" in csp["value"]
 
-preview = Path(".github/workflows/deploy-preview.yml").read_text()
-live = Path(".github/workflows/deploy-live.yml").read_text()
-for name, text in (("preview", preview), ("live", live)):
-    assert "pull_request_target:" not in text, name
-    assert "FIREBASE_SERVICE_ACCOUNT_REGIONAL_FINANCE_SOLUTIONS" not in text, name
-    assert "FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU" in text, name
-    assert "pairti-com-au" in text, name
-assert "channelId: live" not in preview
-assert "channelId: live" in live
-
-assert "pull_request:" in preview
-assert "github.event.pull_request.head.repo.full_name == github.repository" in preview
-assert "expires: 30d" in preview
-assert "branches:" not in live.split("jobs:", 1)[0]
-assert "published-*" in live
-assert 'channel="live"' in live
-assert "Refusing channelId live" in live
+# Deploys run from a Mac with the person's own firebase login. GitHub holds no
+# deploy key and no workflow deploys the site.
+for wf in Path(".github/workflows").glob("*.y*ml"):
+    text = wf.read_text().lower()
+    for banned in ("firebase", "action-hosting-deploy", "hosting:channel"):
+        assert banned not in text, f"{wf}: {banned}"
+lib = Path("scripts/hosting-lib.sh").read_text()
+assert "SITE=pairti-lens" in lib and "PROJECT=pairti-com-au" in lib
+assert 'hosting_robots.py" "$2"' in lib
+publish = Path("scripts/publish").read_text()
+rollback = Path("scripts/rollback").read_text()
+preview = Path("scripts/preview").read_text()
+for name, text in (("publish", publish), ("rollback", rollback)):
+    assert "need_tty" in text and "ask " in text and "stage_commit" in text and " live)" in text, name
+    assert "deploy_live" in text and "published-" in text or "new_tag" in text, name
+assert "ask PUBLISH" in publish and "merge-base --is-ancestor HEAD origin/main" in publish
+assert '"$channel" == "live"' in preview and "stage_tree preview" in preview and "--expires 30d" in preview
+assert "deploy_live" not in preview and "firebase deploy" not in preview
 
 page = Path("web/index.html").read_text()
 css = Path("web/site.css").read_text()

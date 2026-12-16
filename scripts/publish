@@ -1,26 +1,35 @@
 #!/usr/bin/env bash
-# Push a published-* tag. Confirmation is read from the terminal, not from a pipe.
-# The tag runs .github/workflows/deploy-live.yml, which releases channelId live.
-# This script does not run firebase deploy.
+# Release the committed web/ to https://pairti-lens.web.app from this Mac,
+# then push a published-* tag that records the commit.
+# Confirmation is read from the terminal, not from a pipe. Agents do not run this.
 set -euo pipefail
+source "$(dirname "$0")/hosting-lib.sh"
 
-if [[ ! -r /dev/tty ]]; then
-  echo "Refusing to publish: there is no terminal. Type PUBLISH at the prompt." >&2
+need_tty
+need_firebase
+
+if ! git diff --quiet HEAD -- web firebase.json || [[ -n "$(git ls-files --others --exclude-standard web)" ]]; then
+  echo "web/ or firebase.json has uncommitted changes. Commit and push them first." >&2
+  exit 1
+fi
+git fetch -q origin main
+if ! git merge-base --is-ancestor HEAD origin/main; then
+  echo "HEAD is not on origin/main. Push it first, so the tag matches what is published." >&2
   exit 1
 fi
 
-printf '%s' "Type PUBLISH to push a published-* tag: "
-if ! IFS= read -r word < /dev/tty; then
-  echo "Refusing to publish: could not read the terminal." >&2
-  exit 1
-fi
-if [[ "$word" != "PUBLISH" ]]; then
-  echo "Not published." >&2
-  exit 1
-fi
+commit="$(git rev-parse HEAD)"
+git log -1 --format='Publishing %h %s' "$commit"
+ask PUBLISH "Type PUBLISH to release it to https://$SITE.web.app: "
 
-cd "$(git rev-parse --show-toplevel)"
-tag="published-$(TZ=Australia/Sydney date +%Y-%m-%d-%H%M%S)"
-git tag -a "$tag" -m "Published tag ${tag}"
-git push origin "refs/tags/${tag}"
-echo "Pushed ${tag}. The hosting workflow releases it to the live channel."
+tag="$(new_tag)"
+dir="$(stage_commit "$commit" live)"
+trap 'rm -rf "$dir"' EXIT
+deploy_live "$dir" "$tag"
+
+git tag -a "$tag" "$commit" -m "Published tag ${tag}"
+if ! git push origin "refs/tags/${tag}"; then
+  echo "Published, but the tag ${tag} was not pushed. Push it with: git push origin refs/tags/${tag}" >&2
+  exit 1
+fi
+echo "Published ${tag} to https://$SITE.web.app"

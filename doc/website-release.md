@@ -1,6 +1,6 @@
 # Lens website release
 
-The public page is a draft in `web/`. It is not on Firebase. The Hosting site `pairti-lens` in project `pairti-com-au` has no live release. The addresses reserved for it are https://pairti-lens.web.app and https://pairti-lens.firebaseapp.com.
+The public page is in `web/`. The Hosting site is `pairti-lens` in project `pairti-com-au`. It has no live release yet. The addresses reserved for it are https://pairti-lens.web.app and https://pairti-lens.firebaseapp.com.
 
 ## What is in the repo
 
@@ -38,26 +38,30 @@ Open http://127.0.0.1:8090. Port 8090 stays clear of `make wasm-serve`, which us
 
 ## Who can publish
 
-A commit to `main`, including app work, does not deploy. The preview workflow runs on `pull_request` for `web/`, `firebase.json`, and the two hosting workflow files. It does not run on `pull_request_target`. A fork pull request fails the job condition `github.event.pull_request.head.repo.full_name == github.repository`, so the Firebase secret is not used. A same-repo pull request uploads a 30-day noindex preview and does not set `channelId` to `live`.
+The site is deployed from a Mac by a person signed in with `firebase login`, using their own Google account. No deploy key is stored in the repo or on GitHub, and no GitHub workflow deploys the site. A commit or tag on GitHub does not deploy anything. `scripts/check-hosting.sh` fails if a workflow mentions Firebase.
 
-The Actions button uploads a preview channel and refuses `channelId` `live`. A `published-*` tag is the live release. The live upload removes `noindex`. A preview stays `noindex`. https://pairti-lens.web.app stays empty until that tag exists.
+Anyone who can deploy to `pairti-com-au` Hosting with their own Google account can publish. Today that is the project's owners in Google Cloud IAM.
 
-`./scripts/publish` reads the word `PUBLISH` from the terminal and then pushes a `published-*` tag. A pipe cannot answer it. `./scripts/rollback` reads `YES` from the terminal and pushes a new `published-*` tag at an older published commit. Neither script runs `firebase deploy`.
+| Script | What it does |
+| --- | --- |
+| `./scripts/preview <channel>` | Uploads the working tree's `web/` to a 30-day `noindex` preview channel, `https://pairti-lens--<channel>-<hash>.web.app`. It refuses `live`. |
+| `./scripts/publish` | Refuses unless `web/` and `firebase.json` are committed and `HEAD` is on `origin/main`. Reads `PUBLISH` from the terminal, removes `noindex` in a temporary copy of the committed `web/`, runs `firebase deploy --only hosting:pairti-lens`, then pushes a `published-*` tag that records the commit. |
+| `./scripts/rollback` | Lists the `published-*` tags, reads `YES` from the terminal, deploys the chosen tag's `web/` live, and pushes a new `published-*` tag at that commit. |
 
-## The key
+`publish` and `rollback` read from the terminal, so a pipe or an agent cannot answer them. The shared steps are in `scripts/hosting-lib.sh`. A preview stays `noindex` and the live site does not.
 
-The GitHub Actions secret is `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`. It is a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com`, which has `roles/firebasehosting.admin` on project `pairti-com-au`. That role can replace every Hosting site in the project, not only `pairti-lens`. It is not `FIREBASE_SERVICE_ACCOUNT_REGIONAL_FINANCE_SOLUTIONS`. The key is not in the repo.
+Agents do not run `scripts/publish` or `scripts/rollback`, do not run `firebase deploy`, and do not type `PUBLISH` or `YES`. An agent may run `scripts/preview` when the person asks for a preview.
 
-## Who can tag
+## The tags
 
-Protecting `main` does not restrict tags.
+The `published-*` tags are a record of what went live. They no longer trigger a deploy. The tag ruleset `published-tags` (id 29633971) still allows creating `refs/tags/published-*` only for `grant-traynor` and `grant-pairti`.
 
-The tag ruleset `published-tags` (id 29633971) allows creation of `refs/tags/published-*` only by `grant-traynor` and `grant-pairti`. `David-RegFin` and `DebbieT68` cannot create one.
+Repository ruleset `main` (id 29633089) blocks force-pushes and deleting `main`. It does not require a pull request.
 
-## The main branch
+## The old GitHub key
 
-Repository ruleset `main` (id 29633089) is active. It blocks force-pushes and blocks deleting `main`. It does not require a pull request. Nobody can bypass it, including the admins. Those two rules do not restrict tags.
+The site used to deploy from GitHub Actions with the secret `FIREBASE_SERVICE_ACCOUNT_PAIRTI_COM_AU`, a key for `github-hosting-deploy@pairti-com-au.iam.gserviceaccount.com` with `roles/firebasehosting.admin` on the whole project. The workflows that used it are deleted. Remove the secret from GitHub, and delete the key or the service account in Google Cloud IAM. Deleting the secret alone leaves the key valid.
 
 ## Not done yet
 
-The preview of this page is https://pairti-lens--landing-gloex3ew.web.app (channel `landing`, from commit `f23c070`). It is `noindex`. https://pairti-lens.web.app is still empty. The live release waits for an explicit yes to that preview URL. Then `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
+The preview is https://pairti-lens--landing-gloex3ew.web.app (channel `landing`, uploaded from this Mac at commit `feb6ec9`). It is `noindex`. https://pairti-lens.web.app is still empty. To release it, `grant-traynor` or `grant-pairti` runs `./scripts/publish` in their own terminal and types `PUBLISH`.
