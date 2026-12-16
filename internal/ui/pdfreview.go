@@ -369,6 +369,9 @@ func (p *PDFReview) Event(ctx widget.Context, e event.Event) bool {
 			p.pan = min(edge, max(-edge, p.pan+WheelScroll(v.Delta.X, runtime.GOOS == "darwin")))
 		}
 	case *event.KeyEvent:
+		if !ownsKeyFocus(ctx, p) {
+			return false
+		}
 		if v.IsPress() {
 			switch v.Key {
 			case event.KeyEscape:

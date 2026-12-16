@@ -319,6 +319,10 @@ func (v *ImageView) Event(ctx widget.Context, e event.Event) bool {
 	if !v.Open() {
 		return false
 	}
+	// A picture has no keys. Consuming them blocks the sidebar Search field.
+	if _, ok := e.(*event.KeyEvent); ok {
+		return false
+	}
 	switch m := e.(type) {
 	case *event.WheelEvent:
 		if v.src != nil {

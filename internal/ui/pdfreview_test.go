@@ -4,6 +4,8 @@ import (
 	"image"
 	"testing"
 
+	"github.com/gogpu/ui/core/textfield"
+	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/uitest"
 	"pairti-lense/internal/pdfreview"
@@ -21,6 +23,22 @@ func (c *pdfCanvas) PreparePDFPage(image.Image) func(geometry.Rect) {
 }
 
 type cachedSource struct{ pdfreview.Source }
+
+func TestPDFReviewLeavesKeysUnlessFocused(t *testing.T) {
+	p := NewPDFReview(nil)
+	p.src = cachedSource{}
+	ctx := uitest.NewMockContext()
+	ctx.RequestFocus(textfield.New())
+	p.SetFocused(true)
+	key := event.NewKeyEvent(event.KeyPress, event.KeyBackspace, 0, 0)
+	if p.Event(ctx, key) {
+		t.Fatal("review consumed a key while Search was focused")
+	}
+	ctx.RequestFocus(p)
+	if !p.Event(ctx, event.NewKeyEvent(event.KeyPress, event.KeyPageDown, 0, 0)) {
+		t.Fatal("focused review dropped Page Down")
+	}
+}
 
 func TestPDFReviewScrollReusesPreparedPage(t *testing.T) {
 	p := NewPDFReview(nil)

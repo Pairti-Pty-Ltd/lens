@@ -169,6 +169,14 @@ func TestImageViewDrawsCentredThenScrolls(t *testing.T) {
 	}
 }
 
+func TestImageViewLeavesKeysForSearch(t *testing.T) {
+	v := loaded(t, 40, 20, geometry.NewRect(0, 0, 200, 100))
+	v.SetFocused(true)
+	if v.Event(nil, event.NewKeyEvent(event.KeyPress, event.KeyBackspace, 0, 0)) {
+		t.Fatal("picture consumed a key")
+	}
+}
+
 func TestImageViewShowsAFailure(t *testing.T) {
 	v := NewImageView(nil)
 	v.Show(func(context.Context) (image.Image, error) { return nil, errImageTooLarge }, theme.Pairti())

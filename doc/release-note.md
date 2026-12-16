@@ -50,3 +50,7 @@ Stencil-then-cover buffers grow and are rewritten in place (`f6c63e3`), also in 
 The same pin moves wgpu to v0.35.11 and gpucontext to v0.32.3. The menu bridge forwards `gpucontext.KeyEvent`.
 
 `cf06c61` also adds tests for rejected GPOS/GSUB tables, a glyph run that changes atlas page, and the draw split that follows. `51c83b6` changes how those fixtures are allocated, so that `makezero` and `prealloc` accept them. On a 32-bit target, `int(extOffset)` wraps negative when the offset is at least 2^31 and the slice panics. On amd64 and arm64 the old comparison already rejected that offset. Upstream CI for the fork still waits on a maintainer to approve the workflow.
+
+## Sidebar search
+
+Opening a picture or a PDF from the filtered tree left the query in Search and sent the next keys to that pane. Backspace could not clear the query. A picture (PNG, JPEG, GIF, WebP, or SVG) no longer takes keys. A PDF takes Page Up, Page Down, and Escape only while that review has the keyboard. Opening the file still leaves the query in place. A Markdown note already returned the keyboard to Search on a click in the field.
