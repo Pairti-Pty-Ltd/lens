@@ -4,6 +4,16 @@ Draft for the next Lens release. Written 2026-12-16. Nothing here is a tagged bu
 
 The search index below is in this tree. The text-drawing pin is `github.com/Pairti-Pty-Ltd/gg` `cf06c61` (`perf/parse-layout-tables-once`, [gogpu/gg#581](https://github.com/gogpu/gg/pull/581)). That pull request is not merged upstream. `cf06c61` compares an OpenType extension offset as `uint32` before slicing.
 
+## Reports
+
+A report is read as one document. Each project that has reports shows a **Reports** folder at the top of that project in the file tree, with its own icon, and each report has a report icon. Choosing a report opens it as a read-only tab. The centre is the report's notes joined in order, in the formatted reading, and the contents panel is built from the joined headings. **New report** is on the project's right-click menu and at the foot of the Reports folder. Right-click a report to rename, delete, or export it.
+
+While the report tab is the active tab, the organiser sits between the file tree and the reading. It lists the report's notes by file name only, cut near the column width, with a drag grip and a remove cross on each row. It does not repeat headings or text. Drag a note from the file tree onto the organiser to insert it at the blue line; a drop below the last row appends it. The same note is not added twice. Drag a row to reorder it. The reading and contents follow, and the order is saved to the project's `.pairti-reports.json`. Up and Down remain on the right-click menu. The name at the top of the organiser switches to the project's other reports. Another tab hides the organiser, and the report tab brings it back.
+
+A note may come from another project in the library. It is stored as that project's root and the path within it. Notes in the owning project stay relative paths, so an existing `.pairti-reports.json` loads and saves unchanged. A listed file that is missing stays in the organiser, marked missing, and shows as a "Missing" line in the reading until it is removed. PDF and Word export, and the PDF preview, follow the saved order.
+
+The desktop side pane is Files and History. The Reports tab and its project menu are gone from the desktop; the Reports menu in the menu bar follows the open report or the focused note's project. Report tabs are not restored with the session. The browser workspace keeps its Reports tab.
+
 ## Search
 
 Desktop search keeps one SQLite file per open project under the application cache (`~/Library/Caches/pairti-lense/index/<sha256 of the project root>.sqlite` on macOS). Nothing is written inside a project. Closing a project closes the database and leaves the file. The browser build and `lens-library` still search in memory.
