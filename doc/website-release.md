@@ -9,12 +9,13 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 | Statement | Media | What it shows |
 | --- | --- | --- |
 | Vim keys | `vim.mp4`, `vim.jpg` | `/40` Enter, `cw45` Esc in Formatted, the same cursor in Raw, `u` undoes it in Raw |
+| Split the window | `split.mp4`, `split.jpg` | `:vsp`, an edit on the right that appears in the left pane as it is typed, `Ctrl-W h`, `:sp`, a note from the other project in the new pane |
 | Several project folders | `proj.mp4`, `proj.jpg` | an unsaved sentence, a note opened from the other project, the draft and cursor kept, undo and redo |
 | The PDF you preview | `pdf.mp4`, `pdf.jpg`, `word.jpg` | the report exported with the Pairti template and paged in Lens, and the Export panel set to Pairti (docx) |
 | You, another person, and an agent | none | text only |
 | Everything sits with the note | `history.jpg` | the History diff of one commit, full width |
 
-The command is repeated at the end. The footer says Lens is MIT-licensed, links the source, Pairti, Pairti on LinkedIn, and the Homebrew tap, and credits GoGPU (`gogpu/ui`, `gg`, `wgpu`, `gogpu`). There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`, with `#111111` and `#222222` for surfaces and rules. Type is Inter, self-hosted, and the system monospace for keys and the command. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script. Under `prefers-reduced-motion` the recordings are replaced by their stills.
+The command is repeated at the end. The footer says Lens is MIT-licensed, links the source, Pairti, Pairti on LinkedIn, and the Homebrew tap, and credits GoGPU (`gogpu/ui`, `gg`, `wgpu`, `gogpu`). The GitHub and LinkedIn marks are inline SVG in the link colour, the Pairti link uses `mark.svg`, and the GoGPU credit shows GoGPU's own logo (`media/gogpu.png`, their GitHub organisation avatar) unaltered. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`, with `#111111` and `#222222` for surfaces and rules. Type is Inter, self-hosted, and the system monospace for keys and the command. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script. Under `prefers-reduced-motion` the recordings are replaced by their stills.
 
 ### How the media were made
 

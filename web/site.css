@@ -327,3 +327,45 @@ kbd {
 }
 
 .command .arg { white-space: nowrap; }
+
+.nb { white-space: nowrap; }
+
+/* Link icons: monochrome, they take the link's colour. */
+
+.icon {
+  display: block;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.source,
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.links a { text-decoration: none; }
+
+.links a span {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+}
+
+.links li + li { margin-top: 0.6rem; }
+
+.credit {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.credit .logo { flex: none; }
+
+.credit .logo img {
+  display: block;
+  border-radius: 6px;
+}

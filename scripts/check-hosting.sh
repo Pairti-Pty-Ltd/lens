@@ -83,6 +83,8 @@ for present in (
     "View is Normal mode and Edit is Insert",
     "one buffer, one cursor, and one undo history",
     "does not recognise stays in the file",
+    ":vsp splits the pane to the right and :sp splits it down",
+    "Two panes on the same note share its buffer",
     "another person uses their own editor",
     "an agent edits a file beside you",
     "including text you have not saved",
