@@ -14,41 +14,42 @@
     <p class="brand">Pairti</p>
   </header>
   <main>
-    <section class="stage">
-      <h1>Lens</h1>
-      <div class="stage-copy">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Lens</h1>
         <p class="lede">Read and publish the Markdown in your Git projects.</p>
         <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
       </div>
-      <div class="stage-product">
-        <img class="product" src="lens-screenshot.png" alt="Lens with the file tree, a Markdown note, and the table of contents" width="1440" height="900">
-      </div>
+      <figure class="shot">
+        <img src="window-files.png" alt="Lens with the file tree, a Markdown note, and the outline" width="1600" height="1867">
+        <figcaption>The file tree, the note, and the outline, in one window.</figcaption>
+      </figure>
+    </section>
+    <section class="keys">
+      <figure class="shot">
+        <video class="motion" poster="window-poster.png" muted loop playsinline autoplay>
+          <source src="window.mp4" type="video/mp4">
+        </video>
+        <img class="still" src="window-keys.png" alt="Lens open on the editor keymap, with Files, Reports, and History" width="1600" height="990">
+        <figcaption>Vim keys. View is Normal mode and Edit is Insert mode. Raw and Formatted share one buffer, one cursor, and one undo history.</figcaption>
+      </figure>
     </section>
     <section class="tenets">
       <article>
         <h2>Several projects, one window</h2>
-        <p>You keep several project folders open. Opening a second note leaves the first draft, cursor, and undo history where you left them.</p>
-      </article>
-      <article>
-        <h2>Folders and templates, in the Zettlr way</h2>
-        <p>You work one folder at a time, then publish through the template that project selected.</p>
-      </article>
-      <article>
-        <h2>Vim keys, one history</h2>
-        <p>View is Normal mode and Edit is Insert mode. Raw and Formatted share one buffer, one cursor, and one undo history. Markup that Lens does not use stays in the file.</p>
+        <p>You keep several project folders open. Opening a second note leaves the first draft, cursor, and undo history where you left them. You work one folder at a time, in the Zettlr way, then publish through the template that project selected.</p>
       </article>
       <article>
         <h2>You, another editor, and an agent</h2>
-        <p>You can edit in Lens while another person uses their own editor and an agent edits a file beside yours. The agent reads the passage you are on, including text you have not saved. If you have moved on, that edit is refused. You decide when to save. A clean file reloads after a write settles.</p>
+        <p>You can edit in Lens while another person uses their own editor and an agent edits a file beside yours. The agent reads the passage you are on, including text you have not saved. If you have moved on, that edit is refused. You decide when to save. Markdown on disk is what Git reviews. Search, the outline, Git history, and a terminal sit with the note.</p>
       </article>
       <article>
         <h2>The PDF you preview is the file you download</h2>
         <p>Page breaks, tables, and images match because both are that PDF, from the template the project selected. Word export uses the same report and that template’s styles. Check pagination in Word.</p>
       </article>
-      <article>
-        <h2>The file Git reviews</h2>
-        <p>Markdown on disk is what Git reviews. Search finds a passage across the open projects. The outline, Git history, and a terminal sit with the note. The browser opens the same editor on a checkout.</p>
-      </article>
+    </section>
+    <section class="close">
+      <pre><code>brew install --cask pairti-pty-ltd/tap/pairti-lens</code></pre>
     </section>
   </main>
 </body>

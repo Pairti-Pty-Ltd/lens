@@ -29,8 +29,6 @@ html { background: var(--ground); }
 
 body {
   margin: 0;
-  min-height: 100vh;
-  overflow-x: clip;
   background: var(--ground);
   color: var(--ink);
   font-family: Inter, sans-serif;
@@ -41,13 +39,21 @@ body {
   color: var(--ground);
 }
 
+.bar,
+.hero,
+.keys,
+.tenets,
+.close {
+  width: min(88rem, calc(100% - 3rem));
+  margin-left: auto;
+  margin-right: auto;
+}
+
 .bar {
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  width: min(88rem, calc(100% - 3rem));
-  margin: 0 auto;
-  padding-top: 1.35rem;
+  padding-top: 1.25rem;
 }
 
 .mark {
@@ -60,140 +66,123 @@ body {
   margin: 0;
   color: var(--muted);
   font-size: 0.95rem;
-  line-height: 1;
 }
 
-.stage {
+.hero {
   display: grid;
-  grid-template-columns: minmax(18rem, 28rem) minmax(0, 1fr);
-  grid-template-areas:
-    "name name"
-    "copy shot";
-  column-gap: 3rem;
-  row-gap: 1.5rem;
-  align-items: end;
-  width: min(88rem, calc(100% - 3rem));
-  min-height: calc(100vh - 3.2rem);
-  margin: 0 auto;
-  padding: 7vh 0 4rem;
+  grid-template-columns: minmax(22rem, 34rem) minmax(0, 1fr);
+  gap: 2.5rem 3rem;
+  align-items: center;
+  padding: 4.5rem 0 2rem;
 }
 
 h1 {
-  grid-area: name;
   margin: 0;
-  font-size: clamp(5.75rem, 15vw, 12.5rem);
+  font-size: clamp(4.5rem, 8vw, 7rem);
   font-weight: 600;
-  letter-spacing: -0.065em;
-  line-height: 0.78;
-}
-
-.stage-copy {
-  grid-area: copy;
-  align-self: start;
-  max-width: 26rem;
-  padding-top: 0.25rem;
+  letter-spacing: -0.055em;
+  line-height: 0.86;
 }
 
 .lede {
-  margin: 0;
-  color: var(--ink);
+  max-width: 22rem;
+  margin: 1.25rem 0 0;
   font-size: 1.35rem;
-  font-weight: 400;
   line-height: 1.35;
 }
 
 pre {
-  margin: 1.6rem 0 0;
+  max-width: 100%;
+  margin: 1.5rem 0 0;
   padding: 0;
   overflow-x: auto;
   background: transparent;
   color: var(--accent);
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 0.98rem;
+  font-size: 0.92rem;
   line-height: 1.45;
+  white-space: pre-wrap;
 }
 
-.stage-product {
-  grid-area: shot;
-  position: relative;
-  align-self: end;
-  margin-right: calc(50% - 50vw);
-}
+.shot { margin: 0; }
 
-.stage-product::before {
-  content: "";
-  position: absolute;
-  z-index: 0;
-  inset: 8% -8% -18% -6%;
-  background: radial-gradient(closest-side, rgba(41, 121, 255, 0.38), transparent 72%);
-  pointer-events: none;
-}
-
-.product {
-  position: relative;
-  z-index: 1;
+.shot img,
+.keys video,
+.keys .still {
   display: block;
-  width: min(68rem, 78vw);
-  max-width: none;
+  width: 100%;
   height: auto;
-  border: 0;
+  border: 1px solid var(--hairline);
+}
+
+.keys .still { display: none; }
+
+.hero .shot img {
+  height: min(72vh, 40rem);
+  object-fit: cover;
+  object-position: top center;
+}
+
+figcaption,
+.caption {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.keys {
+  padding-top: 5.5rem;
 }
 
 .tenets {
-  width: min(76rem, calc(100% - 3rem));
-  margin: 0 auto;
-  padding: 6rem 0 7rem;
+  padding: 5.5rem 0 3rem;
 }
 
+.close {
+  padding: 0 0 6rem;
+}
+
+.close pre { margin: 0; }
+
 .tenets article {
-  padding: 4.25rem 0;
+  max-width: 40rem;
+  padding: 2rem 0;
   border-top: 1px solid var(--hairline);
 }
 
 h2 {
-  max-width: 14ch;
   margin: 0;
-  font-size: clamp(2.6rem, 6vw, 4.75rem);
+  font-size: 1.7rem;
   font-weight: 600;
-  letter-spacing: -0.05em;
-  line-height: 0.92;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .tenets p {
-  max-width: 36rem;
-  margin: 1.35rem 0 0;
+  margin: 0.7rem 0 0;
   color: var(--muted);
-  font-size: 1.15rem;
+  font-size: 1.05rem;
   line-height: 1.5;
 }
 
-@media (max-width: 52rem) {
-  .stage {
+@media (min-width: 60.01rem) {
+  .hero { min-height: calc(100svh - 2.75rem); }
+}
+
+@media (max-width: 60rem) {
+  .hero {
     grid-template-columns: 1fr;
-    grid-template-areas:
-      "name"
-      "copy"
-      "shot";
-    min-height: 0;
-    padding-top: 3.5rem;
+    padding-top: 3rem;
   }
 
-  .stage-product {
-    margin-right: 0;
-  }
-
-  .product {
-    width: 100%;
+  .hero .shot img {
+    height: auto;
+    object-fit: contain;
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .product {
-    animation: lens-rise 1s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-}
-
-@keyframes lens-rise {
-  from { transform: translateY(2.5rem); }
-  to { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .keys .motion { display: none; }
+  .keys .still { display: block; }
 }

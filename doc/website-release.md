@@ -4,7 +4,7 @@ The public page is a draft in `web/`. It is not on Firebase. The Hosting site `p
 
 ## What is in the repo
 
-`web/index.html` is the product page. The first screen is the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the screenshot. Under the screenshot, six sections state the tenets in prose. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
+`web/index.html` is the product page. The first screen is the install decision: the Pairti mark, the name, one sentence, the Homebrew command, and the app window (`web/window-files.png`). The next screen is the keymap, a short muted video (`web/window.mp4`) of that window with the file tree held still while the note moves. Three sections then state the tenets in prose, and the command is repeated. There is no feature grid and no second accent. Colour is `#050505`, `#ffffff`, `#a3a3a3`, and one accent `#2979ff`. Type is Inter, self-hosted. The mark is the white Pairti logo. The source is marked `noindex`. `web/site.css` is the only stylesheet. There is no script.
 
 Look at it locally:
 
@@ -40,4 +40,4 @@ Repository ruleset `main` (id 29633089) is active. It blocks force-pushes and bl
 
 ## Not done yet
 
-The preview of this page is https://pairti-lens--stage-j34xho17.web.app. It is `noindex`. https://pairti-lens.web.app is still empty. The live release waits for an explicit yes to that preview URL. Then `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
+The last preview of an earlier layout is https://pairti-lens--stage-j34xho17.web.app. It is `noindex`. This page is not on that channel yet. https://pairti-lens.web.app is still empty. The live release waits for an explicit yes to a named preview of this page. Then `grant-traynor` or `grant-pairti` runs `./scripts/publish` and types `PUBLISH`. Agents do not run `firebase deploy`, do not push a `published-*` tag, and do not type `PUBLISH`.
