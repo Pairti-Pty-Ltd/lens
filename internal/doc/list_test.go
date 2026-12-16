@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -245,5 +246,68 @@ func TestFolderWithOnlyImagesIsListed(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].Name != "figures" || !got[0].IsDir {
 		t.Fatalf("entries = %+v", got)
+	}
+}
+
+func TestReadDirsAsksGitOnce(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	root := t.TempDir()
+	cmd := exec.Command("git", "init")
+	cmd.Dir = root
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, ".gitignore"), "skip.md\narchive/\na/b/hidden.md\n")
+	write(filepath.Join(root, "visible.md"), "# Visible\n")
+	write(filepath.Join(root, "skip.md"), "# Skip\n")
+	write(filepath.Join(root, "archive", "old.md"), "# Old\n")
+	write(filepath.Join(root, "a", "skip.md"), "# Nested skip\n")
+	write(filepath.Join(root, "a", "keep.md"), "# Keep\n")
+	write(filepath.Join(root, "a", "b", "hidden.md"), "# Hidden\n")
+	write(filepath.Join(root, "a", "b", "shown.md"), "# Shown\n")
+	dirs := []string{root, filepath.Join(root, "a"), filepath.Join(root, "a", "b"), filepath.Join(root, "gone")}
+
+	for _, list := range []List{{}, {ShowIgnored: true}, {AllDirs: true}} {
+		calls := 0
+		checkIgnored = func(r string, rels []string) map[string]bool {
+			calls++
+			return gitIgnored(r, rels)
+		}
+		got, errs := ReadDirs(dirs, root, list)
+		checkIgnored = gitIgnored
+		want := 1
+		if list.ShowIgnored {
+			want = 0
+		}
+		if calls != want {
+			t.Fatalf("list %+v: git ran %d times, want %d", list, calls, want)
+		}
+		if _, ok := errs[filepath.Join(root, "gone")]; !ok || len(errs) != 1 {
+			t.Fatalf("list %+v: errs = %v", list, errs)
+		}
+		for _, dir := range dirs[:3] {
+			one, err := ReadDir(dir, root, list)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got[dir], one) {
+				t.Fatalf("list %+v dir %s: ReadDirs = %+v, ReadDir = %+v", list, dir, got[dir], one)
+			}
+		}
+	}
+	hidden, _ := ReadDirs(dirs, root, List{})
+	if names := entryNames(hidden[filepath.Join(root, "a", "b")]); len(names) != 1 || names[0] != "shown.md" {
+		t.Fatalf("a/b = %v", names)
 	}
 }

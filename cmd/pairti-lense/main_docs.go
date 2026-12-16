@@ -994,12 +994,11 @@ func (s *shell) rereadProject(root string) {
 			dirs = append(dirs, dir)
 		}
 	}
-	for _, dir := range dirs {
-		entries, err := doc.ReadDir(dir, root, s.listOf(root))
-		if err != nil {
-			delete(s.cache, dir)
-			continue
-		}
+	listed, errs := doc.ReadDirs(dirs, root, s.listOf(root))
+	for dir := range errs {
+		delete(s.cache, dir)
+	}
+	for dir, entries := range listed {
 		s.cache[dir] = entries
 	}
 }

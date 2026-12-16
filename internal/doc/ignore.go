@@ -18,7 +18,11 @@ func dropIgnored(root string, entries []DirEntry) []DirEntry {
 	for i, e := range entries {
 		rels[i] = e.Rel
 	}
-	ignored := gitIgnored(root, rels)
+	return dropNames(entries, checkIgnored(root, rels))
+}
+
+// dropNames removes entries whose project-relative path is in ignored.
+func dropNames(entries []DirEntry, ignored map[string]bool) []DirEntry {
 	if len(ignored) == 0 {
 		return entries
 	}
@@ -31,6 +35,9 @@ func dropIgnored(root string, entries []DirEntry) []DirEntry {
 	}
 	return out
 }
+
+// checkIgnored is gitIgnored; tests count calls through it.
+var checkIgnored = gitIgnored
 
 func gitIgnored(root string, rels []string) map[string]bool {
 	if root == "" || len(rels) == 0 {
