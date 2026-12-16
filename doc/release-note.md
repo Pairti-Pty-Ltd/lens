@@ -12,7 +12,15 @@ While the report tab is the active tab, the organiser sits between the file tree
 
 A note may come from another project in the library. It is stored as that project's root and the path within it. Notes in the owning project stay relative paths, so an existing `.pairti-reports.json` loads and saves unchanged. A listed file that is missing stays in the organiser, marked missing, and shows as a "Missing" line in the reading until it is removed. PDF and Word export, and the PDF preview, follow the saved order.
 
-The desktop side pane is Files and History. The Reports tab and its project menu are gone from the desktop; the Reports menu in the menu bar follows the open report or the focused note's project. Report tabs are not restored with the session. The browser workspace keeps its Reports tab.
+The side pane is Files and History, on the desktop and in the browser workspace. The Reports tab and its project menu are gone; the Reports menu in the menu bar follows the open report or the focused note's project. Report tabs are not restored with the session. In the browser workspace the library root owns the reports, so the tree shows one Reports folder under Library, and the organiser saves through `lens-library`.
+
+![The Harbour survey report open from the Reports folder in the browser workspace. The organiser lists its four notes by file name, the long name cut near the column width, beside the joined reading and its table of contents.](../docs/images/report-builder-organiser.png)
+
+![field-safety.md being dragged from team-handbook onto the organiser. A blue line between 02-methods.md and 03-findings.md marks where it will go.](../docs/images/report-builder-drag.png)
+
+![The field-safety.md row being dragged above 01-overview.md. The blue line sits above the first row, and the contents already list Field safety third after the first drop.](../docs/images/report-builder-reorder.png)
+
+The pictures are from the browser build on the written fixture from `scripts/website-fixture.sh`, recorded with `scripts/website-report-capture.sh`.
 
 ## Search
 
