@@ -218,7 +218,10 @@ func TestLibraryReportMenuExportsSavedSelectionAndKeepsDraft(t *testing.T) {
 	if !ok || !uitest.SimulateClick(s.sheet, p.X, p.Y) {
 		t.Fatal("missing export button")
 	}
-	if !slices.Equal(got, []string{"manual", "Manual", "cedar.pdf"}) || s.buf != draft || !s.buf.Dirty() || s.docPath != draftPath {
-		t.Fatalf("export %v, active path %q, dirty %v", got, s.docPath, s.buf.Dirty())
+	// The report opens as its own tab, as on the desktop; the draft keeps
+	// its tab, its buffer and its unsaved edits.
+	i := s.indexOf(draftPath)
+	if !slices.Equal(got, []string{"manual", "Manual", "cedar.pdf"}) || i < 0 || s.docs[i].buf != draft || !draft.Dirty() || s.viewing != "manual" {
+		t.Fatalf("export %v, draft tab %d, dirty %v, viewing %q", got, i, draft.Dirty(), s.viewing)
 	}
 }

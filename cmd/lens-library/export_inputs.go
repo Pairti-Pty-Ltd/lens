@@ -62,6 +62,7 @@ func (l *library) readReportInput(name string) ([]byte, error) {
 
 type reportSnapshot struct {
 	book    project.Book
+	version string // ETag of the reports file, as PUT /api/reports expects
 	tracked map[string]bool
 	dir     string
 }
@@ -74,7 +75,7 @@ func (l *library) reportSnapshot(ctx context.Context, dir string) (reportSnapsho
 	snap := reportSnapshot{dir: dir, tracked: make(map[string]bool, len(files))}
 	for _, name := range files {
 		snap.tracked[name] = true
-		if doc.IsMarkdown(name) || report.SnapshotImagePath(name) == name {
+		if doc.IsMarkdown(name) || report.SnapshotImagePath(name) == name || name == project.BookFile {
 			continue
 		}
 		b, err := l.readReportInput(name)
@@ -84,6 +85,9 @@ func (l *library) reportSnapshot(ctx context.Context, dir string) (reportSnapsho
 		if err = os.WriteFile(filepath.Join(dir, name), b, 0600); err != nil {
 			return snap, errors.New("cannot stage project settings")
 		}
+	}
+	if snap.version, err = l.stageReports(dir); err != nil {
+		return snap, err
 	}
 	snap.book, err = project.LoadBook(dir)
 	if err != nil {
@@ -101,10 +105,16 @@ func (l *library) reportSource(s reportSnapshot, id string) (project.Report, []b
 	// Keep job sizes bounded even if a report repeats the same file many times.
 	const maxReportBytes = 16 * doc.MaxBytes
 	total := 0
-	for _, name := range choice.Files {
-		if !s.tracked[name] || !doc.IsMarkdown(name) {
-			return choice, nil, fmt.Errorf("report requires a tracked Markdown file: %q", name)
+	// Entries are staged and joined by their library paths, in saved order.
+	names := make([]string, 0, len(choice.Files))
+	for _, entry := range choice.Files {
+		name := l.libraryEntry(entry)
+		if name == "" || !s.tracked[name] {
+			return choice, nil, fmt.Errorf("report requires a tracked Markdown file: %q", entry)
 		}
+		names = append(names, name)
+	}
+	for _, name := range names {
 		b, err := l.readReportInput(name)
 		if err != nil {
 			return choice, nil, err
@@ -121,7 +131,7 @@ func (l *library) reportSource(s reportSnapshot, id string) (project.Report, []b
 			return choice, nil, errors.New("cannot stage report file")
 		}
 	}
-	src, err := project.Join(s.dir, choice.Files)
+	src, err := project.Join(s.dir, names)
 	if err != nil {
 		return choice, nil, err
 	}
@@ -173,10 +183,12 @@ func (l *library) reportList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", snap.version)
 	json.NewEncoder(w).Encode(struct {
 		Book    project.Book    `json:"book"`
+		Version string          `json:"version"`
 		Outputs []report.Output `json:"outputs"`
-	}{snap.book, report.Outputs()})
+	}{snap.book, snap.version, report.Outputs()})
 }
 
 // Export jobs use independent scratch directories. One concurrent conversion

@@ -190,6 +190,7 @@ func (l *library) handler(assets string) http.Handler {
 	mux.HandleFunc("GET /api/document", l.api)
 	mux.HandleFunc("PUT /api/document", l.api)
 	mux.HandleFunc("GET /api/reports", l.reportList)
+	mux.HandleFunc("PUT /api/reports", l.saveReports)
 	mux.HandleFunc("POST /api/report/export", l.exportReport)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/library/", http.StatusFound) })
 	for _, base := range []string{"/library/", "/local/"} {

@@ -40,7 +40,7 @@ func (s *shell) organiserColumn(reading widget.Widget) widget.Widget {
 // organiserShown reports whether a report tab is the active tab. Its
 // reading is the joined report; viewing is set only while it has focus.
 func (s *shell) organiserShown() bool {
-	return s.remote == nil && s.viewing != "" && s.bookReport(s.viewing) != nil
+	return s.viewing != "" && s.bookReport(s.viewing) != nil
 }
 
 // syncOrganiser shows the organiser while a report is the reading and fills
@@ -78,10 +78,16 @@ func (s *shell) organiserItems() []ui.Item {
 			root = s.reportRoot
 		}
 		path := project.EntryPath(s.reportRoot, entry)
-		_, err := os.Stat(path)
+		var missing bool
+		if s.remote != nil {
+			missing = s.remoteNoteMissing(path)
+		} else {
+			_, err := os.Stat(path)
+			missing = err != nil
+		}
 		out = append(out, ui.Item{
 			Label: ui.OrganiserLabel(filepath.Base(rel)), Path: path, Rel: entry, Note: rep.ID,
-			ProjectRoot: root, ProjectName: filepath.Base(root), Missing: err != nil,
+			ProjectRoot: root, ProjectName: filepath.Base(root), Missing: missing,
 		})
 	}
 	return out
@@ -148,7 +154,7 @@ func (s *shell) dragNote(it ui.Item, at geometry.Point, drop bool) {
 // reportChanged saves the book and, when that report is the reading,
 // joins it again and rebuilds the contents. The reading keeps its place.
 func (s *shell) reportChanged(id string) {
-	if s.viewing == "" || s.viewing != id || s.remote != nil {
+	if s.viewing == "" || s.viewing != id {
 		s.saveReports()
 		s.refresh()
 		return

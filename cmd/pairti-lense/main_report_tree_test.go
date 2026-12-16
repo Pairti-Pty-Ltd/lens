@@ -439,7 +439,8 @@ func TestSessionDropsTheReportTab(t *testing.T) {
 	}
 }
 
-// AC7: the side pane has Files and History only; the browser keeps Reports.
+// AC7: the side pane has Files and History only (the browser too, see
+// TestBrowserSidePaneIsFilesAndHistory).
 func TestSidePaneHasNoReportsTab(t *testing.T) {
 	s, _, _, _ := reportWorkspace(t)
 	var bar *ui.ModeBar

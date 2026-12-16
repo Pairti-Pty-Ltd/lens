@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
-	"sort"
 	"strings"
 	"syscall/js"
 
@@ -26,8 +25,6 @@ import (
 	"pairti-lense/internal/theme"
 	"pairti-lense/internal/ui"
 )
-
-const webRoot = "/Library"
 
 // debugHooks is set by the lensdebug build tag; release builds leave it nil.
 var debugHooks func(*shell)
@@ -103,6 +100,7 @@ func main() {
 			}
 			s.remote.readyPath = it.Path
 			s.remote.data = []byte(result.Get("text").String())
+			s.remoteNoteChanged(it.Path, s.remote.data)
 			open(it)
 			s.remote.readyPath = ""
 			s.remote.data = nil
@@ -118,9 +116,53 @@ func main() {
 	s.remote.save = func(name string, b *edit.Buffer) {
 		text := b.Text()
 		browserResult(page.Call("writeMarkdown", strings.TrimPrefix(name, webRoot+"/"), text), func(js.Value) {
+			s.remoteNoteChanged(name, []byte(text))
 			s.documentSaved(name, b, text)
 			host.RequestRedraw()
 		}, func(msg string) { s.showMessage(msg); host.RequestRedraw() })
+	}
+	if libraryMode {
+		s.remote.reports.save = func(book project.Book, version string, done func(string), failed func(string)) {
+			data, err := json.Marshal(book)
+			if err != nil {
+				failed(err.Error())
+				return
+			}
+			browserResult(page.Call("writeReports", string(data), version), func(v js.Value) {
+				done(v.String())
+				host.RequestRedraw()
+			}, func(msg string) { failed(msg); host.RequestRedraw() })
+		}
+		s.remote.reports.load = func(done func(project.Book, string), failed func(string)) {
+			browserResult(page.Call("readReports"), func(v js.Value) {
+				var catalog struct {
+					Book    project.Book
+					Version string
+				}
+				if err := json.Unmarshal([]byte(v.String()), &catalog); err != nil {
+					failed("Invalid report catalogue.")
+				} else {
+					done(catalog.Book, catalog.Version)
+				}
+				host.RequestRedraw()
+			}, func(msg string) { failed(msg); host.RequestRedraw() })
+		}
+		s.remote.reports.read = func(paths []string, done func(map[string][]byte)) {
+			rels := make([]any, len(paths))
+			for i, p := range paths {
+				rels[i] = strings.TrimPrefix(p, webRoot+"/")
+			}
+			browserResult(page.Call("readNotes", js.ValueOf(rels)), func(v js.Value) {
+				texts := map[string][]byte{}
+				for i, p := range paths {
+					if t := v.Index(i); t.Type() == js.TypeString {
+						texts[p] = []byte(t.String())
+					}
+				}
+				done(texts)
+				host.RequestRedraw()
+			}, func(string) { done(nil); host.RequestRedraw() })
+		}
 	}
 	expose := func(name string, fn func([]js.Value) any) {
 		page.Set(name, js.FuncOf(func(_ js.Value, args []js.Value) any { return fn(args) }))
@@ -217,12 +259,13 @@ func main() {
 	expose("setReportCatalog", func(a []js.Value) any {
 		var catalog struct {
 			Book    project.Book
+			Version string
 			Outputs []ui.ExportFormat
 		}
 		if err := json.Unmarshal([]byte(a[0].String()), &catalog); err != nil {
 			return false
 		}
-		s.book = catalog.Book
+		s.useRemoteBook(catalog.Book, catalog.Version)
 		s.remote.formats = catalog.Outputs
 		s.remote.export = func(id, name, output string) { page.Call("exportReport", id, name, output) }
 		s.refresh()
@@ -301,7 +344,7 @@ func browserResult(promise js.Value, done func(js.Value), failed func(string)) {
 
 func (s *shell) browserCommand(c menuCommand) bool {
 	if c.group == "Reports" || strings.HasPrefix(c.group, "Reports\x00") {
-		return s.remote.export != nil && (c.title == "Export Report…" || strings.HasPrefix(c.group, "Reports\x00Open Report\x00"))
+		return s.browserReportCommand(c)
 	}
 	switch c.group {
 	case "File":
@@ -314,36 +357,4 @@ func (s *shell) browserCommand(c menuCommand) bool {
 		return c.title != "History" || s.remote.history != nil
 	}
 	return false
-}
-
-func (s *shell) populateBrowserTree(names []string) {
-	s.cache = map[string][]doc.DirEntry{webRoot: nil}
-	view := s.lib.View(webRoot)
-	seen := map[string]bool{}
-	for _, name := range names {
-		parent := webRoot
-		parts := strings.Split(name, "/")
-		for i, part := range parts {
-			if !view.ShowDot && strings.HasPrefix(part, ".") {
-				break
-			}
-			full := path.Join(parent, part)
-			dir := i < len(parts)-1
-			if !seen[full] {
-				seen[full] = true
-				s.cache[parent] = append(s.cache[parent], doc.DirEntry{Name: part, Title: part, Rel: strings.TrimPrefix(full, webRoot+"/"), Abs: full, IsDir: dir})
-			}
-			parent = full
-		}
-	}
-	for _, entries := range s.cache {
-		sort.Slice(entries, func(i, j int) bool {
-			if entries[i].IsDir != entries[j].IsDir {
-				return entries[i].IsDir
-			}
-			return entries[i].Name < entries[j].Name
-		})
-	}
-	s.refresh()
-	s.redraw()
 }

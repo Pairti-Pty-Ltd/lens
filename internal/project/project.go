@@ -94,7 +94,7 @@ func Order(root string, saved []string) ([]string, error) {
 // A missing file is skipped. An entry may name a note in another project
 // (see ForeignEntry).
 func Join(root string, rels []string) ([]byte, error) {
-	src, _, n := join(root, rels, false)
+	src, _, n := join(root, rels, false, os.ReadFile)
 	if n == 0 {
 		return nil, fmt.Errorf("no documents in the project")
 	}
@@ -105,7 +105,14 @@ func Join(root string, rels []string) ([]byte, error) {
 // as a visible "Missing" line. starts holds the 1-based line where each
 // entry begins in src, in entry order.
 func Reading(root string, entries []string) (src []byte, starts []int) {
-	src, starts, _ = join(root, entries, true)
+	return ReadingWith(root, entries, os.ReadFile)
+}
+
+// ReadingWith is Reading with the notes read by read, which is given the
+// file an entry names (see EntryPath). The browser workspace reads them from
+// the library server.
+func ReadingWith(root string, entries []string, read func(string) ([]byte, error)) (src []byte, starts []int) {
+	src, starts, _ = join(root, entries, true, read)
 	return src, starts
 }
 
@@ -115,7 +122,7 @@ func MissingLine(entry string) string {
 	return "> Missing: " + rel
 }
 
-func join(root string, rels []string, keepMissing bool) ([]byte, []int, int) {
+func join(root string, rels []string, keepMissing bool, read func(string) ([]byte, error)) ([]byte, []int, int) {
 	var b strings.Builder
 	var starts []int
 	n, line := 0, 1
@@ -125,7 +132,7 @@ func join(root string, rels []string, keepMissing bool) ([]byte, []int, int) {
 			continue
 		}
 		path := EntryPath(root, rel)
-		src, err := os.ReadFile(path)
+		src, err := read(path)
 		if err != nil {
 			if !keepMissing {
 				continue

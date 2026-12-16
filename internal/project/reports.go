@@ -16,6 +16,8 @@ const reportsName = ".pairti-reports.json"
 // A file is included only when it is listed. A note from another library
 // project is one entry holding that project's root and the path within it,
 // joined by "//" (see ForeignEntry). Relative entries are written unchanged.
+// In the browser workspace the book belongs to the library root, so a note
+// from any project folder of the library is a relative entry.
 type Report struct {
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
@@ -67,6 +69,20 @@ func migrated(root string) Book {
 
 // SaveBook writes the reports file.
 func SaveBook(root string, book Book) error {
+	b, err := EncodeBook(book)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(root, reportsName), b, 0o644)
+}
+
+// BookFile is the name of the reports file in a project folder.
+const BookFile = reportsName
+
+// EncodeBook is the reports file SaveBook writes: blank reports and repeated
+// entries dropped, then indented JSON. A book read from a saved file encodes
+// to the same bytes, so the library server and the desktop write alike.
+func EncodeBook(book Book) ([]byte, error) {
 	clean := Book{Open: book.Open}
 	for _, r := range book.Reports {
 		r.Name = strings.TrimSpace(r.Name)
@@ -90,10 +106,9 @@ func SaveBook(root string, book Book) error {
 	}
 	b, err := json.MarshalIndent(clean, "", "  ")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	b = append(b, '\n')
-	return os.WriteFile(filepath.Join(root, reportsName), b, 0o644)
+	return append(b, '\n'), nil
 }
 
 // Add creates an empty report and makes it the open one.

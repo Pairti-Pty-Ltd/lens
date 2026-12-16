@@ -96,10 +96,9 @@ func (s *shell) loadReportsAt(root string) {
 }
 
 // followProject points the Reports menu at the project of the note or tree
-// row the writer chose. The browser workspace has one project and keeps its
-// own Reports tab choice.
+// row the writer chose. The browser workspace has one project, so it stays.
 func (s *shell) followProject(root string) {
-	if s.remote != nil || root == "" || root == s.reportRoot {
+	if root == "" || root == s.reportRoot {
 		return
 	}
 	s.loadReportsAt(root)
@@ -109,7 +108,7 @@ func (s *shell) followProject(root string) {
 // open, a row per report and the New report row. A project with no reports
 // has no folder. The rows ignore the tree filter, so a search keeps them.
 func (s *shell) reportFolderItems(p doc.Project) []ui.Item {
-	if s.remote != nil || p.Root == "" {
+	if p.Root == "" {
 		return nil
 	}
 	book := s.bookOf(p.Root)
@@ -138,7 +137,7 @@ func (s *shell) reportFolderItems(p doc.Project) []ui.Item {
 
 // hasReports reports whether a project shows a Reports folder.
 func (s *shell) hasReports(root string) bool {
-	return s.remote == nil && len(s.bookOf(root).Reports) > 0
+	return len(s.bookOf(root).Reports) > 0
 }
 
 // onReportRow is a click on a virtual row.
@@ -232,7 +231,11 @@ func (s *shell) reportReading(root, id string) (src []byte, starts []int, name s
 		if len(r.Files) == 0 {
 			return []byte("# " + r.Name + "\n"), nil, r.Name, true
 		}
-		src, starts = project.Reading(root, r.Files)
+		if s.remote != nil {
+			src, starts = s.remoteReading(root, r.Files)
+		} else {
+			src, starts = project.Reading(root, r.Files)
+		}
 		return src, starts, r.Name, false
 	}
 	return []byte("# Report removed\n"), nil, "Report", true

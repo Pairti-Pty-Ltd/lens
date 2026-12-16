@@ -225,7 +225,7 @@ type shell struct {
 	reportPick    string
 	reportRoot    string
 	reportOpen    map[string]bool
-	reports       *ui.ReportBar           // browser workspace only: the Reports tab's project choice
+	reports       *ui.ReportBar           // the retired browser Reports tab's project choice; no window builds it
 	books         map[string]project.Book // each project's reports, for the file tree
 	reportShut    map[string]bool         // projects whose Reports folder is closed
 	renameRoot    string
@@ -2177,7 +2177,7 @@ func (s *shell) toolAvailable(name string) bool {
 		switch name {
 		case "Export":
 			rep, ok := s.book.Current()
-			return s.reportMode && s.remote.export != nil && ok && len(rep.Files) > 0
+			return s.viewing != "" && s.remote.export != nil && ok && len(rep.Files) > 0
 		case "Shell", "New Folder", "New Note", "New", "Open", "Remove", "Tag":
 			return false
 		}
@@ -2489,11 +2489,10 @@ func (s *shell) build() widget.Widget {
 	)
 	left := ui.NewSidePane(ui.NewNarrow(s.filterField), s.actions, s.side)
 	s.pane = left
-	// The desktop lists reports in the file tree. The browser workspace keeps
-	// its Reports tab for the library's publications.
+	// Reports are listed in the file tree, so the side pane is Files and
+	// History in the desktop and the browser workspace alike.
 	bar := ui.NewFilesHistoryBar(s.setSide)
 	if s.remote != nil {
-		bar = ui.NewModeBar(s.setSide)
 		bar.SetAvailable(s.browserSideAvailable)
 	}
 	bar.SetTheme(s.workspaceTheme())
@@ -2509,13 +2508,6 @@ func (s *shell) build() widget.Widget {
 	})
 	s.histScopeBar.SetTheme(s.workspaceTheme())
 	left.SetHistoryBar(s.histScopeBar)
-	var plus *ui.ReportBar
-	if s.remote != nil {
-		plus = ui.NewReportBar(nil, s.pickReportProject)
-		plus.SetTheme(s.workspaceTheme())
-		s.reports = plus
-		left.SetReportBar(plus)
-	}
 	left.SetTheme(s.workspaceTheme())
 
 	tools := ui.NewToolBar(ui.DocumentTools(), s.onTool)
@@ -2616,9 +2608,6 @@ func (s *shell) build() widget.Widget {
 			s.organiser, s.orgSplit,
 		} {
 			w.SetTheme(t)
-		}
-		if plus != nil {
-			plus.SetTheme(t)
 		}
 		if s.palette != nil {
 			s.palette.SetTheme(t)
@@ -2762,7 +2751,7 @@ func (s *shell) showTreeMenu(it ui.Item, at geometry.Point) {
 	reportFile := !it.Dir && it.Note != ""
 	s.menu.AllowShell(s.console != nil && s.remote == nil && !s.reportMode)
 	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "" && it.Note == "" && !virtualRow(it), reportFile, reportDir)
-	s.menu.AllowNewReport(s.remote == nil && !s.reportMode)
+	s.menu.AllowNewReport(!s.reportMode && (s.remote == nil || s.remote.reports.save != nil))
 	if s.tabMenu != nil {
 		s.tabMenu.Hide()
 	}
@@ -2805,7 +2794,7 @@ func (s *shell) onTabMenu(i int, action string) {
 }
 
 func (s *shell) onTreeMenu(it ui.Item, action string) {
-	if s.remote != nil {
+	if s.remote != nil && !s.remoteTreeAction(action) {
 		s.showMessage("Project changes require the desktop app.")
 		return
 	}
@@ -2928,25 +2917,12 @@ func (s *shell) reportItems() []ui.Item {
 	name := filepath.Base(root)
 	var out []ui.Item
 	for _, r := range s.book.Reports {
-		// The desktop shows the open report's notes in the organiser, so the
-		// Reports tab is the report names only. The browser workspace has no
-		// organiser and still lists the saved publication order here.
-		open := s.reportOpen[r.ID] && s.remote != nil
+		// The open report's notes are in the organiser, so the Reports tab
+		// is the report names only.
 		out = append(out, ui.Item{
-			Label: r.Name, Path: "report:" + r.ID, Rel: r.ID, Dir: true, Expanded: open,
+			Label: r.Name, Path: "report:" + r.ID, Rel: r.ID, Dir: true,
 			ProjectRoot: root, ProjectName: name,
 		})
-		if !open {
-			continue
-		}
-		orderID := "" // Library reports expose their saved publication order.
-		for _, rel := range r.Files {
-			out = append(out, ui.Item{
-				Depth: 1, Label: filepath.Base(rel), Note: orderID, Rel: rel,
-				Path:        filepath.Join(root, filepath.FromSlash(rel)),
-				ProjectRoot: root, ProjectName: name,
-			})
-		}
 	}
 	return out
 }
@@ -3075,6 +3051,10 @@ func (s *shell) saveReports() {
 	if s.reportRoot == "" {
 		return
 	}
+	if s.remote != nil {
+		s.saveRemoteBook()
+		return
+	}
 	if err := project.SaveBook(s.reportRoot, s.book); err != nil {
 		log.Printf("reports: %s: %v", s.reportRoot, err)
 		if s.line3 != nil {
@@ -3114,20 +3094,6 @@ func (s *shell) openReport(id string) {
 	s.useReports()
 	rep := s.bookReport(id)
 	if rep == nil {
-		return
-	}
-	if s.remote != nil {
-		// Selecting a publication leaves the active editor and its undo history intact.
-		s.book.Open = id
-		if s.reportOpen == nil {
-			s.reportOpen = map[string]bool{}
-		}
-		s.reportOpen[id] = true
-		s.refresh()
-		if s.side != nil {
-			s.side.Select("report:" + id)
-		}
-		s.redraw()
 		return
 	}
 	s.openReportIn(s.reportRoot, id)

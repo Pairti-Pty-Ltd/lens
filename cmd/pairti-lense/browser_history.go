@@ -27,7 +27,7 @@ func (s *shell) browserSideAvailable(mode int) bool {
 	case ui.SideHistory:
 		return s.remote.history != nil
 	case ui.SideReports:
-		return s.remote.export != nil
+		return false // Reports are in the Files tree.
 	default:
 		return false
 	}

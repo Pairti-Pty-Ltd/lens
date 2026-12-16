@@ -14,7 +14,7 @@ import (
 // live shell state. Folder paths and report IDs identify each action even
 // when the titles shown by two projects are identical. On the desktop the
 // project is the one of the open report, the current note, or the project
-// last chosen in the file tree; the browser workspace keeps its Reports tab.
+// last chosen in the file tree; the browser workspace has one project.
 func (s *shell) reportMenuCommands() []menuCommand {
 	s.useReports()
 	var commands []menuCommand
@@ -56,12 +56,6 @@ func (s *shell) reportMenuCommands() []menuCommand {
 				title += " (" + rep.ID + ")"
 			}
 			add(group, title, func() {
-				if s.remote != nil {
-					s.pickReportProject(root)
-					s.goToSidebar(ui.SideReports)
-					s.openReport(rep.ID)
-					return
-				}
 				s.openReportIn(root, rep.ID)
 			}, nil, func() bool { return s.reportRoot == p.Root && s.book.Open == rep.ID })
 		}
@@ -76,12 +70,6 @@ func (s *shell) reportMenuCommands() []menuCommand {
 	hasProject := func() bool { return s.projectKnown(s.reportRoot) }
 	current := func() bool { _, ok := s.book.Current(); return hasProject() && ok }
 	add("Reports", "New Report", func() {
-		if s.remote != nil {
-			s.goToSidebar(ui.SideReports)
-			s.newReport()
-			s.openReport(s.book.Open)
-			return
-		}
 		s.newReportIn(s.reportRoot)
 	}, hasProject, nil)
 	add("Reports", "Rename Report…", func() {
@@ -130,9 +118,6 @@ func (s *shell) reportMenuCommands() []menuCommand {
 		}
 	}
 	add("Reports", "Export Report…", func() {
-		if s.remote != nil && !s.reportMode {
-			s.goToSidebar(ui.SideReports)
-		}
 		s.openExportScope(true)
 	}, func() bool {
 		r, ok := s.book.Current()

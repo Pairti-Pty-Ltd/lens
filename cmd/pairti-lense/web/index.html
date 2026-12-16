@@ -114,6 +114,29 @@ async function writeMarkdown(path, text) {
     throw error;
   } finally { writing.delete(path); }
 }
+// The library's reports: the whole book, saved against the version last read.
+async function readReports() {
+  return await (await checked('/api/reports')).text();
+}
+async function writeReports(book, version) {
+  try {
+    const response = await checked('/api/reports', {
+      method:'PUT', headers:{'If-Match':version,'Content-Type':'application/json'}, body:book
+    });
+    statusLine.textContent = 'Saved reports';
+    return response.headers.get('ETag');
+  } catch (error) {
+    showError(error.message);
+    throw error;
+  }
+}
+// The notes a report joins; a note that cannot be read is null.
+async function readNotes(paths) {
+  return Promise.all(paths.map(async path => {
+    try { return decode(await (await checked(documentURL(path))).arrayBuffer()); }
+    catch { return null; }
+  }));
+}
 const publication = document.querySelector('#publication');
 const reportDownload = document.querySelector('#publication-download');
 const reportPreview = publication.querySelector('iframe');
