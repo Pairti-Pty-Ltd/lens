@@ -65,7 +65,7 @@ require (
 
 // Upstream gg main, the Coverage/ClassDef cache, and multi-page glyph draws.
 // Drop when gogpu/gg#581 is tagged.
-replace github.com/gogpu/gg => github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215214708-b89537261b56
+replace github.com/gogpu/gg => github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215222636-cf06c61fc1e2
 
 // Tree batches name the changed files. Drop when ironpark/fswatch#1 is tagged.
 replace github.com/ironpark/fswatch => github.com/Pairti-Pty-Ltd/fswatch v0.4.3-0.20261215014750-ee88d32f490d

@@ -2,8 +2,8 @@ github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAw
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/Pairti-Pty-Ltd/fswatch v0.4.3-0.20261215014750-ee88d32f490d h1:TK+hRW1prXvDpECpjJT0aQVSq1TlpizB+y3w9Rg0X5I=
 github.com/Pairti-Pty-Ltd/fswatch v0.4.3-0.20261215014750-ee88d32f490d/go.mod h1:ZvQtBMrayclPX0tlZ8rj6tBCORd8Zx5MvS9fZrN6mHo=
-github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215214708-b89537261b56 h1:hSAUgm687Tr5YHF9cIpX2L8OYrnU9D+nXIBYbcAhNqI=
-github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215214708-b89537261b56/go.mod h1:oWnUanGfnFfOHGjrOJJf2C/Q1lRJ3wNGU3evBSFPnT4=
+github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215222636-cf06c61fc1e2 h1:acVu5Ac4M/e3opfVGt5T/VA0OAW5Q8ePZtgqGmOhsJw=
+github.com/Pairti-Pty-Ltd/gg v0.0.0-20261215222636-cf06c61fc1e2/go.mod h1:oWnUanGfnFfOHGjrOJJf2C/Q1lRJ3wNGU3evBSFPnT4=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
 github.com/alecthomas/assert/v2 v2.11.0/go.mod h1:Bze95FyfUr7x34QZrjL+XP+0qgp/zg8yS+TtBj1WA3k=
 github.com/alecthomas/chroma/v2 v2.27.0 h1:FodwmyOBgJULFYmDqibcp9pvfDLWdtPRh9v/r5BXYZs=
