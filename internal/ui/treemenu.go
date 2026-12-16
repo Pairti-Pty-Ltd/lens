@@ -26,6 +26,8 @@ const (
 	MenuReportDrop   = "report-drop"
 	MenuReportRename = "report-rename"
 	MenuReportDelete = "report-delete"
+	MenuReportNew    = "report-new"
+	MenuReportExport = "report-export"
 )
 
 // TreeMenu is the file-tree context menu. Delete asks for a second click.
@@ -40,6 +42,7 @@ type TreeMenu struct {
 	addReport  bool
 	reportFile bool
 	reportDir  bool
+	newReport  bool
 	commit     func(Item, string)
 }
 
@@ -68,6 +71,9 @@ func (m *TreeMenu) SetReport(add, file, dir bool) {
 	m.reportFile = file
 	m.reportDir = dir
 }
+
+// AllowNewReport puts New report on a project's row and on its Reports folder.
+func (m *TreeMenu) AllowNewReport(on bool) { m.newReport = on }
 
 // Show opens the menu for one row. at is the pointer in window coordinates.
 func (m *TreeMenu) Show(it Item, at geometry.Point) {
@@ -177,9 +183,20 @@ func (m *TreeMenu) press(id string) {
 
 func (m *TreeMenu) place() (geometry.Rect, []exportHit) {
 	var ids []string
-	if m.reportDir {
+	if m.item.Report == ReportFolder || m.item.Report == ReportNew {
+		// A virtual folder has no file behind it: no path, Finder or bin.
+		if m.newReport {
+			ids = []string{MenuReportNew}
+		}
+	} else if m.reportDir || m.item.Report == ReportRow {
 		ids = []string{MenuReportRename, MenuReportDelete}
+		if m.item.Report == ReportRow {
+			ids = append(ids, MenuReportExport)
+		}
 	} else {
+		if m.newReport && m.item.Dir && m.item.Path != "" && m.item.Path == m.item.ProjectRoot {
+			ids = append(ids, MenuReportNew)
+		}
 		if m.addReport && !m.item.Dir && m.item.Path != "" {
 			ids = append(ids, MenuReportAdd)
 		}
@@ -263,6 +280,10 @@ func menuLabel(id string, armed bool) string {
 		return "Rename"
 	case MenuReportDelete:
 		return "Delete report"
+	case MenuReportNew:
+		return "New report"
+	case MenuReportExport:
+		return "Export…"
 	default:
 		return id
 	}

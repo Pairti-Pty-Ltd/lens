@@ -39,15 +39,7 @@ import (
 func (s *shell) initWidgets() {
 	look := s.workspaceTheme()
 	s.side = ui.NewSidebar(s.onItem)
-	s.side.OnChevron(s.onChevron)
-	s.side.OnTab(s.openTab)
-	s.side.OnMenu(s.showTreeMenu)
-	s.side.OnOrder(func(it ui.Item, dir int) {
-		s.book.Move(it.Note, it.Rel, dir)
-		s.saveReports()
-		s.refresh()
-	})
-	s.side.OnDrag(func(ui.Item) bool { return s.organiserShown() }, s.dragNote)
+	s.wireSidebar()
 	s.side.SetTheme(look)
 	s.menu = ui.NewTreeMenu(s.onTreeMenu)
 	s.menu.SetTheme(look)
@@ -86,6 +78,19 @@ func (s *shell) initWidgets() {
 	s.side.SetItems(s.items())
 	s.syncActions()
 
+}
+
+// wireSidebar connects the file tree's clicks, menu and drag to the shell.
+func (s *shell) wireSidebar() {
+	s.side.OnChevron(s.onChevron)
+	s.side.OnTab(s.openTab)
+	s.side.OnMenu(s.showTreeMenu)
+	s.side.OnOrder(func(it ui.Item, dir int) {
+		s.book.Move(it.Note, it.Rel, dir)
+		s.saveReports()
+		s.refresh()
+	})
+	s.side.OnDrag(func(ui.Item) bool { return s.organiserShown() }, s.dragNote)
 }
 
 type consolePanel interface {
@@ -220,7 +225,10 @@ type shell struct {
 	reportPick    string
 	reportRoot    string
 	reportOpen    map[string]bool
-	reports       *ui.ReportBar
+	reports       *ui.ReportBar           // browser workspace only: the Reports tab's project choice
+	books         map[string]project.Book // each project's reports, for the file tree
+	reportShut    map[string]bool         // projects whose Reports folder is closed
+	renameRoot    string
 	viewing       string
 	book          project.Book
 	organiser     *ui.Organiser
@@ -262,6 +270,11 @@ type openDoc struct {
 	pending            *string
 	missing            bool
 	glow               *ui.Glow // outside change still to show or fading
+	// A report tab has no file: path is empty and report is the report's ID
+	// in reportRoot's book. Its buffer is the joined reading, read-only, and
+	// starts is the reading line where each note begins.
+	report, reportRoot string
+	starts             []int
 }
 
 func (s *shell) rescan() {
@@ -270,6 +283,7 @@ func (s *shell) rescan() {
 	s.projects = s.projects[:0]
 	s.cache = map[string][]doc.DirEntry{}
 	s.expanded = map[string]bool{}
+	s.books = nil
 	s.syncProjectList()
 	s.kickIndex()
 	s.syncWatch()
@@ -500,12 +514,17 @@ func (s *shell) onItem(it ui.Item) {
 		s.onReport(it)
 		return
 	}
+	if it.Report != 0 {
+		s.onReportRow(it)
+		return
+	}
 	if it.More || it.Path == "" {
 		return
 	}
 	if it.Dir {
 		if it.Path != "" && it.Path == it.ProjectRoot {
 			s.chosen = it.Path
+			s.followProject(it.Path)
 		}
 		s.toggle(it)
 		return
@@ -539,7 +558,8 @@ func (s *shell) openReplacing(it ui.Item) {
 		return
 	}
 	s.remember()
-	if doc.IsViewed(s.docs[i].path) || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
+	// A report tab is not replaced: the note opens beside it.
+	if doc.IsViewed(s.docs[i].path) || s.docs[i].report != "" || s.docs[i].buf != nil && s.docs[i].buf.Dirty() || s.sharedTab(i) {
 		s.open(it)
 		return
 	}
@@ -567,6 +587,10 @@ func (s *shell) openReplacing(it ui.Item) {
 func (s *shell) openTab(it ui.Item) {
 	if s.histMode {
 		s.onHistory(it)
+		return
+	}
+	if it.Report != 0 {
+		s.onReportRow(it)
 		return
 	}
 	s.undoReplace(it)
@@ -604,6 +628,9 @@ func (s *shell) present(it ui.Item) {
 }
 
 func (s *shell) toggle(it ui.Item) {
+	if virtualRow(it) {
+		return
+	}
 	if s.expanded[it.Path] {
 		s.expanded[it.Path] = false
 		s.refresh()
@@ -974,9 +1001,13 @@ func (s *shell) tick(ctx widget.Context) {
 					}
 				}
 			}
+			for _, path := range changes.Paths {
+				delete(s.books, filepath.Dir(path)) // a report list changed on disk
+			}
 			changed := []string{}
 			for i, p := range s.projects {
 				if changes.Rescan || changes.Dirs[p.Root] {
+					delete(s.books, p.Root)
 					s.projects[i].Absent = library.Absent(p.Root)
 					changed = append(changed, p.Root)
 				}
@@ -1001,8 +1032,15 @@ func (s *shell) tick(ctx widget.Context) {
 	}
 	if s.renameAsk.Swap(false) && s.rename != nil {
 		name := ""
-		if r := s.bookReport(s.renameID); r != nil {
-			name = r.Name
+		for _, r := range s.bookOf(s.renameRoot).Reports {
+			if r.ID == s.renameID {
+				name = r.Name
+			}
+		}
+		if s.renameRoot == "" {
+			if r := s.bookReport(s.renameID); r != nil {
+				name = r.Name
+			}
 		}
 		s.rename.SetTheme(s.workspaceTheme())
 		s.rename.Show(name)
@@ -1280,7 +1318,8 @@ func (s *shell) items() []ui.Item {
 			continue
 		}
 		hasProject = true
-		if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !s.branchHitMemo(p.Root, q, hits) {
+		// A project with reports stays under a filter, so its Reports folder does.
+		if q != "" && !strings.Contains(strings.ToLower(p.Name), q) && !s.hasReports(p.Root) && !s.branchHitMemo(p.Root, q, hits) {
 			continue
 		}
 		out = append(out, ui.Item{
@@ -1294,6 +1333,7 @@ func (s *shell) items() []ui.Item {
 		if !s.expanded[p.Root] {
 			continue
 		}
+		out = append(out, s.reportFolderItems(p)...)
 		out = append(out, s.walk(p.Root, p, 1, q, hits)...)
 	}
 	if !hasProject {
@@ -1308,13 +1348,13 @@ func (s *shell) items() []ui.Item {
 func disambiguateDirs(items []ui.Item) {
 	counts := map[string]int{}
 	for _, it := range items {
-		if !it.Dir || it.Path == "" {
+		if !it.Dir || it.Path == "" || it.Report != 0 {
 			continue
 		}
 		counts[strings.ToLower(filepath.Base(it.Path))]++
 	}
 	for i, it := range items {
-		if !it.Dir || it.Path == "" {
+		if !it.Dir || it.Path == "" || it.Report != 0 {
 			continue
 		}
 		base := filepath.Base(it.Path)
@@ -2449,8 +2489,11 @@ func (s *shell) build() widget.Widget {
 	)
 	left := ui.NewSidePane(ui.NewNarrow(s.filterField), s.actions, s.side)
 	s.pane = left
-	bar := ui.NewModeBar(s.setSide)
+	// The desktop lists reports in the file tree. The browser workspace keeps
+	// its Reports tab for the library's publications.
+	bar := ui.NewFilesHistoryBar(s.setSide)
 	if s.remote != nil {
+		bar = ui.NewModeBar(s.setSide)
 		bar.SetAvailable(s.browserSideAvailable)
 	}
 	bar.SetTheme(s.workspaceTheme())
@@ -2466,14 +2509,13 @@ func (s *shell) build() widget.Widget {
 	})
 	s.histScopeBar.SetTheme(s.workspaceTheme())
 	left.SetHistoryBar(s.histScopeBar)
-	addReport := s.newReport
+	var plus *ui.ReportBar
 	if s.remote != nil {
-		addReport = nil
+		plus = ui.NewReportBar(nil, s.pickReportProject)
+		plus.SetTheme(s.workspaceTheme())
+		s.reports = plus
+		left.SetReportBar(plus)
 	}
-	plus := ui.NewReportBar(addReport, s.pickReportProject)
-	plus.SetTheme(s.workspaceTheme())
-	s.reports = plus
-	left.SetReportBar(plus)
 	left.SetTheme(s.workspaceTheme())
 
 	tools := ui.NewToolBar(ui.DocumentTools(), s.onTool)
@@ -2568,12 +2610,15 @@ func (s *shell) build() widget.Widget {
 	s.applyChrome = func(t theme.Theme) {
 		fieldLook = t
 		for _, w := range []interface{ SetTheme(theme.Theme) }{
-			s.side, s.actions, bar, fileTools, left, plus, s.histScopeBar,
+			s.side, s.actions, bar, fileTools, left, s.histScopeBar,
 			s.act, s.mode, tools, railBtn, exportBtn, s.imgScaleCtl, s.zoomCtl,
 			split, s.pair, s.rail, s.railSplit, s.sheet, s.rename, s.mcpHelp,
 			s.organiser, s.orgSplit,
 		} {
 			w.SetTheme(t)
+		}
+		if plus != nil {
+			plus.SetTheme(t)
 		}
 		if s.palette != nil {
 			s.palette.SetTheme(t)
@@ -2716,7 +2761,8 @@ func (s *shell) showTreeMenu(it ui.Item, at geometry.Point) {
 	// A report note is a row on the Reports tab or in the organiser.
 	reportFile := !it.Dir && it.Note != ""
 	s.menu.AllowShell(s.console != nil && s.remote == nil && !s.reportMode)
-	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "" && it.Note == "", reportFile, reportDir)
+	s.menu.SetReport(!s.reportMode && !it.Dir && it.Path != "" && it.Note == "" && !virtualRow(it), reportFile, reportDir)
+	s.menu.AllowNewReport(s.remote == nil && !s.reportMode)
 	if s.tabMenu != nil {
 		s.tabMenu.Hide()
 	}
@@ -2734,7 +2780,7 @@ func (s *shell) showTabMenu(i int, at geometry.Point) {
 	}
 	s.tabMenu.SetTheme(s.workspaceTheme())
 	s.tabMenu.AllowClosePane(s.layoutTree().First != nil)
-	s.tabMenu.Show(fileTitle(s.docs[i].path), i, len(s.docs), at)
+	s.tabMenu.Show(tabTitle(s.docs[i]), i, len(s.docs), at)
 	s.redraw()
 }
 
@@ -2763,8 +2809,21 @@ func (s *shell) onTreeMenu(it ui.Item, action string) {
 		s.showMessage("Project changes require the desktop app.")
 		return
 	}
+	switch action {
+	case ui.MenuShellHere, ui.MenuCopyPath, ui.MenuCopyRel, ui.MenuReveal, ui.MenuOpen, ui.MenuTrash, ui.MenuDelete:
+		// A report row has no file: nothing to copy, reveal, open or remove.
+		if s.refuseVirtual(it) {
+			return
+		}
+	}
 	var err error
 	switch action {
+	case ui.MenuReportNew:
+		s.newReportIn(it.ProjectRoot)
+		return
+	case ui.MenuReportExport:
+		s.exportReportIn(it.ProjectRoot, it.Rel)
+		return
 	case ui.MenuShellHere:
 		if it.Dir && it.Path != "" && s.console != nil {
 			s.showShell(s.console.StartInFolder(it.Path, s.wake))
@@ -2804,15 +2863,26 @@ func (s *shell) onTreeMenu(it ui.Item, action string) {
 		return
 	case ui.MenuReportRename:
 		s.renameID = it.Rel
+		s.renameRoot = it.ProjectRoot
+		if s.renameRoot == "" {
+			s.renameRoot = s.reportRoot
+		}
 		s.renameAsk.Store(true)
 		if s.wake != nil {
 			s.wake()
 		}
 		return
 	case ui.MenuReportDelete:
+		if it.ProjectRoot != "" {
+			s.loadReportsAt(it.ProjectRoot)
+		}
+		root := s.reportRoot
 		delete(s.reportOpen, it.Rel)
 		s.book.Delete(it.Rel)
 		s.saveReports()
+		// Closing the tab can move focus to another project's note, so the
+		// book is saved first.
+		s.closeReportTabs(root, it.Rel)
 		s.refresh()
 		return
 	case ui.MenuDelete:
@@ -2898,15 +2968,7 @@ func (s *shell) useReports() {
 	if root == s.reportRoot && s.reportRoot != "" {
 		return
 	}
-	book, err := project.LoadBook(root)
-	if err != nil {
-		log.Printf("reports: %s: %v", root, err)
-		book = project.Book{}
-	}
-	s.reportRoot = root
-	s.invalidateMenus()
-	s.reportOpen = nil
-	s.book = book
+	s.loadReportsAt(root)
 }
 
 func (s *shell) currentReportRoot() string {
@@ -2939,6 +3001,7 @@ func (s *shell) projectKnown(root string) bool {
 	return false
 }
 
+// pickReportProject is the browser Reports tab's project choice.
 func (s *shell) pickReportProject(root string) {
 	if !s.projectKnown(root) || root == s.reportPick {
 		return
@@ -2977,7 +3040,7 @@ func (s *shell) syncReportBar() {
 }
 
 func (s *shell) addToReport(it ui.Item) {
-	if it.Dir || it.Path == "" {
+	if it.Dir || it.Path == "" || virtualRow(it) {
 		return
 	}
 	s.useReports()
@@ -3030,6 +3093,10 @@ func (s *shell) onChevron(it ui.Item) {
 		s.toggleReportList(it.Rel)
 		return
 	}
+	if it.Report == ui.ReportFolder {
+		s.toggleReportFolder(it.ProjectRoot)
+		return
+	}
 	if it.Dir && it.Path != "" {
 		s.toggle(it)
 	}
@@ -3063,60 +3130,7 @@ func (s *shell) openReport(id string) {
 		s.redraw()
 		return
 	}
-	s.remember()
-	s.book.Open = id
-	s.saveReports()
-	// Missing files stay in place as a visible line, so the reading and the
-	// organiser keep the same order.
-	src, starts := project.Reading(s.reportRoot, rep.Files)
-	empty := len(rep.Files) == 0
-	if empty {
-		src = []byte("# " + rep.Name + "\n")
-		if s.line3 != nil {
-			s.line3.Set("Add a file to the report")
-			s.writeFooter()
-		}
-	}
-	s.reportStarts = starts
-	s.viewing = id
-	s.docPath = ""
-	s.docRel = ""
-	s.docProject = rep.Name
-	s.editing = false
-	s.buf = edit.New(string(src))
-	s.buf.MarkSaved()
-	if frame := s.currentFrame(); frame != nil {
-		frame.ShowB(false)
-	}
-	blocks := doc.Render("", src)
-	if page := s.currentPage(); page != nil {
-		page.UseBuffer(nil) // Joined report pages have no writable Markdown file.
-		page.SetPath("")
-		page.SetSource(s.reportRoot, blocks)
-	}
-	if scroll := s.paneAt(s.focus).scroll; scroll != nil {
-		scroll.Set(0)
-	}
-	if s.line1 != nil {
-		s.line1.Set(rep.Name)
-	}
-	if s.line2 != nil {
-		s.line2.Set("Report")
-	}
-	if s.line3 != nil && !empty {
-		s.line3.Set("Report")
-		s.writeFooter()
-	}
-	s.stats(string(src))
-	s.fillRail()
-	if s.rail != nil {
-		s.rail.ShowContents()
-	}
-	if s.side != nil {
-		s.side.Select("report:" + id)
-	}
-	s.syncAction()
-	s.refresh()
+	s.openReportIn(s.reportRoot, id)
 }
 
 func (s *shell) newReport() {
@@ -3197,7 +3211,8 @@ func (s *shell) dropDocs(path string) {
 		s.buf.MarkSaved()
 	}
 	for i := len(s.docs) - 1; i >= 0; i-- {
-		if !underPath(s.docs[i].path, path) {
+		// A report tab goes with its project.
+		if !underPath(s.docs[i].path, path) && !underPath(s.docs[i].reportRoot, path) {
 			continue
 		}
 		if s.docs[i].buf != nil {
@@ -3214,7 +3229,9 @@ func underPath(path, root string) bool {
 	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
-func (s *shell) openExport() { s.openExportScope(s.reportMode) }
+// openExport exports the report when a report is the reading or the Reports
+// tab shows, and the document otherwise.
+func (s *shell) openExport() { s.openExportScope(s.reportMode || s.viewing != "") }
 
 func (s *shell) openExportScope(reportScope bool) {
 	if s.sheet == nil {

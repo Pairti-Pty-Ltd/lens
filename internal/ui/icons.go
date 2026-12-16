@@ -98,7 +98,28 @@ var (
 		icon.Move(14, 3), icon.Line(14, 7), icon.Line(18, 7),
 		icon.Move(10, 14), icon.Line(15, 14),
 	)
+	// iconReportFolder is the virtual Reports folder at the top of a project:
+	// a folder holding two lines of a list, so it reads apart from a disk folder.
+	iconReportFolder = stroke("report-folder",
+		icon.Move(3, 6), icon.Line(10, 6), icon.Line(12, 9), icon.Line(21, 9), icon.Line(21, 20), icon.Line(3, 20), icon.ClosePath(),
+		icon.Move(7, 13), icon.Line(17, 13),
+		icon.Move(7, 16), icon.Line(13, 16),
+	)
+	// iconReport is one report: a bound booklet with a spine and two lines,
+	// unlike the folded corner of a note.
+	iconReport = stroke("report",
+		icon.Move(6, 3), icon.Line(18, 3), icon.Line(18, 21), icon.Line(6, 21), icon.ClosePath(),
+		icon.Move(9, 3), icon.Line(9, 21),
+		icon.Move(12, 8), icon.Line(15, 8),
+		icon.Move(12, 12), icon.Line(15, 12),
+	)
 )
+
+// ReportFolderIcon is the Reports folder icon in the file tree.
+func ReportFolderIcon() icon.IconData { return iconReportFolder }
+
+// ReportIcon is a report row's icon in the file tree.
+func ReportIcon() icon.IconData { return iconReport }
 
 // DocumentTools is the Zettlr-shaped toolbar. Files, Open, and Remove do
 // something. The rest are named placeholders.

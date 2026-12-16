@@ -23,6 +23,7 @@ type ModeBar struct {
 	widget.WidgetBase
 	theme     theme.Theme
 	labels    []string
+	modes     []int // mode of each label; nil means the label index
 	mode      int
 	on        func(mode int)
 	available func(int) bool
@@ -35,6 +36,26 @@ func NewModeBar(on func(int)) *ModeBar {
 	m.SetEnabled(true)
 	return m
 }
+
+// NewFilesHistoryBar returns a Files | History control. The desktop lists
+// reports in the file tree, so it has no Reports tab.
+func NewFilesHistoryBar(on func(int)) *ModeBar {
+	m := NewModeBar(on)
+	m.labels = []string{"Files", "History"}
+	m.modes = []int{SideFiles, SideHistory}
+	return m
+}
+
+// modeAt is the mode of label i.
+func (m *ModeBar) modeAt(i int) int {
+	if i >= 0 && i < len(m.modes) {
+		return m.modes[i]
+	}
+	return i
+}
+
+// Labels is the tab names in order.
+func (m *ModeBar) Labels() []string { return append([]string(nil), m.labels...) }
 
 // NewHistoryScopeBar switches the Git log between a file and its repository.
 func NewHistoryScopeBar(on func(int)) *ModeBar {
@@ -89,10 +110,10 @@ func (m *ModeBar) Draw(_ widget.Context, canvas widget.Canvas) {
 	width := b.Width() / float32(len(m.labels))
 	for i, label := range m.labels {
 		box := geometry.NewRect(b.Min.X+float32(i)*width, b.Min.Y, width, b.Height())
-		if i == m.mode {
+		if m.modeAt(i) == m.mode {
 			canvas.DrawRoundRect(box, mixHex(m.theme.Surface, m.theme.Ink, 0.12), 6)
 		}
-		m.label(canvas, box, label, i)
+		m.label(canvas, box, label, m.modeAt(i))
 	}
 	canvas.StrokeRoundRect(b, rgb(m.theme.Rule), 6, 1)
 }
@@ -117,7 +138,7 @@ func (m *ModeBar) Event(ctx widget.Context, e event.Event) bool {
 	if !b.Contains(me.Position) {
 		return false
 	}
-	mode := min(len(m.labels)-1, int((me.Position.X-b.Min.X)/b.Width()*float32(len(m.labels))))
+	mode := m.modeAt(min(len(m.labels)-1, int((me.Position.X-b.Min.X)/b.Width()*float32(len(m.labels)))))
 	if m.available != nil && !m.available(mode) {
 		return true
 	}

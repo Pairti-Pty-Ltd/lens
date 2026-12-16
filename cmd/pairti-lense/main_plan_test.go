@@ -320,6 +320,7 @@ func TestFooterNamesTheBranch(t *testing.T) {
 	}
 }
 
+// The browser workspace keeps the Reports tab and its project choice.
 func TestReportListStaysOnTheChosenProject(t *testing.T) {
 	s := testShell()
 	refer := t.TempDir()
@@ -358,6 +359,8 @@ func TestReportListStaysOnTheChosenProject(t *testing.T) {
 	}
 }
 
+// The browser workspace's Reports tab lists names; the desktop organiser
+// holds the notes.
 func TestReportListShowsReportNamesOnly(t *testing.T) {
 	s := testShell()
 	root := t.TempDir()
@@ -549,8 +552,8 @@ func TestSelectReportReplacesChapterContentsWithWholeReport(t *testing.T) {
 	s := testShell()
 	root := t.TempDir()
 	s.projects = []doc.Project{{Name: "manual", Root: root}}
-	s.reportMode = true
 	s.reportRoot = root
+	s.expanded[root] = true
 	s.book.Add()
 	for _, file := range []struct{ name, text string }{
 		{"index.md", "# Manual\n\n## Context\n"},
@@ -563,7 +566,14 @@ func TestSelectReportReplacesChapterContentsWithWholeReport(t *testing.T) {
 	}
 	s.rail = ui.NewRail(s.jump, s.follow)
 	s.rail.SetOutline([]ui.Heading{{Text: "Previous file"}})
-	s.onReport(ui.Item{Dir: true, Rel: s.book.Reports[0].ID})
+	// Choose the report in the Files tree.
+	var row ui.Item
+	for _, it := range s.items() {
+		if it.Report == ui.ReportRow {
+			row = it
+		}
+	}
+	s.onItem(row)
 	heads := s.rail.Outline()
 	if len(heads) != 4 {
 		t.Fatalf("report contents %+v", heads)

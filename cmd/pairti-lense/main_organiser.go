@@ -43,7 +43,8 @@ func (s *shell) organiserColumn(reading widget.Widget) widget.Widget {
 	return s.orgSplit
 }
 
-// organiserShown reports whether the open report is the reading.
+// organiserShown reports whether a report tab is the active tab. Its
+// reading is the joined report; viewing is set only while it has focus.
 func (s *shell) organiserShown() bool {
 	return s.remote == nil && s.viewing != "" && s.bookReport(s.viewing) != nil
 }
@@ -95,7 +96,7 @@ func (s *shell) organiserItems() []ui.Item {
 // reportEntry is how the open book stores a note: a path relative to the
 // owning project, or a foreign project's root and the path within it.
 func (s *shell) reportEntry(it ui.Item) string {
-	if it.Dir || it.Path == "" || s.reportRoot == "" {
+	if it.Dir || it.Path == "" || s.reportRoot == "" || virtualRow(it) {
 		return ""
 	}
 	if rel, err := filepath.Rel(s.reportRoot, it.Path); err == nil && filepath.IsLocal(rel) {

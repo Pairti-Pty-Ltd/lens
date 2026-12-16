@@ -31,7 +31,19 @@ type Item struct {
 	Revision    string // Git commit for a historical file
 	Note        string // report id when this row is a file inside a report
 	Missing     bool   // a report note whose file is gone
+	Report      int    // ReportFolder, ReportRow or ReportNew: a virtual row with no file behind it
 }
+
+// Virtual report rows in the file tree. Their Path starts with "report:", so
+// no file action, watcher or index treats them as files.
+const (
+	// ReportFolder is the Reports folder pinned at the top of a project.
+	ReportFolder = iota + 1
+	// ReportRow is one report under the Reports folder. Rel is its ID.
+	ReportRow
+	// ReportNew is the "+ New report" row at the end of the folder.
+	ReportNew
+)
 
 // Sidebar draws the project tree and hit-tests in the same coordinates it paints.
 // It does not use the toolkit tree, whose click position and row bounds disagree.
@@ -140,7 +152,22 @@ func (s *Sidebar) Draw(_ widget.Context, canvas widget.Canvas) {
 				color = muted
 			}
 			box := geometry.NewRect(x, y+(sidebarRow-14)/2, 14, 14)
-			if it.Dir {
+			if it.Report == ReportFolder {
+				chev := icon.ChevronRight
+				if it.Expanded {
+					chev = icon.ChevronDown
+				}
+				icon.Draw(canvas, chev, box, muted)
+				icon.Draw(canvas, iconReportFolder, box.TranslateXY(16, 0), muted)
+				x += 34
+			} else if it.Report == ReportRow {
+				icon.Draw(canvas, iconReport, box.TranslateXY(16, 0), rgb(s.theme.Accent))
+				x += 34
+			} else if it.Report == ReportNew {
+				icon.Draw(canvas, icon.Add, box.TranslateXY(16, 0), muted)
+				color = muted
+				x += 34
+			} else if it.Dir {
 				chev := icon.ChevronRight
 				folder := icon.FolderClosed
 				if it.Expanded {
@@ -313,7 +340,7 @@ func (s *Sidebar) startDrag(ctx widget.Context, me *event.MouseEvent) bool {
 		return false
 	}
 	it := s.items[i]
-	if it.Dir || it.More || it.Path == "" || it.Note != "" || !s.dragOK(it) {
+	if it.Dir || it.More || it.Path == "" || it.Note != "" || it.Report != 0 || !s.dragOK(it) {
 		return false
 	}
 	cp := *me

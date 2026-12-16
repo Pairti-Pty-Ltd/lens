@@ -335,6 +335,9 @@ func enclosingRoot(roots []string, path string) string {
 }
 
 func skipIndexPath(path string) bool {
+	if strings.HasPrefix(path, virtualReport) {
+		return true
+	}
 	for _, part := range strings.Split(path, string(filepath.Separator)) {
 		if part == "" || part == "." {
 			continue
@@ -355,8 +358,16 @@ func pathDropped(drops []string, path string) bool {
 	return false
 }
 
-// Put replaces one note, usually after a save.
+// virtualReport starts the path of a report row in the file tree. A report
+// is a list of notes, not a note, so it is never indexed.
+const virtualReport = "report:"
+
+// Put replaces one note, usually after a save. A report row's virtual path
+// is refused.
 func (x *Index) Put(path, root string, src []byte) {
+	if strings.HasPrefix(path, virtualReport) {
+		return
+	}
 	if x.disk != nil {
 		x.disk.put(path, root, src)
 		return

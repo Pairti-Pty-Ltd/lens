@@ -115,3 +115,32 @@ func TestFolderShellMenu(t *testing.T) {
 		t.Fatal("shell visible on a file")
 	}
 }
+
+func TestTreeMenuReportRows(t *testing.T) {
+	menu := NewTreeMenu(nil)
+	menu.SetBounds(geometry.NewRect(0, 0, 800, 600))
+	menu.AllowNewReport(true)
+	has := func(it Item, want ...string) {
+		t.Helper()
+		menu.Show(it, geometry.Pt(40, 40))
+		var got []string
+		for _, id := range []string{MenuReportNew, MenuReportRename, MenuReportDelete, MenuReportExport, MenuReportAdd, MenuCopyPath, MenuCopyRel, MenuReveal, MenuOpen, MenuTrash, MenuDelete} {
+			if _, ok := menu.Spot(id); ok {
+				got = append(got, id)
+			}
+		}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("%s: %v, want %v", it.Label, got, want)
+		}
+	}
+	has(Item{Label: "pairti-lense", Path: "/p", ProjectRoot: "/p", Dir: true}, MenuReportNew, MenuCopyPath, MenuCopyRel, MenuReveal, MenuOpen, MenuTrash, MenuDelete)
+	has(Item{Label: "doc", Path: "/p/doc", ProjectRoot: "/p", Dir: true}, MenuCopyPath, MenuCopyRel, MenuReveal, MenuOpen, MenuTrash, MenuDelete)
+	has(Item{Label: "Reports", Path: "report:/p", ProjectRoot: "/p", Dir: true, Report: ReportFolder}, MenuReportNew)
+	has(Item{Label: "Broker", Path: "report:/p#report-2", Rel: "report-2", ProjectRoot: "/p", Report: ReportRow}, MenuReportRename, MenuReportDelete, MenuReportExport)
+	text := painted(uitest.DrawWidget(menu))
+	for _, want := range []string{"Rename", "Delete report", "Export…"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %s in\n%s", want, text)
+		}
+	}
+}

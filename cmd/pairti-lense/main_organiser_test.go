@@ -107,11 +107,11 @@ func TestOfficeReportShowsOrganiserAndReading(t *testing.T) {
 	if len(heads) != 5 || heads[0].Text != "Part A: Setting up" || heads[1].Text != "Sign in and who does what" {
 		t.Fatalf("contents %+v", heads)
 	}
-	// The Reports tab is the report name only.
-	s.reportMode = true
+	// The Files tree lists the report by name only, under its Reports folder.
+	s.expanded[s.reportRoot] = true
 	for _, it := range s.items() {
-		if !it.Dir || it.Note != "" {
-			t.Fatalf("page row %+v on the Reports tab", it)
+		if it.Note != "" || it.Report == ui.ReportRow && it.Label != "Refer Assure - Office Admin Manual" {
+			t.Fatalf("page row %+v in the Files tree", it)
 		}
 	}
 	// Choosing a row scrolls the reading and leaves the report open.

@@ -105,6 +105,9 @@ func (s *shell) agentSnapshot(in agent.ReadIn) agent.Snapshot {
 	}
 	focus := s.focusedIndex()
 	for i, d := range s.docs {
+		if d.report != "" {
+			continue // a report tab is a read-only reading with no file to edit
+		}
 		title := filepath.Base(d.path)
 		if d.buf != nil && doc.IsMarkdown(d.path) {
 			if t := doc.Title([]byte(d.buf.Text())); t != "" {

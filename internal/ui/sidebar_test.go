@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/uitest"
 )
@@ -223,4 +224,67 @@ func TestRevealSelectedScrollsOwningProjectRowIntoView(t *testing.T) {
 		}
 	}
 	t.Fatal("selected draft did not paint fully inside the sidebar")
+}
+
+// iconLines is the line segments painted in the icon slot of a one-row tree.
+func iconLines(it Item) []string {
+	s := NewSidebar(nil)
+	s.SetItems([]Item{it})
+	s.SetBounds(geometry.NewRect(0, 0, 280, 26))
+	slot := geometry.NewRect(4+float32(it.Depth)*16+16, 0, 15, 26)
+	var out []string
+	for _, l := range uitest.DrawWidget(s).Lines {
+		if slot.Contains(l.From) && slot.Contains(l.To) {
+			out = append(out, fmt.Sprintf("%.1f,%.1f-%.1f,%.1f", l.From.X, l.From.Y, l.To.X, l.To.Y))
+		}
+	}
+	return out
+}
+
+func TestReportRowsDrawTheirOwnIcons(t *testing.T) {
+	folder := iconLines(Item{Depth: 1, Label: "Reports", Path: "report:/p", Dir: true, Expanded: true, Report: ReportFolder})
+	report := iconLines(Item{Depth: 2, Label: "Office Admin", Path: "report:/p#report-1", Report: ReportRow})
+	note := iconLines(Item{Depth: 2, Label: "index", Path: "/p/index.md"})
+	count := func(d []string) string { return strings.Join(d, " ") }
+	if len(folder) != 8 || len(report) != 7 { // the strokes of iconReportFolder and iconReport
+		t.Fatalf("folder %d strokes, report %d strokes", len(folder), len(report))
+	}
+	if count(report) == count(note) || count(folder) == count(report) {
+		t.Fatal("report icons look like a note or each other")
+	}
+	if ReportFolderIcon().Name == ReportIcon().Name {
+		t.Fatal("icons share a name")
+	}
+}
+
+func TestReportRowsDoNotDrag(t *testing.T) {
+	var dragged bool
+	var picked string
+	s := NewSidebar(func(it Item) { picked = it.Label })
+	s.SetItems([]Item{{Label: "Office Admin", Path: "report:/p#report-1", Rel: "report-1", Report: ReportRow}})
+	s.SetBounds(geometry.NewRect(0, 0, 280, 120))
+	s.OnDrag(func(Item) bool { return true }, func(Item, geometry.Point, bool) { dragged = true })
+	s.Event(nil, mouse(event.MousePress, geometry.Pt(60, 13)))
+	s.Event(nil, mouse(event.MouseDrag, geometry.Pt(240, 90)))
+	s.Event(nil, mouse(event.MouseRelease, geometry.Pt(240, 90)))
+	if dragged || picked != "Office Admin" {
+		t.Fatalf("dragged %v picked %q", dragged, picked)
+	}
+}
+
+func TestDesktopSideTabsAreFilesAndHistory(t *testing.T) {
+	var got []int
+	m := NewFilesHistoryBar(func(mode int) { got = append(got, mode) })
+	m.SetBounds(geometry.NewRect(0, 0, 200, 26))
+	if strings.Join(m.Labels(), "|") != "Files|History" {
+		t.Fatalf("labels %v", m.Labels())
+	}
+	m.Event(nil, mouse(event.MousePress, geometry.Pt(150, 10)))
+	m.Event(nil, mouse(event.MousePress, geometry.Pt(20, 10)))
+	if len(got) != 2 || got[0] != SideHistory || got[1] != SideFiles {
+		t.Fatalf("modes %v", got)
+	}
+	if text := painted(uitest.DrawWidget(m)); strings.Contains(text, "Reports") {
+		t.Fatalf("painted %q", text)
+	}
 }

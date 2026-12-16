@@ -128,6 +128,10 @@ func (s *shell) loadPane(pane int) {
 		return
 	}
 	d := s.docs[idx]
+	if d.report != "" {
+		s.loadReportTab(pane, idx)
+		return
+	}
 	if doc.IsViewed(d.path) {
 		p.raw = false
 		if editor != nil {
@@ -173,7 +177,10 @@ func (s *shell) notePage(pane int) {
 		s.remember()
 		s.focus = pane
 		i := s.focusedIndex()
-		if i >= 0 && i < len(s.docs) {
+		if s.viewing != "" || i >= 0 && s.docs[i].report != "" {
+			// Into or out of a report tab: the organiser follows it.
+			s.applyFocus()
+		} else if i >= 0 && i < len(s.docs) {
 			d := s.docs[i]
 			s.docPath = d.path
 			s.docRel = d.rel
@@ -330,6 +337,8 @@ func (s *shell) pageOpen() bool {
 
 func (s *shell) applyFocus() {
 	defer s.syncCommand()
+	// The organiser shows exactly while a report tab is the active tab.
+	defer s.syncOrganiser()
 	s.syncDocuments()
 	s.viewing = ""
 	if s.diff != nil && s.diff.pane != s.focus {
@@ -357,11 +366,18 @@ func (s *shell) applyFocus() {
 		return
 	}
 	d := s.docs[i]
+	if d.report != "" {
+		s.focusReport(d)
+		return
+	}
 	s.docPath = d.path
 	s.docRel = d.rel
 	s.docProject = d.project
 	s.buf = d.buf
 	s.editing = s.paneAt(s.focus).raw
+	if root, _, _ := s.placeOf(d.path); root != "" {
+		s.followProject(root)
+	}
 	text := ""
 	if s.buf != nil {
 		text = s.buf.Text()
@@ -597,7 +613,7 @@ func (s *shell) saveSession() {
 	st := session.State{Recent: s.recent, Active: s.active, Split: -1, Layout: s.layoutTree(), Views: map[int]session.PaneView{}, Focus: s.focus, HideRawNumbers: s.hideRawNumbers, FormattedNumbers: s.formattedNumbers}
 	for _, d := range s.docs {
 		if d.path == "" {
-			continue
+			continue // A report tab is not kept: it reopens from the Reports folder.
 		}
 		st.Docs = append(st.Docs, session.Doc{Path: d.path, Raw: d.editing})
 	}
@@ -779,7 +795,7 @@ func (s *shell) syncTabs() {
 		if i == focus && s.buf != nil {
 			dirty = s.buf.Dirty()
 		}
-		items[i] = ui.Tab{Label: fileTitle(d.path), Dirty: dirty, Updated: d.glow != nil && !d.glow.Armed()}
+		items[i] = ui.Tab{Label: tabTitle(d), Dirty: dirty, Updated: d.glow != nil && !d.glow.Armed()}
 	}
 	for _, id := range s.layoutTree().Leaves() {
 		p := s.paneAt(id)
@@ -1067,7 +1083,7 @@ func (s *shell) syncDocuments() {
 	}
 	saved := make(map[string]string, len(s.docs))
 	for _, d := range s.docs {
-		if d.buf != nil {
+		if d.buf != nil && d.path != "" { // a report tab has no file to watch
 			saved[d.path] = d.buf.Saved()
 		}
 	}

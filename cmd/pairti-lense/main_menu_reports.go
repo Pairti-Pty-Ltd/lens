@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/project"
@@ -11,7 +12,9 @@ import (
 
 // reportMenuCommands snapshots the structure; validation and checkmarks use
 // live shell state. Folder paths and report IDs identify each action even
-// when the titles shown by two projects are identical.
+// when the titles shown by two projects are identical. On the desktop the
+// project is the one of the open report, the current note, or the project
+// last chosen in the file tree; the browser workspace keeps its Reports tab.
 func (s *shell) reportMenuCommands() []menuCommand {
 	s.useReports()
 	var commands []menuCommand
@@ -42,6 +45,7 @@ func (s *shell) reportMenuCommands() []menuCommand {
 				continue
 			}
 		}
+		root := p.Root
 		names := map[string]int{}
 		for _, rep := range book.Reports {
 			names[rep.Name]++
@@ -52,9 +56,13 @@ func (s *shell) reportMenuCommands() []menuCommand {
 				title += " (" + rep.ID + ")"
 			}
 			add(group, title, func() {
-				s.pickReportProject(p.Root)
-				s.goToSidebar(ui.SideReports)
-				s.openReport(rep.ID)
+				if s.remote != nil {
+					s.pickReportProject(root)
+					s.goToSidebar(ui.SideReports)
+					s.openReport(rep.ID)
+					return
+				}
+				s.openReportIn(root, rep.ID)
 			}, nil, func() bool { return s.reportRoot == p.Root && s.book.Open == rep.ID })
 		}
 		if len(book.Reports) == 0 {
@@ -68,18 +76,20 @@ func (s *shell) reportMenuCommands() []menuCommand {
 	hasProject := func() bool { return s.projectKnown(s.reportRoot) }
 	current := func() bool { _, ok := s.book.Current(); return hasProject() && ok }
 	add("Reports", "New Report", func() {
-		s.goToSidebar(ui.SideReports)
-		s.newReport()
-		s.openReport(s.book.Open)
+		if s.remote != nil {
+			s.goToSidebar(ui.SideReports)
+			s.newReport()
+			s.openReport(s.book.Open)
+			return
+		}
+		s.newReportIn(s.reportRoot)
 	}, hasProject, nil)
 	add("Reports", "Rename Report…", func() {
 		s.onTreeMenu(ui.Item{Rel: s.book.Open}, ui.MenuReportRename)
 	}, current, nil)
 	add("Reports", "Delete Report", func() {
+		// Deleting closes the report's tab, and the organiser with it.
 		s.onTreeMenu(ui.Item{Rel: s.book.Open}, ui.MenuReportDelete)
-		if s.viewing != "" {
-			s.restoreDoc()
-		}
 	}, current, nil)
 	add("Reports", "Add Current Document", func() {
 		rel, _ := filepath.Rel(s.reportRoot, s.docPath)
@@ -120,10 +130,10 @@ func (s *shell) reportMenuCommands() []menuCommand {
 		}
 	}
 	add("Reports", "Export Report…", func() {
-		if !s.reportMode {
+		if s.remote != nil && !s.reportMode {
 			s.goToSidebar(ui.SideReports)
 		}
-		s.openExport()
+		s.openExportScope(true)
 	}, func() bool {
 		r, ok := s.book.Current()
 		return ok && hasProject() && len(r.Files) > 0
@@ -132,12 +142,19 @@ func (s *shell) reportMenuCommands() []menuCommand {
 }
 
 func (s *shell) renameReport(name string) {
+	if s.renameRoot != "" {
+		s.loadReportsAt(s.renameRoot)
+	}
 	if s.book.Rename(s.renameID, name) {
 		s.saveReports()
+		if i := s.reportTab(s.reportRoot, s.renameID); i >= 0 {
+			s.docs[i].project = strings.TrimSpace(name)
+		}
 		if s.viewing == s.renameID {
 			s.openReport(s.renameID)
 		} else {
 			s.refresh()
+			s.syncTabs()
 		}
 	}
 }
