@@ -55,7 +55,15 @@ func exportDocx(req ExportRequest, b Brand, dir, name, title, author, date, lice
 		return Result{}, err
 	}
 	defer os.RemoveAll(work)
-	args := []string{"--from=markdown", "--to=docx", "--resource-path=" + resourcePath(work, req.Base)}
+	args := []string{"--from=markdown", "--to=docx", "--resource-path=" + resourcePath(work, req.Base), "--lua-filter=linebreak.lua"}
+	// The Word writer drops raw HTML, so every export turns inline <br> into a line break.
+	linebreak, err := brandFS.ReadFile("brand/linebreak.lua")
+	if err != nil {
+		return Result{}, err
+	}
+	if err := os.WriteFile(filepath.Join(work, "linebreak.lua"), linebreak, 0600); err != nil {
+		return Result{}, err
+	}
 	if b.ID != "default" {
 		if err := b.stageAsset(b.Logo, filepath.Join(work, "logo.png")); err != nil {
 			return Result{}, err

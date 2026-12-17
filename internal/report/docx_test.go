@@ -456,3 +456,69 @@ func TestDocxTableRetainsReferenceSection(t *testing.T) {
 		t.Fatal("continuation restarted first-page settings")
 	}
 }
+
+func TestDocxKeepsInlineLineBreaks(t *testing.T) {
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	installExample(t, emptyBrands(t))
+	src := []byte("| Need | Notes |\n|---|---|\n| health features:<br>- Information extraction | x<br/>y<BR />z |\n\nAfter a<br>b.\n")
+	for _, brand := range []string{"default", "cedar"} {
+		t.Run(brand, func(t *testing.T) {
+			res, err := Export(ExportRequest{Src: src, Brand: brand, Target: "docx", Dir: t.TempDir(), Pandoc: bin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			z, err := zip.OpenReader(res.PDF)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			f, err := z.Open("word/document.xml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			// Text runs with each plain <w:br/> rendered as a newline.
+			var text strings.Builder
+			decoder := xml.NewDecoder(f)
+			for {
+				token, err := decoder.Token()
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				start, ok := token.(xml.StartElement)
+				if !ok {
+					continue
+				}
+				switch start.Name.Local {
+				case "t":
+					var s string
+					if err := decoder.DecodeElement(&s, &start); err != nil {
+						t.Fatal(err)
+					}
+					text.WriteString(s)
+				case "br":
+					if len(start.Attr) == 0 {
+						text.WriteString("\n")
+					}
+				case "p":
+					text.WriteString("|")
+				}
+			}
+			got := text.String()
+			for _, want := range []string{"health features:\n- Information extraction", "x\ny\nz", "After a\nb."} {
+				if !strings.Contains(got, want) {
+					t.Errorf("missing %q in %q", want, got)
+				}
+			}
+			if strings.Contains(strings.ToLower(got), "<br") {
+				t.Errorf("literal <br> in %q", got)
+			}
+		})
+	}
+}

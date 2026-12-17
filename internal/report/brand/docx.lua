@@ -121,7 +121,10 @@ local function inline_runs(inlines, opts)
   end
 
   for _, inline in ipairs(inlines) do
-    if inline.t == "Space" or inline.t == "SoftBreak" or inline.t == "LineBreak" then
+    if inline.t == "LineBreak" then
+      flush()
+      table.insert(parts, "<w:r><w:br /></w:r>")
+    elseif inline.t == "Space" or inline.t == "SoftBreak" then
       table.insert(buffer, " ")
     elseif inline.t ~= "Note" and inline.content ~= nil and type(inline.content) ~= "string" then
       flush()
