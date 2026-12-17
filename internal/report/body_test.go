@@ -36,8 +36,8 @@ func TestBodyCopiesALocalImage(t *testing.T) {
 	f.Close()
 	work := t.TempDir()
 	got := writeBody(work, dir, []byte("# Note\n\n![plate](figures/shot.png)\n"))
-	if !strings.Contains(got, `#image("img-1.png"`) {
-		t.Fatalf("image missing:\n%s", got)
+	if !strings.Contains(got, `#block(breakable: false)[#image("img-1.png"`) {
+		t.Fatalf("image missing or breakable:\n%s", got)
 	}
 	if _, err := os.Stat(filepath.Join(work, "img-1.png")); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestBodyRendersAMermaidFence(t *testing.T) {
 	}
 }
 
-func TestBodySplitsATallDiagram(t *testing.T) {
+func TestBodyKeepsATallDiagramWhole(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("```mermaid\ngraph TD\n")
 	for i := 0; i < 36; i++ {
@@ -81,18 +81,26 @@ func TestBodySplitsATallDiagram(t *testing.T) {
 	if strings.Contains(got, "Step 0") {
 		t.Fatalf("source kept:\n%s", got)
 	}
-	if !strings.Contains(got, `#image("diag-1.png"`) || !strings.Contains(got, `#image("diag-1-2.png"`) {
-		t.Fatalf("diagram was not split:\n%s", got)
+	if strings.Count(got, "#image(") != 1 || !strings.Contains(got, `#block(breakable: false)[#image("diag-1.png", width: `) {
+		t.Fatalf("diagram is not one unbreakable picture:\n%s", got)
 	}
-	for _, name := range []string{"diag-1.png", "diag-1-2.png"} {
-		_, h, ok := imagePixels(filepath.Join(work, name))
-		if !ok {
-			t.Fatal(name)
-		}
-		hm := float64(h) / diagramDPI * 25.4
-		if hm > diagramSliceMM*1.25 {
-			t.Fatalf("%s is %.1fmm tall", name, hm)
-		}
+	if _, err := os.Stat(filepath.Join(work, "diag-1-2.png")); !os.IsNotExist(err) {
+		t.Fatalf("diagram was split: %v", err)
+	}
+	w, h, ok := imagePixels(filepath.Join(work, "diag-1.png"))
+	if !ok {
+		t.Fatal("diag-1.png")
+	}
+	if hm := float64(h) / diagramDPI * 25.4; hm <= diagramMaxHeightMM {
+		t.Fatalf("chart is only %.1fmm tall; the test needs one taller than a page", hm)
+	}
+	var wm float64
+	if _, err := fmt.Sscanf(got[strings.Index(got, "width: ")+len("width: "):], "%fmm", &wm); err != nil {
+		t.Fatalf("width: %v\n%s", err, got)
+	}
+	placedH := wm * float64(h) / float64(w)
+	if wm > diagramColumnMM || placedH > diagramMaxHeightMM+0.1 {
+		t.Fatalf("placed at %.1fmm by %.1fmm", wm, placedH)
 	}
 }
 

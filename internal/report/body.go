@@ -12,7 +12,6 @@ import (
 	_ "image/png"
 	"io"
 	"io/fs"
-	"math"
 	"net/url"
 	"os"
 	"path"
@@ -150,19 +149,12 @@ type typer struct {
 
 func (t *typer) diagram(source string) string {
 	t.diagrams++
-	names, ok := writeDiagram(t.work, t.diagrams, source)
+	name, ok := writeDiagram(t.work, t.diagrams, source)
 	if !ok {
 		t.diagrams--
 		return ""
 	}
-	var b strings.Builder
-	for i, name := range names {
-		if i > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(t.diagramFigure(name))
-	}
-	return b.String()
+	return t.diagramFigure(name)
 }
 
 func startsTable(blocks []doc.Block, i int) bool {
@@ -301,13 +293,19 @@ func (t *typer) figure(name, path string) string {
 		}
 		width = fmt.Sprintf("%.1fmm", wm*scale)
 	}
-	return "#image(\"" + typstStr(name) + "\", width: " + width + ")"
+	return unbreakableImage(name, width)
 }
 
 // diagramFigure sizes a paper diagram at the scale PaperPNG draws (2),
 // so the column width is the diagram's own width and not twice that.
 func (t *typer) diagramFigure(name string) string {
-	return "#image(\"" + typstStr(name) + "\", width: " + diagramWidth(filepath.Join(t.work, name)) + ")"
+	return unbreakableImage(name, diagramWidth(filepath.Join(t.work, name)))
+}
+
+// unbreakableImage keeps a picture whole: Typst moves the block to the next
+// page instead of cutting it at the page edge.
+func unbreakableImage(name, width string) string {
+	return "#block(breakable: false)[#image(\"" + typstStr(name) + "\", width: " + width + ")]"
 }
 
 func diagramWidth(path string) string {
@@ -321,8 +319,8 @@ func diagramWidth(path string) string {
 	if wm > diagramColumnMM {
 		scale = diagramColumnMM / wm
 	}
-	if hm*scale > diagramSliceMM {
-		scale = diagramSliceMM / hm
+	if hm*scale > diagramMaxHeightMM {
+		scale = diagramMaxHeightMM / hm
 	}
 	if scale > 1 {
 		scale = 1
@@ -435,125 +433,33 @@ func imagePixels(path string) (int, int, bool) {
 }
 
 // Paper diagrams are drawn at scale 2. 192 px is one inch on the page.
-// A picture stays at the 70% cap. A diagram uses the text column, and a
-// diagram taller than one page is cut into strips so the type stays readable.
+// A picture stays at the 70% cap. A diagram uses the text column and at most
+// 230 mm of height: the A4 content box in brand.typ is 251 mm, and the rest
+// leaves room for paragraph spacing so the unbreakable block fits a fresh page.
 const (
-	diagramDPI      = 192.0
-	diagramColumnMM = 166.0
-	diagramSliceMM  = 180.0
+	diagramDPI         = 192.0
+	diagramColumnMM    = 166.0
+	diagramMaxHeightMM = 230.0
 )
 
-// writeDiagram renders one mermaid fence into work. The names are the PNG
-// strips, top to bottom. One strip is diag-N.png. Further strips are
-// diag-N-2.png and so on.
-func writeDiagram(work string, n int, source string) ([]string, bool) {
+// writeDiagram renders one mermaid fence into work as diag-N.png. A diagram
+// is never cut into strips; the page scales it to fit instead.
+func writeDiagram(work string, n int, source string) (string, bool) {
 	if work == "" || n < 1 {
-		return nil, false
+		return "", false
 	}
 	data, err := mermaid.PaperPNG(context.Background(), source)
 	if err != nil || len(data) < 8 {
-		return nil, false
+		return "", false
 	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, false
+	if _, err := png.DecodeConfig(bytes.NewReader(data)); err != nil {
+		return "", false
 	}
-	parts := sliceDiagram(img)
-	names := make([]string, 0, len(parts))
-	for i, part := range parts {
-		name := fmt.Sprintf("diag-%d.png", n)
-		if i > 0 {
-			name = fmt.Sprintf("diag-%d-%d.png", n, i+1)
-		}
-		f, err := os.Create(filepath.Join(work, name))
-		if err != nil {
-			return nil, false
-		}
-		err = png.Encode(f, part)
-		closeErr := f.Close()
-		if err != nil || closeErr != nil {
-			return nil, false
-		}
-		names = append(names, name)
+	name := fmt.Sprintf("diag-%d.png", n)
+	if err := os.WriteFile(filepath.Join(work, name), data, 0o644); err != nil {
+		return "", false
 	}
-	return names, len(names) > 0
-}
-
-// sliceDiagram cuts a tall diagram into page-height strips. The cut is in
-// pixels of the scale-2 PNG, using the same column width the page will apply.
-func sliceDiagram(img image.Image) []image.Image {
-	b := img.Bounds()
-	if b.Dx() < 1 || b.Dy() < 1 {
-		return nil
-	}
-	mmW := float64(b.Dx()) / diagramDPI * 25.4
-	mmH := float64(b.Dy()) / diagramDPI * 25.4
-	if mmW > diagramColumnMM {
-		mmH *= diagramColumnMM / mmW
-	}
-	n := 1
-	if mmH > diagramSliceMM {
-		n = int(math.Ceil(mmH / diagramSliceMM))
-	}
-	if n < 2 {
-		return []image.Image{img}
-	}
-	sub, ok := img.(interface {
-		SubImage(image.Rectangle) image.Image
-	})
-	if !ok {
-		return []image.Image{img}
-	}
-	span := b.Dy() / n
-	out := make([]image.Image, 0, n)
-	top := b.Min.Y
-	for top < b.Max.Y {
-		bot := top + span
-		if bot >= b.Max.Y-span/5 {
-			bot = b.Max.Y
-		} else {
-			bot = lightestRow(img, bot-span/8, bot+span/8)
-			if bot <= top {
-				bot = top + span
-			}
-		}
-		out = append(out, sub.SubImage(image.Rect(b.Min.X, top, b.Max.X, bot)))
-		top = bot
-	}
-	return out
-}
-
-// lightestRow is the row in [from, to) whose pixels are closest to white,
-// so a page cut lands in a gap when the diagram has one there.
-func lightestRow(img image.Image, from, to int) int {
-	b := img.Bounds()
-	if from < b.Min.Y {
-		from = b.Min.Y
-	}
-	if to > b.Max.Y {
-		to = b.Max.Y
-	}
-	best := from
-	bestScore := -1.0
-	target := (from + to) / 2
-	for y := from; y < to; y += 2 {
-		var sum float64
-		n := 0
-		for x := b.Min.X; x < b.Max.X; x += 4 {
-			r, g, bl, _ := img.At(x, y).RGBA()
-			sum += float64(r + g + bl)
-			n++
-		}
-		if n == 0 {
-			continue
-		}
-		score := sum / float64(n)
-		closer := math.Abs(float64(y-target)) < math.Abs(float64(best-target))
-		if score > bestScore+1 || (closer && score >= bestScore-1) {
-			best, bestScore = y, score
-		}
-	}
-	return best
+	return name, true
 }
 
 // stageDiagrams replaces mermaid fences with pictures beside the note Pandoc
@@ -574,16 +480,10 @@ func stageDiagrams(work string, src []byte) []byte {
 		b.WriteString(s[:open])
 		if strings.EqualFold(lang, "mermaid") {
 			n++
-			if names, ok := writeDiagram(work, n, body); ok {
-				for i, name := range names {
-					if i > 0 {
-						b.WriteString("\n\n")
-					}
-					b.WriteString("![](")
-					b.WriteString(name)
-					b.WriteString(")")
-				}
-				b.WriteString("\n\n")
+			if name, ok := writeDiagram(work, n, body); ok {
+				b.WriteString("![](")
+				b.WriteString(name)
+				b.WriteString(")\n\n")
 				s = s[end:]
 				continue
 			}

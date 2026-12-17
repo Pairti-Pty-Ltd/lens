@@ -208,12 +208,13 @@ end
 
 -- A4 content box from the export template: 22mm side margins, 25mm top and bottom.
 -- An image may use at most 70% of that width and 70% of that height.
--- A mermaid strip (diag-N.png) is already page-height. It uses the text
--- column, measured at 192 dpi because the PNG is drawn at scale 2.
+-- A mermaid diagram (diag-N.png) is one picture, never strips. It uses the
+-- text column and at most 230mm of height, matching the PDF, measured at
+-- 192 dpi because the PNG is drawn at scale 2.
 local MAX_IMAGE_WIDTH_MM = 116.2
 local MAX_IMAGE_HEIGHT_MM = 172.9
 local DIAGRAM_WIDTH_MM = 166
-local DIAGRAM_HEIGHT_MM = 190
+local DIAGRAM_HEIGHT_MM = 230
 
 local function read_bytes(path)
   if os.getenv("LENS_LIBRARY_SNAPSHOT") == "true" then
