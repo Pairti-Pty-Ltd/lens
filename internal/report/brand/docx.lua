@@ -208,9 +208,11 @@ end
 
 -- A4 content box from the export template: 22mm side margins, 25mm top and bottom.
 -- An image may use at most 70% of that width and 70% of that height.
--- A mermaid diagram (diag-N.png) is one picture, never strips. It uses the
--- text column and at most 230mm of height, matching the PDF, measured at
--- 192 dpi because the PNG is drawn at scale 2.
+-- A mermaid diagram (diag-N.png, or pieces diag-N-M.png when it is too
+-- tall to stay readable on one page) arrives with the width the PDF uses, so
+-- every piece of one diagram keeps one scale. Without a width it uses the
+-- text column and at most 230mm of height, measured at 192 dpi because the
+-- PNG is drawn at scale 2.
 local MAX_IMAGE_WIDTH_MM = 116.2
 local MAX_IMAGE_HEIGHT_MM = 172.9
 local DIAGRAM_WIDTH_MM = 166
@@ -270,6 +272,9 @@ local function image_pixels(path)
 end
 
 function Image(img)
+  if img.src:find("diag%-") and img.attributes["width"] then
+    return img
+  end
   local width_px, height_px = image_pixels(img.src)
   local max_w, max_h, dpi = MAX_IMAGE_WIDTH_MM, MAX_IMAGE_HEIGHT_MM, 96
   if img.src:find("diag%-") then

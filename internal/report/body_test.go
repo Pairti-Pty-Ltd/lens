@@ -66,21 +66,36 @@ func TestBodyRendersAMermaidFence(t *testing.T) {
 	}
 }
 
-func TestBodyKeepsATallDiagramWhole(t *testing.T) {
+func chainChart(steps int) string {
 	var b strings.Builder
 	b.WriteString("```mermaid\ngraph TD\n")
-	for i := 0; i < 36; i++ {
+	for i := 0; i < steps; i++ {
 		fmt.Fprintf(&b, "N%d[\"Step %d of the long referral walk\"]\n", i, i)
 		if i > 0 {
 			fmt.Fprintf(&b, "N%d-->N%d\n", i-1, i)
 		}
 	}
 	b.WriteString("```\n")
-	work := t.TempDir()
-	got := writeBody(work, t.TempDir(), []byte(b.String()))
-	if strings.Contains(got, "Step 0") {
-		t.Fatalf("source kept:\n%s", got)
+	return b.String()
+}
+
+// placedWidths are the widths, in mm, of the #image calls in body.
+func placedWidths(t *testing.T, body string) []float64 {
+	t.Helper()
+	var out []float64
+	for _, part := range strings.Split(body, "width: ")[1:] {
+		var w float64
+		if _, err := fmt.Sscanf(part, "%fmm", &w); err != nil {
+			t.Fatalf("width: %v\n%s", err, body)
+		}
+		out = append(out, w)
 	}
+	return out
+}
+
+func TestBodyKeepsATallDiagramWhole(t *testing.T) {
+	work := t.TempDir()
+	got := writeBody(work, t.TempDir(), []byte(chainChart(8)))
 	if strings.Count(got, "#image(") != 1 || !strings.Contains(got, `#block(breakable: false)[#image("diag-1.png", width: `) {
 		t.Fatalf("diagram is not one unbreakable picture:\n%s", got)
 	}
@@ -91,16 +106,68 @@ func TestBodyKeepsATallDiagramWhole(t *testing.T) {
 	if !ok {
 		t.Fatal("diag-1.png")
 	}
-	if hm := float64(h) / diagramDPI * 25.4; hm <= diagramMaxHeightMM {
-		t.Fatalf("chart is only %.1fmm tall; the test needs one taller than a page", hm)
+	naturalW := float64(w) / diagramDPI * 25.4
+	if naturalH := float64(h) / diagramDPI * 25.4; naturalH <= diagramMaxHeightMM || naturalH*diagramMinScale > diagramMaxHeightMM {
+		t.Fatalf("chart is %.1fmm tall; the test needs one that fits only by shrinking above the floor", naturalH)
 	}
-	var wm float64
-	if _, err := fmt.Sscanf(got[strings.Index(got, "width: ")+len("width: "):], "%fmm", &wm); err != nil {
-		t.Fatalf("width: %v\n%s", err, got)
-	}
-	placedH := wm * float64(h) / float64(w)
-	if wm > diagramColumnMM || placedH > diagramMaxHeightMM+0.1 {
+	wm := placedWidths(t, got)[0]
+	if placedH := wm * float64(h) / float64(w); wm < naturalW*diagramMinScale || placedH > diagramMaxHeightMM+0.1 {
 		t.Fatalf("placed at %.1fmm by %.1fmm", wm, placedH)
+	}
+}
+
+func TestBodySplitsAVeryTallDiagramAtGaps(t *testing.T) {
+	work := t.TempDir()
+	got := writeBody(work, t.TempDir(), []byte(chainChart(36)))
+	if strings.Contains(got, "Step 0") {
+		t.Fatalf("source kept:\n%s", got)
+	}
+	widths := placedWidths(t, got)
+	if len(widths) < 2 || strings.Count(got, "#block(breakable: false)[#image(") != len(widths) {
+		t.Fatalf("diagram was not split into unbreakable pieces:\n%s", got)
+	}
+	var prev image.Image
+	for i, wm := range widths {
+		name := "diag-1.png"
+		if i > 0 {
+			name = fmt.Sprintf("diag-1-%d.png", i+1)
+		}
+		if !strings.Contains(got, `#image("`+name+`"`) {
+			t.Fatalf("%s missing:\n%s", name, got)
+		}
+		f, err := os.Open(filepath.Join(work, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		b := img.Bounds()
+		naturalW := float64(b.Dx()) / diagramDPI * 25.4
+		if scale := wm / naturalW; scale < diagramMinScale-0.01 || scale > diagramMinScale+0.01 {
+			t.Fatalf("%s placed at scale %.3f", name, scale)
+		}
+		if placedH := wm * float64(b.Dy()) / float64(b.Dx()); placedH > diagramMaxHeightMM+0.1 {
+			t.Fatalf("%s is %.1fmm tall", name, placedH)
+		}
+		if prev != nil {
+			// Both sides of the cut are blank paper bar the edge line.
+			for _, row := range []int{rowInk(prev)[prev.Bounds().Dy()-1], rowInk(img)[0]} {
+				if row*20 > b.Dx() {
+					t.Fatalf("cut before %s crosses %d of %d px", name, row, b.Dx())
+				}
+			}
+		}
+		prev = img
+	}
+	if _, err := os.Stat(filepath.Join(work, fmt.Sprintf("diag-1-%d.png", len(widths)+1))); !os.IsNotExist(err) {
+		t.Fatalf("an unplaced piece was written: %v", err)
+	}
+	staged := string(stageDiagrams(t.TempDir(), []byte(chainChart(36))))
+	if strings.Count(staged, "![](diag-1") != len(widths) || !strings.Contains(staged, "![](diag-1-2.png){width=") {
+		t.Fatalf("Word pieces differ from the PDF:\n%s", staged)
 	}
 }
 

@@ -149,12 +149,16 @@ type typer struct {
 
 func (t *typer) diagram(source string) string {
 	t.diagrams++
-	name, ok := writeDiagram(t.work, t.diagrams, source)
+	names, ok := writeDiagram(t.work, t.diagrams, source)
 	if !ok {
 		t.diagrams--
 		return ""
 	}
-	return t.diagramFigure(name)
+	parts := make([]string, len(names))
+	for i, piece := range names {
+		parts[i] = unbreakableImage(piece.name, piece.width())
+	}
+	return strings.Join(parts, "\n")
 }
 
 func startsTable(blocks []doc.Block, i int) bool {
@@ -296,36 +300,10 @@ func (t *typer) figure(name, path string) string {
 	return unbreakableImage(name, width)
 }
 
-// diagramFigure sizes a paper diagram at the scale PaperPNG draws (2),
-// so the column width is the diagram's own width and not twice that.
-func (t *typer) diagramFigure(name string) string {
-	return unbreakableImage(name, diagramWidth(filepath.Join(t.work, name)))
-}
-
 // unbreakableImage keeps a picture whole: Typst moves the block to the next
 // page instead of cutting it at the page edge.
 func unbreakableImage(name, width string) string {
 	return "#block(breakable: false)[#image(\"" + typstStr(name) + "\", width: " + width + ")]"
-}
-
-func diagramWidth(path string) string {
-	w, h, ok := imagePixels(path)
-	if !ok || w < 1 || h < 1 {
-		return fmt.Sprintf("%.1fmm", diagramColumnMM)
-	}
-	wm := float64(w) / diagramDPI * 25.4
-	hm := float64(h) / diagramDPI * 25.4
-	scale := 1.0
-	if wm > diagramColumnMM {
-		scale = diagramColumnMM / wm
-	}
-	if hm*scale > diagramMaxHeightMM {
-		scale = diagramMaxHeightMM / hm
-	}
-	if scale > 1 {
-		scale = 1
-	}
-	return fmt.Sprintf("%.1fmm", wm*scale)
 }
 
 // SnapshotImagePath accepts only library-relative raster image paths. Decode
@@ -436,30 +414,185 @@ func imagePixels(path string) (int, int, bool) {
 // A picture stays at the 70% cap. A diagram uses the text column and at most
 // 230 mm of height: the A4 content box in brand.typ is 251 mm, and the rest
 // leaves room for paragraph spacing so the unbreakable block fits a fresh page.
+//
+// Height may not shrink a diagram below diagramMinScale of its natural size.
+// Mermaid labels are 16 px, 12 pt at natural size, so the floor keeps them at
+// 8 pt, the brand's smallest text. A diagram that would need less is cut into
+// pieces instead.
 const (
 	diagramDPI         = 192.0
 	diagramColumnMM    = 166.0
 	diagramMaxHeightMM = 230.0
+	diagramMinScale    = 2.0 / 3
 )
 
-// writeDiagram renders one mermaid fence into work as diag-N.png. A diagram
-// is never cut into strips; the page scales it to fit instead.
-func writeDiagram(work string, n int, source string) (string, bool) {
+// diagramPiece is one picture file of a diagram and its width on the page.
+// Every piece of one diagram is placed at the same scale.
+type diagramPiece struct {
+	name    string
+	widthMM float64
+}
+
+func (p diagramPiece) width() string { return fmt.Sprintf("%.1fmm", p.widthMM) }
+
+// writeDiagram renders one mermaid fence into work. The pieces run top to
+// bottom: diag-N.png, then diag-N-2.png and so on. Most diagrams are one piece.
+func writeDiagram(work string, n int, source string) ([]diagramPiece, bool) {
 	if work == "" || n < 1 {
-		return "", false
+		return nil, false
 	}
 	data, err := mermaid.PaperPNG(context.Background(), source)
 	if err != nil || len(data) < 8 {
-		return "", false
+		return nil, false
 	}
-	if _, err := png.DecodeConfig(bytes.NewReader(data)); err != nil {
-		return "", false
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, false
 	}
-	name := fmt.Sprintf("diag-%d.png", n)
-	if err := os.WriteFile(filepath.Join(work, name), data, 0o644); err != nil {
-		return "", false
+	scale, _ := diagramScale(img.Bounds().Dx(), img.Bounds().Dy())
+	parts := splitDiagram(img)
+	names := make([]diagramPiece, 0, len(parts))
+	for i, part := range parts {
+		name := fmt.Sprintf("diag-%d.png", n)
+		if i > 0 {
+			name = fmt.Sprintf("diag-%d-%d.png", n, i+1)
+		}
+		path := filepath.Join(work, name)
+		if len(parts) == 1 {
+			err = os.WriteFile(path, data, 0o644)
+		} else {
+			err = writePNG(path, part)
+		}
+		if err != nil {
+			return nil, false
+		}
+		w := float64(part.Bounds().Dx()) / diagramDPI * 25.4 * scale
+		names = append(names, diagramPiece{name, w})
 	}
-	return name, true
+	return names, len(names) > 0
+}
+
+func writePNG(path string, img image.Image) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	err = png.Encode(f, img)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+// diagramScale is the page scale of a w by h px paper diagram, and whether
+// it must be split because fitting its height would go below the floor.
+func diagramScale(w, h int) (float64, bool) {
+	wm := float64(w) / diagramDPI * 25.4
+	hm := float64(h) / diagramDPI * 25.4
+	fit := min(1, diagramColumnMM/wm)
+	tall := diagramMaxHeightMM / hm
+	if tall >= fit {
+		return fit, false
+	}
+	if tall >= diagramMinScale {
+		return tall, false
+	}
+	return min(fit, diagramMinScale), true
+}
+
+// splitDiagram cuts a diagram that is too tall for the floor into pieces
+// that each fit one page at the floor scale. Each cut is in the widest blank
+// band near an even share of the remaining height, so it falls between rows
+// of boxes and not through one.
+func splitDiagram(img image.Image) []image.Image {
+	b := img.Bounds()
+	if b.Dx() < 1 || b.Dy() < 1 {
+		return []image.Image{img}
+	}
+	scale, split := diagramScale(b.Dx(), b.Dy())
+	sub, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	})
+	if !split || !ok {
+		return []image.Image{img}
+	}
+	maxPx := int(diagramMaxHeightMM / 25.4 * diagramDPI / scale)
+	ink := rowInk(img)
+	var out []image.Image
+	top := b.Min.Y
+	for b.Max.Y-top > maxPx {
+		rest := b.Max.Y - top
+		n := (rest + maxPx - 1) / maxPx
+		span := rest / n
+		cut := blankCut(ink, b.Min.Y, top+span/2, top+maxPx, top+span)
+		out = append(out, sub.SubImage(image.Rect(b.Min.X, top, b.Max.X, cut)))
+		top = cut
+	}
+	return append(out, sub.SubImage(image.Rect(b.Min.X, top, b.Max.X, b.Max.Y)))
+}
+
+// rowInk counts the pixels in each row that are not paper white. A box fill
+// counts as ink, so a row through a box scores high and a gap crossed only by
+// edge lines scores low.
+func rowInk(img image.Image) []int {
+	b := img.Bounds()
+	ink := make([]int, b.Dy())
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		n := 0
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			if r < 0xF000 || g < 0xF000 || bl < 0xF000 {
+				n++
+			}
+		}
+		ink[y-b.Min.Y] = n
+	}
+	return ink
+}
+
+// blankCut is the cut row in [lo, hi]. Rows within a few pixels of the least
+// ink form bands. Of the bands at least half as tall as the tallest, the one
+// whose middle is nearest target wins, and the cut is that middle.
+func blankCut(ink []int, y0, lo, hi, target int) int {
+	least := -1
+	for y := lo; y <= hi; y++ {
+		if v := ink[y-y0]; least < 0 || v < least {
+			least = v
+		}
+	}
+	limit := least + 4
+	type band struct{ from, to int }
+	var bands []band
+	longest := 0
+	for y := lo; y <= hi; y++ {
+		if ink[y-y0] > limit {
+			continue
+		}
+		if len(bands) > 0 && bands[len(bands)-1].to == y-1 {
+			bands[len(bands)-1].to = y
+		} else {
+			bands = append(bands, band{y, y})
+		}
+		longest = max(longest, bands[len(bands)-1].to-bands[len(bands)-1].from+1)
+	}
+	cut, best := hi, -1
+	for _, bd := range bands {
+		if 2*(bd.to-bd.from+1) < longest {
+			continue
+		}
+		mid := (bd.from + bd.to) / 2
+		if d := abs(mid - target); best < 0 || d < best {
+			cut, best = mid, d
+		}
+	}
+	return cut
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
 
 // stageDiagrams replaces mermaid fences with pictures beside the note Pandoc
@@ -480,10 +613,14 @@ func stageDiagrams(work string, src []byte) []byte {
 		b.WriteString(s[:open])
 		if strings.EqualFold(lang, "mermaid") {
 			n++
-			if name, ok := writeDiagram(work, n, body); ok {
-				b.WriteString("![](")
-				b.WriteString(name)
-				b.WriteString(")\n\n")
+			if names, ok := writeDiagram(work, n, body); ok {
+				for _, piece := range names {
+					b.WriteString("![](")
+					b.WriteString(piece.name)
+					b.WriteString("){width=")
+					b.WriteString(piece.width())
+					b.WriteString("}\n\n")
+				}
 				s = s[end:]
 				continue
 			}
