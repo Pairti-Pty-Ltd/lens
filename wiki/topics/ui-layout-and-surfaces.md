@@ -2,8 +2,8 @@
 title: UI Layout and Surfaces
 type: topic
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///editor-keymap.md, beads]
-related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md]
-updated: 2026-12-09
+related: [entities/gogpu.md, entities/library-and-projects.md, entities/goldmark-and-markdown.md, topics/editor-keymap-and-modes.md, topics/viewer-verification-plan.md, topics/browser-wasm-editor.md, topics/svg-rasterization.md]
+updated: 2026-12-20
 ---
 
 # UI Layout and Surfaces
@@ -43,8 +43,10 @@ updated: 2026-12-09
 - **Steady split panes and tree reveal on project removal and refocus** (`lens-pxl.15`, `a29278f`):
   - `shell.removeChosen()` (`cmd/pairti-lense/main.go`) previously tore down `s.layout` into a single `&session.Pane{}`, forgot all `s.pair` leaves, and cleared `s.panes`, collapsing multi-pane workspaces whenever any project was removed. It now delegates to `s.dropDocs(root)` so only the removed project's tabs close while other panes retain their split layout and focus.
   - `shell.panels()` (`cmd/pairti-lense/main_docs.go`) records `s.shownPath` and calls `s.showFile(s.docPath)` only when the active document changes, preventing `applyFocus()` from re-expanding folders the writer manually collapsed. See [[Library and Projects]].
+- **Desktop SVG preview in the image pane** (`lens-hi2`, `a6b9ac7`): `doc.IsImage` routes `.svg` files to `ImageView` (`internal/ui/imageview.go`, `internal/ui/svgpicture.go`), rasterizing at the current `fitKey` zoom size via pure-Go `mermaid-go-renderer` `SVGToPNG` with computed natural sizing, DoS guards, and in-project tree-watcher reload; `cmd/lens-library/image.go` continues rejecting SVG in browser mode. See [[SVG Rasterization]].
 
 ## See Also
+- [[SVG Rasterization]]
 - [[GoGPU]]
 - [[Library and Projects]]
 - [[Viewer Verification Plan]]

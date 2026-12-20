@@ -1,7 +1,9 @@
 ---
 title: Editor and publishing performance
 type: topic
-related: [topics/macos-startup-performance.md, topics/viewer-verification-plan.md]
+sources: [beads]
+related: [topics/macos-startup-performance.md, topics/viewer-verification-plan.md, entities/library-and-projects.md]
+updated: 2026-12-20
 ---
 
 # Editor and publishing performance
@@ -177,3 +179,8 @@ The existing 100 ms native Split Right target passed at 85.8 ms p95. The owner-a
 | lens-89e.2 | Incremental pane layout and source-row sharing. Browser split p95 is 424.7 ms, with 304 ms median root layout. Browser reload p95 is 793.9 ms. |
 | lens-89e.3 | Byte-bounded image fits and GPU residency across documents. Sixteen widths retain sixteen bitmaps. Distinguish recoverable cache memory from allocations held by the driver after tabs close. |
 | lens-89e.4 | Complete the native window-server visual check. The live native pane recordings and Chromium screenshots already match their reference renders. |
+
+## Desktop Search Index Memory (`lens-8sb`, `lens-8sb.1`, `d4e2ee0`)
+
+- Holding the term dictionary and posting lists in Go memory accounted for ~549 MB after GC on the profiled library, and every single-note save rebuilt all posting lists.
+- Moving desktop search and backlinks to one per-project SQLite FTS5 file under `os.UserCacheDir()/pairti-lense/index/` (`modernc.org/sqlite v1.64.0`, WAL, bounded `cache_size`) settled the index process at **94 MB physical footprint**, avoided rereading unchanged notes across restarts (`mtime` + size check), and reduced saves to single-row updates. Browser builds remain on the in-memory index. See [[Library and Projects]].

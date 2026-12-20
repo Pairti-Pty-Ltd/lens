@@ -2,8 +2,8 @@
 title: Library and Projects
 type: entity
 sources: [doc:///concept.md, beads]
-related: [entities/pairti-lens.md, entities/lens-toml.md, entities/goldmark-and-markdown.md, topics/ui-layout-and-surfaces.md, topics/browser-wasm-editor.md, topics/macos-startup-performance.md]
-updated: 2026-12-09
+related: [entities/pairti-lens.md, entities/lens-toml.md, entities/goldmark-and-markdown.md, topics/ui-layout-and-surfaces.md, topics/browser-wasm-editor.md, topics/macos-startup-performance.md, topics/editor-performance.md]
+updated: 2026-12-20
 ---
 
 # Library and Projects
@@ -31,3 +31,13 @@ Use the tree filter for project names, titles, and relative paths. Use body sear
 - **Incremental project sync instead of `rescan()` (`lens-pxl.13`, `lens-pxl.15`, `39ffc68`, `a29278f`)**: `shell.rescan()` clears `s.cache` and `s.expanded`, resetting all projects to level-1 expansion. `openProjectFolder`, `removeChosen`, and `newDocIn` (`cmd/pairti-lense/main.go`) now call `shell.reloadProjects()`, which uses `syncProjectList()` to retain already-loaded project trees and initialize/expand only newly added or returning roots (mirroring new roots into `s.searchSaved` while a filter scan is active).
 - **Scoped `s.cache` invalidation (`lens-pxl.15`, `a29278f`)**: `removeChosen()` deletes only `s.cache` entries matching `underPath(dir, root)`. `newDocIn(dir)` invalidates `s.cache` for `dir` and its ancestor directories up to the project root because folders without documents are hidden, so creating the first note inside a nested directory can surface previously hidden ancestors.
 - **One-shot tree reveal on focus change (`lens-pxl.15`, `a29278f`)**: `shell.panels()` (`cmd/pairti-lense/main_docs.go`) tracks `s.shownPath` (the last document revealed in the tree) and calls `s.showFile(s.docPath)` only when `s.docPath != s.shownPath`; refocusing an already-active document only updates `s.side.Select(s.docPath)` so folders collapsed by the writer stay closed.
+
+## Disk Search Index (`lens-8sb`, `lens-8sb.1`, `d4e2ee0`)
+- **Per-project SQLite FTS5 cache (desktop only)**: `cmd/pairti-lense/startup_native.go` opens one SQLite database per project root via `internal/index/disk.go`, while browser builds (`cmd/pairti-lense/startup_js.go`) keep the in-memory `index.New()`.
+- **Cache location**: `filepath.Join(os.UserCacheDir(), "pairti-lense", "index", hex(sha256(filepath.Clean(root)))+".sqlite")`. Storing indexes outside project roots prevents `fswatch` and Git from seeing database writes. Closing or removing a project closes its connection and leaves the cache file on disk.
+- **Pure-Go driver & pragmas**: Uses pinned `modernc.org/sqlite` (`v1.64.0`) to stay `CGO_ENABLED=0` compatible (no `mattn/go-sqlite3`), with WAL mode and a bounded `cache_size`.
+- **Schema (`user_version = 1`) & incremental updates**:
+  - `docs` stores path, relative path, title, `mtime` (ns), size, and token length; an FTS5 table weights title above body with prefix indexes for lengths 2, 3, and 4; `mentions` stores source path, target path, context, and line for `Backlinks`.
+  - Unchanged notes (`mtime` + size match) are skipped on relaunch without reopening the Markdown file; saving a note updates only its row and mentions. Snippets are still read from the Markdown file at query time.
+  - A missing, unreadable, corrupt, or wrong-`user_version` file is deleted and rebuilt for that project alone without disturbing other open projects.
+- **Unified API & memory impact**: Preserves the existing `Search`, `Sync`, `SyncPaced`, `SyncFiles`, `Touch`, and `Backlinks` callers so the command palette (≤ 8 hits, all-term matches ranked above partials) and mentions rail need no second code path. Removing in-memory posting lists reduced the open-library resident footprint from ~549 MB to 94 MB physical footprint. See [[Editor and publishing performance]].

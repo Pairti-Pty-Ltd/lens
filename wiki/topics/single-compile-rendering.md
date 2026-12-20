@@ -3,7 +3,7 @@ title: Single-Compile Rendering
 type: topic
 sources: [doc:///concept.md, doc:///export-plan.md, doc:///viewer-plan.md, beads]
 related: [entities/typst.md, entities/lens-toml.md, entities/pairti-lens.md, topics/report-brand-packs.md, topics/browser-wasm-editor.md]
-updated: 2026-12-02
+updated: 2026-12-20
 ---
 
 # Single-Compile Rendering
@@ -37,6 +37,10 @@ Publishing in [[Pairti Lens]] is built on a single-compile guarantee: the projec
   - Consecutive qualifying tables share landscape pages inside a single `page(flipped: true, wide.join())` call (tracking remaining landscape height `land-left`), then return to portrait for subsequent prose.
   - **Oscillation guard**: Placing `#metadata(none)#label("lens-table-start-<id>")` *before* the `context` block anchors remaining-height measurement to the end of the preceding flow so rotating a table onto a new page does not feed back into its own layout decision.
 - **Preview rasterization stale-page pitfall (`lens-ael`)**: `raster` in `internal/report/compile.go` invokes `pdftoppm -progress -png -r 144` and parses the reported output paths in page order rather than `filepath.Glob(prefix + "-*.png")`, which previously returned leftover PNGs from earlier renders after recompiling a shorter report.
+- **Unbreakable figures & readability-floor diagram splitting (`lens-aer`, `lens-94s`, `eac9ef1`, `c62c47c`)**:
+  - Every exported photo and Mermaid diagram in `internal/report/body.go` is wrapped in `#block(breakable: false)[#image("…", width: Nmm)]` (`unbreakableImage`) so Typst moves whole figures to the next page instead of breaking them across a page edge.
+  - Diagrams are sized at `192 dpi` (`diagramDPI`, matching `PaperPNG` scale 2) up to `166 mm` wide (`diagramColumnMM`) and `230 mm` tall (`diagramMaxHeightMM` — leaving 21 mm for paragraph spacing inside `brand.typ`'s 251 mm A4 content box: 297 mm minus 24 mm top and 22 mm bottom margins) and never upscaled above 1×; photos keep the 96 dpi / 116.2 × 172.9 mm cap. `internal/report/brand/docx.lua` mirrors the 166 × 230 mm cap for Word.
+  - **Pitfall — shrinking tall charts into illegibility (`lens-94s`)**: Forcing a 36-step Mermaid chart onto one page shrank it to 7.9 mm wide. `internal/report/body.go` enforces `diagramMinScale = 2.0 / 3` (keeping 16 px / 12 pt Mermaid labels ≥ 8 pt). When fitting one page would drop below that floor, `splitDiagram` cuts the chart into page-height pieces (`diag-N.png`, `diag-N-2.png`, …) at the widest whitespace gap between node rows, placing all pieces at one shared scale inside individual unbreakable blocks (and passing the same pieces/width to Word).
 
 ## Decisions & Tradeoffs
 - **Single PDF for preview and download**: Avoids HTML/web-view reflow divergence between what the writer previews and what they publish.

@@ -323,3 +323,14 @@ Changed: release-note.md, website-release.md
 
 ## [2026-12-16T23:38:47.183452+00:00] scan
 Changed: release-note.md, website-release.md
+
+
+## [2026-12-20T11:31:49+11:00] learn
+Reviewed 5 closed beads (`lens-hi2`, `lens-8sb.1`, `lens-8sb`, `lens-aer`, `lens-94s`).
+- Wiki-worthy:
+  - `lens-hi2` (pure-Go SVG rasterizer 15-sample benchmark selecting `mermaid-go-renderer` `SVGToPNG` over `gg/svg`, natural-size CSS pinning for `width="100%"`, DoS guards, project tree-watcher reload, and browser `cmd/lens-library/image.go` exclusion).
+  - `lens-8sb`, `lens-8sb.1` (per-project SQLite FTS5 disk search index under `UserCacheDir/pairti-lense/index/<sha256>.sqlite` with `modernc.org/sqlite v1.64.0`, WAL, `mtime`+size skip, per-project corrupt-file rebuild, browser in-memory retention, and physical footprint reduction from ~549 MB to 94 MB).
+  - `lens-aer`, `lens-94s` (unbreakable `#block(breakable: false)` exported images/diagrams capped at 166×230 mm in PDF/Word, plus `diagramMinScale = 2/3` readability floor splitting tall Mermaid charts at widest inter-row whitespace gaps into shared-scale unbreakable pieces).
+- Git evidence used: commits `a6b9ac7` (`internal/doc/source.go`, `cmd/lens-library/image.go`), `d4e2ee0` (`go.mod`), `eac9ef1`, and `c62c47c` (`internal/report/body.go`, `internal/report/brand/docx.lua`).
+- Created: `wiki/topics/svg-rasterization.md`.
+- Updated: `wiki/topics/ui-layout-and-surfaces.md`, `wiki/entities/library-and-projects.md`, `wiki/topics/editor-performance.md`, `wiki/topics/single-compile-rendering.md`, `wiki/index.md`.

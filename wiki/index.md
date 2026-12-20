@@ -3,7 +3,7 @@ title: Wiki Index
 type: overview
 sources: [doc:///concept.md, doc:///viewer-plan.md, doc:///export-plan.md, doc:///editor-keymap.md, doc:///mcp-setup.md]
 related: [overview.md]
-updated: 2026-12-06
+updated: 2026-12-20
 ---
 
 # Wiki Index
@@ -35,3 +35,4 @@ Catalog of all wiki pages for Pairti Lens.
 - [[MCP Client Setup]] (`topics/mcp-client-setup.md`) — Connecting macOS CLI clients (Codex CLI, Claude Code, Grok Build CLI), local bots, and cloud-hosted clients (Claude.ai, ChatGPT) to Lens's loopback streamable HTTP MCP endpoint.
 - [[Browser WASM Editor]] (`topics/browser-wasm-editor.md`) — Shared `GOOS=js GOARCH=wasm` Lens shell (`cmd/pairti-lense`), Git-backed library server (`cmd/lens-library`), tracked history/diffs, confined server-side report publishing/preview, Canvas2D paint overlay, and browser-vs-desktop boundaries.
 - [[Report Brand Packs]] (`topics/report-brand-packs.md`) — User-configured `brand.json` report packs under `os.UserConfigDir()/pairti-lense/brands/<id>/`, neutral `default` fallback, and generalized Typst/Pandoc export pipelines.
+- [[SVG Rasterization]] (`topics/svg-rasterization.md`) — Pure-Go SVG rasterizer evaluation (`mmdg SVGToPNG` vs `gg/svg`), natural-size CSS pinning, safety guards, live reload, and browser library exclusion.
