@@ -3,6 +3,8 @@ package ui
 import (
 	"strconv"
 	"strings"
+
+	"pairti-lense/internal/doc"
 )
 
 // Heading is one outline row. Number is the dotted index, such as 1.3.1.
@@ -78,6 +80,20 @@ func (p *Page) Pictures() []Ref {
 		}
 	}
 	return out
+}
+
+// HeadingID is the source line of the heading with this GitHub anchor, or 0.
+func (p *Page) HeadingID(id string) int {
+	if id == "" {
+		return 0
+	}
+	ids := doc.HeadingIDs(p.blocks)
+	for i, slug := range ids {
+		if slug == id && i < len(p.blocks) {
+			return p.blocks[i].Line
+		}
+	}
+	return 0
 }
 
 // HeadingLine is the source line of a heading with this text, or 0.

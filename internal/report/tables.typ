@@ -1,19 +1,27 @@
+// A path or compound token can break after a slash, underscore, dot or hyphen.
+// The break is invisible. Without it one file path sets the column wider than
+// the page and the rest of the row is drawn off the edge.
+#let lens-soft(body) = {
+  show regex("[/_.\\-]"): it => [#it#sym.zws]
+  body
+}
+
 // Measure the styled cells, including the template's padding. Breaking at
 // whitespace gives the minimum width that preserves every word in a column.
 #let lens-widths(t) = range(t.rows.first().len()).map(x => {
-  let col = table(columns: 1, ..t.rows.map(row => row.at(x)))
+  let col = lens-soft(table(columns: 1, ..t.rows.map(row => row.at(x))))
   let minimum = measure({ show regex("\\s+"): linebreak(); col }).width
   (min: minimum, ideal: calc.max(minimum, measure(col).width))
 })
 
-#let lens-body(t, columns) = {
+#let lens-body(t, columns) = lens-soft({
   set table.cell(breakable: false)
   if t.caption != [] { block(sticky: true, t.caption) }
   let cells = if t.header {
     (table.header(..t.rows.first()),) + t.rows.slice(1).flatten()
   } else { t.rows.flatten() }
   table(columns: columns, ..cells)
-}
+})
 
 #let lens-candidate(t, widths, available, height, remaining) = {
   let minimum = widths.map(c => c.min).sum()
@@ -21,7 +29,11 @@
   let fraction = if ideal <= minimum { 0 } else {
     calc.clamp((available - minimum) / (ideal - minimum), 0, 1)
   }
-  let columns = widths.map(c => c.min + fraction * (c.ideal - c.min))
+  let raw = widths.map(c => c.min + fraction * (c.ideal - c.min))
+  let total = raw.sum()
+  // Draw inside the content box. Ranking still sees the unscaled minimum, so
+  // a table that would be squeezed in portrait can move to landscape.
+  let columns = if total > available { raw.map(c => c * (available / total)) } else { raw }
   let body = lens-body(t, columns)
   let header = if t.header { (table.header(..t.rows.first()),) } else { () }
   let data = if t.header { t.rows.slice(1) } else { t.rows }

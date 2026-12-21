@@ -197,6 +197,24 @@ func TestRestoredOpenFolderListsItsNotes(t *testing.T) {
 	}
 }
 
+func TestHeadingLinkScrollsToTheSection(t *testing.T) {
+	s := testShell()
+	s.initPane(0)
+	body := "See [Decision 3 — Undo](#3-allow-one-click-undo-of-the-latest-change).\n\n" + strings.Repeat("word\n\n", 40) + "### 3. Allow one-click undo of the latest change\n"
+	openNote(t, s, body)
+	s.follow("#3-allow-one-click-undo-of-the-latest-change")
+	if s.line3.Get() == "Missing link" {
+		t.Fatal("anchor reported missing")
+	}
+	if s.paneAt(0).scroll.Get() <= 0 {
+		t.Fatal("did not scroll to the heading")
+	}
+	s.follow("#not-a-heading")
+	if s.line3.Get() != "Missing link" {
+		t.Fatalf("missing anchor: %q", s.line3.Get())
+	}
+}
+
 func TestWikiLinkOpensTheNoteOrCreatesIt(t *testing.T) {
 	s := testShell()
 	root := t.TempDir()

@@ -55,7 +55,10 @@ func exportDocx(req ExportRequest, b Brand, dir, name, title, author, date, lice
 		return Result{}, err
 	}
 	defer os.RemoveAll(work)
-	args := []string{"--from=markdown", "--to=docx", "--resource-path=" + resourcePath(work, req.Base), "--lua-filter=linebreak.lua"}
+	// implicit_figures would print an image's alt text as a caption. The note
+	// already has that sentence as the following paragraph, so the alt stays
+	// the alternative text and is not printed twice.
+	args := []string{"--from=markdown-implicit_figures", "--to=docx", "--resource-path=" + resourcePath(work, req.Base), "--lua-filter=linebreak.lua"}
 	// The Word writer drops raw HTML, so every export turns inline <br> into a line break.
 	linebreak, err := brandFS.ReadFile("brand/linebreak.lua")
 	if err != nil {
@@ -80,7 +83,7 @@ func exportDocx(req ExportRequest, b Brand, dir, name, title, author, date, lice
 		}
 		args = append(args, "--reference-doc=reference.docx", "--lua-filter=filter.lua")
 	}
-	body := stageMarkdownImages(work, req.Base, stageDiagrams(work, stripFront(req.Src)), req.LibrarySnapshot)
+	body := stampHeadingIDs(stageMarkdownImages(work, req.Base, stageDiagrams(work, stripFront(req.Src)), req.LibrarySnapshot))
 	if req.LibrarySnapshot {
 		args = append([]string{"--sandbox", "--lua-filter=stage-media.lua"}, args...)
 		// The reader and writer are sandboxed, while Lua filters have host

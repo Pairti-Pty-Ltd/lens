@@ -2289,6 +2289,10 @@ func (s *shell) follow(raw string) {
 		}
 		return
 	}
+	if frag, ok := strings.CutPrefix(raw, "#"); ok {
+		s.followAnchor(frag)
+		return
+	}
 	if path, ok := doc.DocFile(s.docRoot(), raw); ok {
 		if isFile(path) {
 			root := s.docRoot()
@@ -2334,6 +2338,27 @@ func (s *shell) follow(raw string) {
 		s.line3.Set("Missing link")
 		s.syncAction()
 	}
+}
+
+// followAnchor scrolls to a heading in the open note. frag is the GitHub
+// anchor without the leading #.
+func (s *shell) followAnchor(frag string) {
+	frag = strings.TrimSpace(frag)
+	if dec, err := url.PathUnescape(frag); err == nil {
+		frag = dec
+	}
+	page := s.currentPage()
+	if page == nil {
+		s.missLink()
+		return
+	}
+	line := page.HeadingID(frag)
+	if line < 1 {
+		s.missLink()
+		return
+	}
+	page.Layout(nil, geometry.Constraints{MaxWidth: 880, MaxHeight: geometry.Infinity})
+	s.jump(line)
 }
 
 func (s *shell) followWiki(raw string) {

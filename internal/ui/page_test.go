@@ -25,6 +25,17 @@ import (
 	"pairti-lense/internal/theme"
 )
 
+func TestHeadingIDFindsTheGitHubAnchor(t *testing.T) {
+	p := NewPage()
+	p.SetBlocks(doc.Blocks([]byte("See [Decision 3 — Undo](#3-allow-one-click-undo-of-the-latest-change).\n\n### 3. Allow one-click undo of the latest change\n")))
+	if p.HeadingID("3-allow-one-click-undo-of-the-latest-change") < 1 {
+		t.Fatal("anchor missed")
+	}
+	if p.HeadingID("allow-one-click-undo-of-the-latest-change") != 0 {
+		t.Fatal("pandoc's stripped id matched")
+	}
+}
+
 func TestPageUsesTheOfferedWidth(t *testing.T) {
 	src := strings.Repeat("alpha ", 80)
 	wide := NewPage()

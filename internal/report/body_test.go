@@ -20,6 +20,25 @@ func TestBodySkipsFrontMatter(t *testing.T) {
 	}
 }
 
+func TestBodyLinksAHeadingInTheSameNote(t *testing.T) {
+	src := []byte("See [§8.5 Manage shared campaigns](#85-manage-shared-campaigns) and [Decision 3 — Undo](#3-allow-one-click-undo-of-the-latest-change).\n\n### 8.5 Manage shared campaigns\n\n### 3. Allow one-click undo of the latest change\n\nSee [missing](#not-a-heading).\n")
+	got := Body(src)
+	for _, want := range []string{
+		`#link(label("85-manage-shared-campaigns"))`,
+		`#link(label("3-allow-one-click-undo-of-the-latest-change"))`,
+		`#label("85-manage-shared-campaigns")`,
+		`#label("3-allow-one-click-undo-of-the-latest-change")`,
+		`#link("#not-a-heading")`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, `label("not-a-heading")`) {
+		t.Fatalf("missing heading became a label:\n%s", got)
+	}
+}
+
 func TestBodyCopiesALocalImage(t *testing.T) {
 	dir := t.TempDir()
 	fig := filepath.Join(dir, "figures")
@@ -91,6 +110,28 @@ func placedWidths(t *testing.T, body string) []float64 {
 		out = append(out, w)
 	}
 	return out
+}
+
+func TestWideImageFillsTheColumn(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, w, h int) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, image.NewNRGBA(image.Rect(0, 0, w, h))); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	write("wide.png", 1600, 400)
+	write("small.png", 80, 40)
+	got := writeBody(t.TempDir(), dir, []byte("![wide](wide.png)\n\n![small](small.png)\n"))
+	widths := placedWidths(t, got)
+	if len(widths) != 2 || widths[0] < diagramColumnMM-0.2 || widths[0] > diagramColumnMM+0.2 || widths[1] > 30 {
+		t.Fatalf("widths %v", widths)
+	}
 }
 
 func TestBodyKeepsATallDiagramWhole(t *testing.T) {

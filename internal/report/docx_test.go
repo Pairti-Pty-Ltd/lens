@@ -148,6 +148,120 @@ cp "$TEST_WORD_REFERENCE" "$out"
 	}
 }
 
+func TestDocxKeepsOneCaptionAndTheGitHubHeading(t *testing.T) {
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "shot.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewNRGBA(image.Rect(0, 0, 8, 4))); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	src := []byte("See [Notes](#notes) and [Decision 3 — Undo](#3-allow-one-click-undo-of-the-latest-change).\n\n## Notes\n\n### 3. Allow one-click undo of the latest change\n\n![The template editor shows campaign selection alongside the opportunities panel.](shot.png)\n\n*The template editor shows campaign selection alongside the opportunities panel.*\n")
+	out := t.TempDir()
+	res, err := Export(ExportRequest{
+		Src: src, Name: "coverage", Brand: "default.docx", Dir: out, Base: dir, Pandoc: bin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.OpenReader(res.PDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var xml string
+	for _, f := range z.File {
+		if f.Name != "word/document.xml" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		xml = string(b)
+	}
+	if xml == "" {
+		t.Fatal("no document.xml")
+	}
+	caption := "The template editor shows campaign selection alongside the opportunities panel."
+	visible := strings.Join(xmlText(xml), "")
+	if strings.Count(visible, caption) != 1 {
+		t.Fatalf("caption count %d\n%s", strings.Count(visible, caption), visible)
+	}
+	if !bookmarkMatchesLink(xml, "allow-one-click-undo-of-the-latest-change") {
+		t.Fatalf("a heading link does not land on its heading:\n%s", xml)
+	}
+}
+
+// bookmarkMatchesLink reports that every internal link points at a bookmark
+// in this document. Pandoc renames an anchor that starts with a digit, and
+// the link has to follow that name.
+func bookmarkMatchesLink(xml, rejected string) bool {
+	names := map[string]bool{}
+	rest := xml
+	for {
+		i := strings.Index(rest, `w:name="`)
+		if i < 0 {
+			break
+		}
+		rest = rest[i+len(`w:name="`):]
+		j := strings.IndexByte(rest, '"')
+		if j < 0 {
+			break
+		}
+		names[rest[:j]] = true
+		rest = rest[j+1:]
+	}
+	rest = xml
+	saw := false
+	for {
+		i := strings.Index(rest, `w:anchor="`)
+		if i < 0 {
+			return saw
+		}
+		rest = rest[i+len(`w:anchor="`):]
+		j := strings.IndexByte(rest, '"')
+		if j < 0 {
+			return false
+		}
+		anchor := rest[:j]
+		if anchor == rejected || !names[anchor] {
+			return false
+		}
+		saw = true
+		rest = rest[j+1:]
+	}
+}
+
+func xmlText(xml string) []string {
+	var out []string
+	for {
+		i := strings.Index(xml, "<w:t")
+		if i < 0 {
+			return out
+		}
+		xml = xml[i:]
+		start := strings.Index(xml, ">")
+		end := strings.Index(xml, "</w:t>")
+		if start < 0 || end < 0 || end < start {
+			return out
+		}
+		out = append(out, xml[start+1:end])
+		xml = xml[end+5:]
+	}
+}
+
 func TestDocxEmbedsALocalImage(t *testing.T) {
 	bin, err := exec.LookPath("pandoc")
 	if err != nil {

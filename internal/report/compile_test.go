@@ -299,6 +299,35 @@ func TestPDFTableTransitions(t *testing.T) {
 	}
 }
 
+func TestPDFWideTableStaysInsideThePage(t *testing.T) {
+	bin := pinnedLayoutCompiler(t)
+	src := "| Capability | Status | Substantiating Source Files |\n|---|---|---|\n| Immutable v2 Content-Addressed Backups | Built and emulator-verified | app/lib/core/backup/backup_crypto.dart, backup_generation.dart, app/functions/src/backupGenerations.ts, app/storage/prune.ts |\n| End-to-End Sharing | Architected on built crypto primitives | Native crypto engine built in DeviceCryptoPlugin; application-layer sharing workflow architected on top of those primitives |\n"
+	res, err := Compile(t.TempDir(), []byte(src), bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := readLayout(t, res.PDF)
+	joined := ""
+	for _, p := range pages {
+		joined += p.text
+	}
+	for _, want := range []string{"Substantiating", "backup", "primitives"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %s:\n%s", want, joined)
+		}
+	}
+	for _, p := range pages {
+		for _, line := range p.Lines {
+			if strings.TrimSpace(line.Text) == "" {
+				continue
+			}
+			if line.Left < 110 || line.Left+line.Width > p.Width-110 {
+				t.Fatalf("outside the page (%d): %q at %d+%d", p.Width, line.Text, line.Left, line.Width)
+			}
+		}
+	}
+}
+
 func TestPDFTablePlacement(t *testing.T) {
 	bin := pinnedLayoutCompiler(t)
 	border := "| Station | Morning | Evening |\n|---|---|---|\n" + strings.Repeat("| Ridge | clear | clear |\n", 12)

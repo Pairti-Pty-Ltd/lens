@@ -206,15 +206,15 @@ local function openxml_table(tbl)
   return xml .. '</w:tbl>'
 end
 
--- A4 content box from the export template: 22mm side margins, 25mm top and bottom.
--- An image may use at most 70% of that width and 70% of that height.
--- A mermaid diagram (diag-N.png, or pieces diag-N-M.png when it is too
--- tall to stay readable on one page) arrives with the width the PDF uses, so
--- every piece of one diagram keeps one scale. Without a width it uses the
--- text column and at most 230mm of height, measured at 192 dpi because the
--- PNG is drawn at scale 2.
-local MAX_IMAGE_WIDTH_MM = 116.2
-local MAX_IMAGE_HEIGHT_MM = 172.9
+-- A4 content box from the export template: 22mm side margins, so the text
+-- column is 166mm. A picture uses that width when it is wider, and at most
+-- 230mm of height. It is not enlarged. A mermaid diagram (diag-N.png, or
+-- pieces diag-N-M.png when it is too tall to stay readable on one page)
+-- arrives with the width the PDF uses, so every piece of one diagram keeps
+-- one scale. Without a width it uses the same box, measured at 192 dpi
+-- because the PNG is drawn at scale 2.
+local MAX_IMAGE_WIDTH_MM = 166
+local MAX_IMAGE_HEIGHT_MM = 230
 local DIAGRAM_WIDTH_MM = 166
 local DIAGRAM_HEIGHT_MM = 230
 

@@ -39,8 +39,13 @@ func writeBody(work, base string, src []byte) string {
 }
 
 func renderBody(work, base string, src []byte, librarySnapshot bool) string {
-	t := &typer{work: work, base: base, librarySnapshot: librarySnapshot, seen: map[string]string{}}
 	blocks := doc.Blocks(src)
+	ids := doc.HeadingIDs(blocks)
+	anchors := map[string]struct{}{}
+	for _, id := range ids {
+		anchors[id] = struct{}{}
+	}
+	t := &typer{work: work, base: base, librarySnapshot: librarySnapshot, seen: map[string]string{}, anchors: anchors}
 	for i := 0; i < len(blocks); i++ {
 		bl := blocks[i]
 		switch {
@@ -86,6 +91,11 @@ func renderBody(work, base string, src []byte, librarySnapshot bool) string {
 			t.b.WriteString(strings.Repeat("=", level))
 			t.b.WriteByte(' ')
 			t.b.WriteString(t.inline(bl.Spans, bl.Text))
+			if id := ids[i]; id != "" {
+				t.b.WriteString(" #label(\"")
+				t.b.WriteString(typstStr(id))
+				t.b.WriteString("\")")
+			}
 			t.b.WriteString("\n\n")
 		case bl.Kind == "code" || bl.Kind == "html":
 			if t.work != "" && strings.EqualFold(bl.Marker, "mermaid") {
@@ -145,6 +155,7 @@ type typer struct {
 	diagrams        int
 	tables          int
 	seen            map[string]string
+	anchors         map[string]struct{}
 }
 
 func (t *typer) diagram(source string) string {
@@ -241,7 +252,7 @@ func (t *typer) inline(spans []doc.Span, plain string) string {
 			text = "#strike[" + text + "]"
 		}
 		if sp.Link != "" && !sp.Image {
-			text = "#link(\"" + typstStr(sp.Link) + "\")[" + text + "]"
+			text = t.link(sp.Link, text)
 		}
 		b.WriteString(text)
 	}
@@ -249,6 +260,21 @@ func (t *typer) inline(spans []doc.Span, plain string) string {
 		b.WriteByte(']')
 	}
 	return b.String()
+}
+
+// link writes a Typst link. A same-document #anchor becomes a label jump
+// when that heading exists. Anything else stays a URL, including an anchor
+// with no heading, which must not refer to a missing label.
+func (t *typer) link(dest, text string) string {
+	if frag, ok := strings.CutPrefix(dest, "#"); ok {
+		if dec, err := url.PathUnescape(frag); err == nil {
+			frag = dec
+		}
+		if _, ok := t.anchors[frag]; ok {
+			return "#link(label(\"" + typstStr(frag) + "\"))[" + text + "]"
+		}
+	}
+	return "#link(\"" + typstStr(dest) + "\")[" + text + "]"
 }
 
 func (t *typer) image(sp doc.Span) string {
@@ -289,11 +315,11 @@ func (t *typer) figure(name, path string) string {
 		wm := float64(w) / 96 * 25.4
 		hm := float64(h) / 96 * 25.4
 		scale := 1.0
-		if wm > 116.2 {
-			scale = 116.2 / wm
+		if wm > diagramColumnMM {
+			scale = diagramColumnMM / wm
 		}
-		if hm*scale > 172.9 {
-			scale = 172.9 / hm
+		if hm*scale > diagramMaxHeightMM {
+			scale = diagramMaxHeightMM / hm
 		}
 		width = fmt.Sprintf("%.1fmm", wm*scale)
 	}
@@ -411,9 +437,10 @@ func imagePixels(path string) (int, int, bool) {
 }
 
 // Paper diagrams are drawn at scale 2. 192 px is one inch on the page.
-// A picture stays at the 70% cap. A diagram uses the text column and at most
-// 230 mm of height: the A4 content box in brand.typ is 251 mm, and the rest
-// leaves room for paragraph spacing so the unbreakable block fits a fresh page.
+// A picture uses the text column when it is wider than that, and at most
+// 230 mm of height. It is not enlarged. A diagram uses the same box: the A4
+// content box in brand.typ is 251 mm, and the rest leaves room for paragraph
+// spacing so the unbreakable block fits a fresh page.
 //
 // Height may not shrink a diagram below diagramMinScale of its natural size.
 // Mermaid labels are 16 px, 12 pt at natural size, so the floor keeps them at
@@ -768,6 +795,32 @@ func stageMarkdownImages(work, base string, src []byte, snapshot bool) []byte {
 		text = replaceMarkdownLink(text, link, name)
 	}
 	return []byte(text)
+}
+
+// stampHeadingIDs gives each heading the GitHub anchor Pandoc would not
+// invent on its own. Pandoc's markdown reader drops a leading number, so
+// "#3-allow-..." would miss the bookmark. An existing {#id} is left alone.
+func stampHeadingIDs(src []byte) []byte {
+	blocks := doc.Blocks(src)
+	ids := doc.HeadingIDs(blocks)
+	if len(ids) == 0 {
+		return src
+	}
+	lines := bytes.Split(src, []byte("\n"))
+	for i, id := range ids {
+		line := blocks[i].Line
+		if id == "" || line < 1 || line > len(lines) {
+			continue
+		}
+		row := lines[line-1]
+		trimmed := bytes.TrimRight(row, "\r")
+		if bytes.Contains(trimmed, []byte("{#")) {
+			continue
+		}
+		stamped := append(append([]byte{}, trimmed...), []byte(" {#"+id+"}")...)
+		lines[line-1] = append(stamped, row[len(trimmed):]...)
+	}
+	return bytes.Join(lines, []byte("\n"))
 }
 
 func replaceMarkdownLink(text, old, new string) string {
