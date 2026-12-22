@@ -2,6 +2,7 @@ package ui
 
 import (
 	"runtime"
+	"slices"
 	"time"
 
 	"github.com/gogpu/ui/event"
@@ -103,8 +104,11 @@ func (s *Sidebar) OnChevron(fn func(Item)) { s.onChevron = fn }
 // OnTab runs for a double click on a file. A single click still uses onPick.
 func (s *Sidebar) OnTab(fn func(Item)) { s.onTab = fn }
 
-// SetItems replaces the visible rows.
+// SetItems replaces the visible rows. An identical list does not paint.
 func (s *Sidebar) SetItems(items []Item) {
+	if slices.Equal(s.items, items) {
+		return
+	}
 	s.items = items
 	s.clampScroll()
 	s.SetNeedsRedraw(true)

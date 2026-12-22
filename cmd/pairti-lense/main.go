@@ -326,12 +326,76 @@ func (s *shell) save() {
 }
 
 func (s *shell) refresh() {
-	if s.side != nil {
-		s.side.SetItems(s.items())
-	}
+	s.refreshSidebar()
 	s.syncOrganiser()
 	s.syncReportBar()
 	s.syncActions()
+}
+
+// applyTreeWatch applies one watcher batch. Dirs are the project roots under
+// which something changed, not the folders whose listings changed. Paths name
+// those files. A collapsed folder drops its cache and is read again when the
+// user opens it. An expanded folder is listed again, and the sidebar paints
+// only when the rows differ. The open note is left alone.
+func (s *shell) applyTreeWatch(changes watch.Changes) {
+	if changes.Rescan {
+		clear(s.cache)
+		for i, p := range s.projects {
+			s.projects[i].Absent = library.Absent(p.Root)
+			delete(s.books, p.Root)
+		}
+		s.refreshSidebar()
+		s.kickIndexRoots(nil)
+		s.reloadImages()
+		return
+	}
+	relist := false
+	for _, path := range changes.Paths {
+		parent := filepath.Dir(path)
+		delete(s.cache, parent)
+		delete(s.books, parent)
+		if s.expanded[parent] || s.expanded[path] {
+			relist = true
+		}
+		if s.expanded[path] {
+			delete(s.cache, path)
+		}
+	}
+	if len(changes.Paths) == 0 {
+		for dir := range changes.Dirs {
+			if s.expanded[dir] {
+				delete(s.cache, dir)
+				relist = true
+			}
+		}
+	}
+	for i, p := range s.projects {
+		if !changes.Dirs[p.Root] {
+			continue
+		}
+		absent := library.Absent(p.Root)
+		if absent == p.Absent {
+			continue
+		}
+		s.projects[i].Absent = absent
+		delete(s.books, p.Root)
+		delete(s.cache, p.Root)
+		relist = true
+	}
+	if relist {
+		s.refreshSidebar()
+	}
+	if len(changes.Paths) > 0 {
+		s.kickIndexPaths(changes.Paths)
+	}
+	s.reloadImages()
+}
+
+func (s *shell) refreshSidebar() {
+	if s.side == nil {
+		return
+	}
+	s.side.SetItems(s.items())
 }
 
 func (s *shell) setFilter(v string) {
@@ -988,41 +1052,9 @@ func (s *shell) tick(ctx widget.Context) {
 			}
 		}
 		if changes.Rescan || len(changes.Dirs) > 0 || len(changes.Paths) > 0 {
-			if changes.Rescan {
-				clear(s.cache)
-			} else {
-				for dir := range changes.Dirs {
-					delete(s.cache, dir)
-					prefix := dir + string(filepath.Separator)
-					for cached := range s.cache {
-						if strings.HasPrefix(cached, prefix) {
-							delete(s.cache, cached)
-						}
-					}
-				}
-			}
-			for _, path := range changes.Paths {
-				delete(s.books, filepath.Dir(path)) // a report list changed on disk
-			}
-			changed := []string{}
-			for i, p := range s.projects {
-				if changes.Rescan || changes.Dirs[p.Root] {
-					delete(s.books, p.Root)
-					s.projects[i].Absent = library.Absent(p.Root)
-					changed = append(changed, p.Root)
-				}
-			}
-			s.refresh()
-			switch {
-			case changes.Rescan:
-				s.kickIndexRoots(nil)
-			case len(changes.Paths) > 0:
-				s.kickIndexPaths(changes.Paths)
-			case len(changed) > 0:
-				s.kickIndexRoots(changed)
-			}
-			s.reloadImages()
-			edited = true
+			// A tree batch must not invalidate the window. That re-records
+			// the open note. The sidebar paints itself when its rows change.
+			s.applyTreeWatch(changes)
 		}
 	}
 	if s.mcpAsk.Swap(false) && s.mcpHelp != nil {

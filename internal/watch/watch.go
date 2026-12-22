@@ -256,6 +256,14 @@ func (w *Watch) Take() Changes {
 	return out
 }
 
+// Stage replaces the batch the next Take returns. Tests deliver one batch
+// without a filesystem event.
+func (w *Watch) Stage(c Changes) {
+	w.mu.Lock()
+	w.changes = c
+	w.mu.Unlock()
+}
+
 func (w *Watch) signalDocSync() {
 	select {
 	case w.docSyncCh <- struct{}{}:
