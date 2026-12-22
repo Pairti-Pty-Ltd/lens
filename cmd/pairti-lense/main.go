@@ -334,9 +334,10 @@ func (s *shell) refresh() {
 
 // applyTreeWatch applies one watcher batch. Dirs are the project roots under
 // which something changed, not the folders whose listings changed. Paths name
-// those files. A collapsed folder drops its cache and is read again when the
-// user opens it. An expanded folder is listed again, and the sidebar paints
-// only when the rows differ. The open note is left alone.
+// those files. Cache entries from the file up to the nearest expanded folder
+// are dropped. That expanded folder is listed again, because a collapsed row
+// inside it appears and disappears with the documents under it. The sidebar
+// paints only when the rows differ. The open note is left alone.
 func (s *shell) applyTreeWatch(changes watch.Changes) {
 	if changes.Rescan {
 		clear(s.cache)
@@ -351,14 +352,26 @@ func (s *shell) applyTreeWatch(changes watch.Changes) {
 	}
 	relist := false
 	for _, path := range changes.Paths {
-		parent := filepath.Dir(path)
-		delete(s.cache, parent)
-		delete(s.books, parent)
-		if s.expanded[parent] || s.expanded[path] {
-			relist = true
-		}
 		if s.expanded[path] {
 			delete(s.cache, path)
+			relist = true
+		}
+		dir := filepath.Dir(path)
+		for {
+			if dir == "" || dir == "." {
+				break
+			}
+			delete(s.cache, dir)
+			delete(s.books, dir)
+			if s.expanded[dir] {
+				relist = true
+				break
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
 		}
 	}
 	if len(changes.Paths) == 0 {
