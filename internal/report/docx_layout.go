@@ -393,6 +393,7 @@ func layoutWord(src, styles string) (string, error) {
 			if n.name == "tbl" {
 				t := inspectWordTable(n, face)
 				if len(t.widths) == 0 {
+					edits = append(edits, fitWordPictures(src, n, gridWidths(n))...)
 					continue
 				}
 				cols = t.columns(width)
@@ -416,7 +417,12 @@ func layoutWord(src, styles string) (string, error) {
 					cols = landCols
 					used = landHeight
 				}
+				final := gridWidths(n)
+				if rotate {
+					final = cols
+				}
 				edits = append(edits, wordTableEdits(src, n, cols, rotate)...)
+				edits = append(edits, fitWordPictures(src, n, final)...)
 			} else {
 				used = (1+int(font.MeasureString(face, n.words()).Ceil())*20/width)*line + 180
 			}
@@ -458,6 +464,122 @@ func layoutWord(src, styles string) (string, error) {
 		}
 	}
 	return applyWordEdits(src, edits), nil
+}
+
+func gridWidths(t *wordNode) []int {
+	var cols []int
+	for _, c := range t.child("tblGrid").kids {
+		if c.name == "gridCol" {
+			if w := c.number("w", 0); w > 0 {
+				cols = append(cols, w)
+			}
+		}
+	}
+	return cols
+}
+
+// fitWordPictures shrinks a picture that is wider than its cell. The extent
+// is what Word paints; the grid column is the width the table was given.
+// A smaller picture stays at its own size. cx and cy are English Metric Units.
+func fitWordPictures(src string, table *wordNode, cols []int) []wordEdit {
+	if len(cols) == 0 {
+		return nil
+	}
+	var edits []wordEdit
+	for _, row := range table.kids {
+		if row.name != "tr" {
+			continue
+		}
+		col := 0
+		for _, cell := range row.kids {
+			if cell.name != "tc" {
+				continue
+			}
+			span := max(1, cell.child("tcPr").child("gridSpan").number("val", 1))
+			end := col + span
+			if end > len(cols) {
+				end = len(cols)
+			}
+			width := 0
+			if col < end {
+				width = totalWordWidth(cols[col:end])
+			}
+			col += span
+			room := width - cellMargin(table, cell)
+			if width > 0 && room < width/2 {
+				room = width / 2
+			}
+			if room <= 0 {
+				continue
+			}
+			maxEMU := room * 635
+			var walk func(*wordNode)
+			walk = func(n *wordNode) {
+				for _, k := range n.kids {
+					if k.name == "extent" || k.name == "ext" {
+						tag := src[k.start:k.open]
+						cx, cy := numberAttr(tag, "cx"), numberAttr(tag, "cy")
+						if cx > maxEMU && cy > 0 {
+							scale := float64(maxEMU) / float64(cx)
+							tag = replaceNumberAttr(tag, "cx", maxEMU)
+							tag = replaceNumberAttr(tag, "cy", int(math.Round(float64(cy)*scale)))
+							edits = append(edits, wordEdit{k.start, k.open, tag})
+						}
+					}
+					walk(k)
+				}
+			}
+			walk(cell)
+		}
+	}
+	return edits
+}
+
+func cellMargin(table, cell *wordNode) int {
+	left, right := 108, 108
+	read := func(mar *wordNode) {
+		if mar == nil {
+			return
+		}
+		if n := mar.child("left"); n != nil {
+			left = n.number("w", left)
+		}
+		if n := mar.child("right"); n != nil {
+			right = n.number("w", right)
+		}
+	}
+	read(table.child("tblPr").child("tblCellMar"))
+	read(cell.child("tcPr").child("tcMar"))
+	return left + right
+}
+
+func numberAttr(tag, name string) int {
+	key := name + `="`
+	i := strings.Index(tag, key)
+	if i < 0 {
+		return 0
+	}
+	n := 0
+	for _, c := range tag[i+len(key):] {
+		if c < '0' || c > '9' {
+			break
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+func replaceNumberAttr(tag, name string, value int) string {
+	key := name + `="`
+	i := strings.Index(tag, key)
+	if i < 0 {
+		return tag
+	}
+	j := i + len(key)
+	for j < len(tag) && tag[j] >= '0' && tag[j] <= '9' {
+		j++
+	}
+	return tag[:i+len(key)] + strconv.Itoa(value) + tag[j:]
 }
 
 func wordTableEdits(src string, t *wordNode, cols []int, wide bool) []wordEdit {

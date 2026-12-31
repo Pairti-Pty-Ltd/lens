@@ -4,9 +4,11 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"runtime"
 	"strings"
 
+	"github.com/gogpu/gg/text"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/widget"
@@ -26,19 +28,27 @@ const (
 // The top edge drags to change the height.
 type Console struct {
 	widget.WidgetBase
-	theme    theme.Theme
-	open     bool
-	sess     screen
-	folders  map[string]screen
-	seen     uint64
-	height   float32
-	dragging bool
-	startY   float32
-	startH   float32
-	cols     int
-	rows     int
-	back     int
-	hist     int
+	theme      theme.Theme
+	open       bool
+	sess       screen
+	folders    map[string]screen
+	seen       uint64
+	height     float32
+	dragging   bool
+	startY     float32
+	startH     float32
+	cols       int
+	rows       int
+	back       int
+	hist       int
+	shaped     *pageTextCache
+	shapedW    float32
+	cellW      float32
+	cellH      float32
+	cellSizePx float32
+	cellScale  float64
+	cellFace   string
+	gridGlyphs []text.ShapedGlyph
 }
 
 // screen is the cell grid the panel draws and types into.
@@ -201,12 +211,13 @@ func (c *Console) Draw(_ widget.Context, canvas widget.Canvas) {
 	}
 	face := ShellFace()
 	ink := rgb(c.theme.Ink)
+	x0 := float32(math.Round(float64(b.Min.X)))
 	for y := 0; y < v.Rows; y++ {
-		c.drawRow(canvas, v, y, b.Min.X, b.Min.Y+float32(y)*ch, cw, ch, face, ink)
+		c.drawRow(canvas, v, y, x0, b.Min.Y+float32(y)*ch, cw, ch, face, ink)
 	}
 	if v.CurOn && v.CurX >= 0 && v.CurY >= 0 {
 		canvas.DrawRect(geometry.NewRect(
-			b.Min.X+float32(v.CurX)*cw, b.Min.Y+float32(v.CurY)*ch+2,
+			x0+float32(v.CurX)*cw, b.Min.Y+float32(v.CurY)*ch+2,
 			2, ch-4,
 		), rgb(c.theme.Accent))
 	}
@@ -234,7 +245,20 @@ func (c *Console) drawRow(canvas widget.Canvas, v term.View, y int, x0, y0, cw, 
 		if cur.joined.Len() > 0 {
 			text = cur.joined.String()
 		}
-		drawFace(canvas, text, geometry.NewRect(x0+cur.x, y0, cur.w+1, ch), c.theme.Code, cur.fg, cur.bold, face)
+		// cur.x is the cell column times the settled cell width. Glyphs use
+		// that same step, counted from the row origin.
+		start := 0
+		if cw > 0 {
+			start = int(cur.x/cw + 0.5)
+		}
+		row := geometry.NewRect(x0, y0, cur.x+cur.w+1, ch)
+		size := c.cellSizePx
+		if size < 1 {
+			size = c.theme.Code
+		}
+		if !drawSettledGrid(c.shaped, &c.gridGlyphs, canvas, text, row, cur.fg, cw, start, pageFace{face, size, cur.bold, false}) {
+			drawFace(canvas, text, geometry.NewRect(x0+cur.x, y0, cur.w+1, ch), c.theme.Code, cur.fg, cur.bold, face)
+		}
 		cur = nil
 	}
 	x := 0
@@ -289,14 +313,30 @@ func (c *Console) cellSize(canvas widget.Canvas) (float32, float32) {
 	if size < 1 {
 		size = 14
 	}
-	w := textWidth(canvas, "M", size, rgb(c.theme.Ink), false, ShellFace())
-	if w < size*0.4 {
-		w = size * 0.6
-	}
 	h := size * 1.35
 	if h < 16 {
 		h = 16
 	}
+	face := ShellFace()
+	scale := codeCanvasScale(canvas)
+	if c.cellW > 0 && c.cellFace == face && c.cellSizePx == size && c.cellScale == scale && c.cellH == h {
+		return c.cellW, c.cellH
+	}
+	var w float32
+	if scale > 0 {
+		if c.shaped == nil || c.shaped.scale != scale {
+			c.shaped = &pageTextCache{scale: scale}
+		}
+		w = c.shaped.run("M", pageFace{face, size, false, false}).width
+	}
+	if w < size*0.4 {
+		w = textWidth(canvas, "M", size, rgb(c.theme.Ink), false, face)
+	}
+	if w < size*0.4 {
+		w = size * 0.6
+	}
+	c.cellW, c.cellH = w, h
+	c.cellSizePx, c.cellScale, c.cellFace = size, scale, face
 	return w, h
 }
 

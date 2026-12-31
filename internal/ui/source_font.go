@@ -37,20 +37,44 @@ var loadSourceFont = sync.OnceValues(func() (float32, error) {
 	return float32(advanceOf(src.Face(100), "M") / 100), nil
 })
 
-// A configured code face can be used if its rendered variants share a cell
-// advance. Unavailable font families resolve to proportional Inter in GoGPU.
-func (e *Editor) resolveSourceFace(canvas widget.Canvas) {
-	if !e.checkFace {
+// settleGrid chooses the source face once, then takes the cell width from the
+// shaped "M" that drawing will use. A later zoom measures again. The caret
+// and the glyphs both use that width; wrap rows are rebuilt from it.
+func (e *Editor) settleGrid(canvas widget.Canvas) {
+	size := e.theme.Code
+	if size < 1 {
+		size = 14
+	}
+	if e.checkFace {
+		family, width := measuredSourceFont(canvas, e.theme.RawFont, size)
+		e.checkFace = false
+		if family != "" || width > 0 {
+			e.customFace = family
+		}
+	}
+	scale := codeCanvasScale(canvas)
+	if scale <= 0 {
 		return
 	}
-	e.checkFace = false
-	family, width := measuredSourceFont(canvas, e.theme.RawFont, e.theme.Code)
-	if width <= 0 || e.theme.Code <= 0 {
+	if e.shaped != nil && e.shaped.scale == scale && e.shapedSize == size && e.shapedFamily == e.customFace {
+		return
+	}
+	if e.shaped == nil || e.shaped.scale != scale {
+		e.shaped = &pageTextCache{scale: scale}
+	}
+	e.shapedSize = size
+	e.shapedFamily = e.customFace
+	run := e.shaped.run("M", pageFace{e.sourceFamily(false, false), size, false, false})
+	if run.width <= 0 {
+		return
+	}
+	next := run.width / size
+	if next == e.cellRatio {
 		return
 	}
 	anchor := e.Passage()
-	e.customFace = family
-	e.cellRatio = width / e.theme.Code
+	e.cellRatio = next
+	e.cols = -1
 	e.restoreRows(anchor, e.visualRows())
 	e.clampScroll()
 	e.MarkNeedsLayout()

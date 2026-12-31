@@ -367,9 +367,12 @@ func (p *Page) prefixWidth(ln rendered, count int) float32 {
 			break
 		}
 		length := utf8.RuneCountInString(pc.text)
+		if length == 0 {
+			width += p.pieceWidth(pc)
+			continue
+		}
 		if count < length {
-			pc.text = string([]rune(pc.text)[:count])
-			pc.rightInset = 0
+			return width + pc.leftInset + p.boundaryAt(pc, count)
 		}
 		width += p.pieceWidth(pc)
 		count -= length
@@ -419,6 +422,16 @@ func (p *Page) hitSource(y float32) (line, col int, text string) {
 func (p *Page) fitCol(text string, dx, size float32, bold bool, family string) int {
 	if dx < 0 {
 		dx = 0
+	}
+	if marks := p.boundaries(text, size, bold, family); len(marks) > 1 {
+		best := 0
+		for i := 1; i < len(marks); i++ {
+			if dx < (marks[i-1]+marks[i])/2 {
+				break
+			}
+			best = i
+		}
+		return best
 	}
 	rs := []rune(text)
 	best := 0

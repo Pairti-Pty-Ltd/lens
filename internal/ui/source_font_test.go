@@ -75,17 +75,22 @@ func TestRawWrappedLinkSceneSpacing(t *testing.T) {
 		if str == "1" {
 			continue
 		}
+		start := run.OriginX
+		if len(glyphs) > 0 {
+			start += glyphs[0].X
+		}
 		if run.OriginY != prevY {
 			rows++
-		} else if math.Abs(float64(run.OriginX-prevEnd)) > 1 {
-			t.Errorf("%q starts at %.2f, preceding run ends at %.2f", str, run.OriginX, prevEnd)
+		} else if math.Abs(float64(start-prevEnd)) > 1 {
+			t.Errorf("%q starts at %.2f, preceding run ends at %.2f", str, start, prevEnd)
 		}
 		if len(glyphs) > 1 {
-			// The fixture is ASCII in a fixed-pitch face.
+			// The fixture is ASCII in a fixed-pitch face. Glyph X is the
+			// column on the row, so the run origin stays at the row start.
 			cell := glyphs[1].X - glyphs[0].X
 			prevEnd = run.OriginX + glyphs[len(glyphs)-1].X + cell
 		} else {
-			prevEnd = run.OriginX + ed.charW()
+			prevEnd = start + ed.charW()
 		}
 		if prevEnd > ed.Bounds().Max.X {
 			t.Errorf("%q clipped at %.2f", str, prevEnd)

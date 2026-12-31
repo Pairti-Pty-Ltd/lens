@@ -272,7 +272,9 @@ local function image_pixels(path)
 end
 
 function Image(img)
-  if img.src:find("diag%-") and img.attributes["width"] then
+  -- An author width, including width="320" on an HTML image, wins. A diagram
+  -- piece also arrives with the width the PDF already chose.
+  if img.attributes["width"] then
     return img
   end
   local width_px, height_px = image_pixels(img.src)
@@ -292,7 +294,194 @@ function Image(img)
   return img
 end
 
+local function inlines_have_image(inlines)
+  for _, inline in ipairs(inlines) do
+    if inline.t == "Image" then
+      return true
+    end
+  end
+  return false
+end
+
+local function blocks_have_image(blocks)
+  for _, block in ipairs(blocks) do
+    if (block.t == "Para" or block.t == "Plain" or block.t == "Header") and inlines_have_image(block.content) then
+      return true
+    end
+  end
+  return false
+end
+
+local function rows_have_image(rows)
+  for _, row in ipairs(rows or {}) do
+    for _, cell in ipairs(row.cells) do
+      if blocks_have_image(cell.contents) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- Cell margins are about 2mm a side. Keep a picture inside that box.
+local CELL_PAD_MM = 6
+
+local function length_mm(value)
+  if type(value) ~= "string" or value == "" then
+    return nil
+  end
+  local n = tonumber(value:match("^([%d%.]+)"))
+  if not n then
+    return nil
+  end
+  if value:find("px$") or value:match("^[%d%.]+$") then
+    return n / 96 * 25.4
+  end
+  if value:find("cm$") then
+    return n * 10
+  end
+  if value:find("in$") then
+    return n * 25.4
+  end
+  if value:find("%%$") then
+    return n / 100 * MAX_IMAGE_WIDTH_MM
+  end
+  return n
+end
+
+local function column_count(tbl)
+  local n = tbl.colspecs and #tbl.colspecs or 0
+  if n > 0 then
+    return n
+  end
+  local function from(rows)
+    for _, row in ipairs(rows or {}) do
+      if row.cells and #row.cells > 0 then
+        return #row.cells
+      end
+    end
+    return 0
+  end
+  n = from(tbl.head and tbl.head.rows)
+  if n > 0 then
+    return n
+  end
+  for _, body in ipairs(tbl.bodies or {}) do
+    n = from(body.body)
+    if n > 0 then
+      return n
+    end
+  end
+  return 1
+end
+
+local function column_fraction(tbl, index)
+  local spec = tbl.colspecs and tbl.colspecs[index]
+  if type(spec) ~= "table" then
+    return 0
+  end
+  local width = spec[2] or spec.width
+  if type(width) ~= "number" or width <= 0 then
+    return 0
+  end
+  return width
+end
+
+-- The share of the text column this cell is laid out in, minus the margin
+-- Word keeps inside the border.
+local function cell_width_mm(tbl, index)
+  local n = column_count(tbl)
+  local frac = column_fraction(tbl, index)
+  local share = MAX_IMAGE_WIDTH_MM / n
+  if frac > 0 then
+    share = MAX_IMAGE_WIDTH_MM * frac
+  end
+  local room = share - CELL_PAD_MM
+  if room < share * 0.75 then
+    room = share * 0.75
+  end
+  return room
+end
+
+local function fit_cell_image(img, cell_mm)
+  local width_px, height_px = image_pixels(img.src)
+  local dpi = 96
+  if img.src:find("diag%-") then
+    dpi = 192
+  end
+  local want = cell_mm
+  if width_px and height_px and width_px > 0 and height_px > 0 then
+    local natural_w = width_px / dpi * 25.4
+    local natural_h = height_px / dpi * 25.4
+    local scale = math.min(1, cell_mm / natural_w, MAX_IMAGE_HEIGHT_MM / natural_h)
+    want = natural_w * scale
+  end
+  -- Image() may already have set the page-column width. A smaller length is
+  -- the author's (an HTML width, or a picture that was not enlarged).
+  local authored = length_mm(img.attributes["width"])
+  if authored and authored > 0 and authored < MAX_IMAGE_WIDTH_MM - 0.2 then
+    want = math.min(want, authored)
+  end
+  if want > cell_mm then
+    want = cell_mm
+  end
+  img.attributes["width"] = string.format("%.1fmm", want)
+  img.attributes["height"] = nil
+  return img
+end
+
+local function fit_row_images(tbl, row)
+  if not row then
+    return
+  end
+  for index, cell in ipairs(row.cells) do
+    local mm = cell_width_mm(tbl, index)
+    local walked = pandoc.walk_block(pandoc.Div(cell.contents), {
+      Image = function(img)
+        return fit_cell_image(img, mm)
+      end,
+    })
+    cell.contents = walked.content
+  end
+end
+
+local function fit_rows_images(tbl, rows)
+  for _, row in ipairs(rows or {}) do
+    fit_row_images(tbl, row)
+  end
+end
+
+local function fit_table_images(tbl)
+  fit_rows_images(tbl, tbl.head and tbl.head.rows)
+  fit_rows_images(tbl, tbl.foot and tbl.foot.rows)
+  for _, body in ipairs(tbl.bodies or {}) do
+    fit_rows_images(tbl, body.head)
+    fit_rows_images(tbl, body.body)
+  end
+end
+
+-- The OpenXML rebuild keeps header colour, and it can only emit text runs.
+-- A table that contains a picture stays a Pandoc table so the picture is
+-- embedded. The reference document still styles the header. Pictures are
+-- scaled to the cell first: the page-column width is wider than the cell
+-- and Word clips the overflow.
+local function table_has_image(tbl)
+  if rows_have_image(tbl.head.rows) or rows_have_image(tbl.foot.rows) then
+    return true
+  end
+  for _, body in ipairs(tbl.bodies) do
+    if rows_have_image(body.head) or rows_have_image(body.body) then
+      return true
+    end
+  end
+  return false
+end
+
 function Table(tbl)
+  if table_has_image(tbl) then
+    fit_table_images(tbl)
+    return tbl
+  end
   local blocks = {}
   if #tbl.caption.long > 0 then
     table.insert(blocks, pandoc.Div(tbl.caption.long, { ["custom-style"] = "Table Caption" }))

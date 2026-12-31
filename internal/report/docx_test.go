@@ -308,6 +308,175 @@ func TestDocxEmbedsALocalImage(t *testing.T) {
 	}
 }
 
+func TestDocxTableImageFitsTheCell(t *testing.T) {
+	installExample(t, emptyBrands(t))
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	wide := filepath.Join(dir, "wide.png")
+	small := filepath.Join(dir, "small.png")
+	for _, spec := range []struct {
+		path string
+		w, h int
+	}{{wide, 800, 200}, {small, 20, 10}} {
+		f, err := os.Create(spec.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, image.NewNRGBA(image.Rect(0, 0, spec.w, spec.h))); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	src := []byte("| Step | 1440x900 | 390x844 |\n| --- | --- | --- |\n| Typed after save | ![desktop](wide.png) | ![phone](small.png) |\n")
+	out := t.TempDir()
+	res, err := Export(ExportRequest{
+		Src: src, Name: "coverage", Brand: "cedar.docx", Dir: out, Base: dir, Pandoc: bin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.OpenReader(res.PDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var doc string
+	for _, f := range z.File {
+		if f.Name != "word/document.xml" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc = string(body)
+	}
+	table := doc
+	if i := strings.Index(doc, "<w:tbl"); i >= 0 {
+		table = doc[i:]
+		if j := strings.Index(table, "</w:tbl>"); j >= 0 {
+			table = table[:j]
+		}
+	}
+	cols := gridCols(table)
+	if len(cols) != 3 {
+		t.Fatalf("columns %v\n%s", cols, table)
+	}
+	extents := imageExtents(table)
+	if len(extents) != 2 {
+		t.Fatalf("extents %v\n%s", extents, doc)
+	}
+	// Twips to millimetres. Cell margins sit inside the grid column.
+	const twipsPerMM = 56.692913
+	narrowest := cols[0]
+	for _, c := range cols {
+		if c < narrowest {
+			narrowest = c
+		}
+	}
+	cellMM := float64(narrowest)/twipsPerMM - 3
+	for _, ext := range extents {
+		got := float64(ext.cx) / 36000
+		if got > cellMM {
+			t.Fatalf("image %.1fmm wider than cell %.1fmm (cols %v)", got, cellMM, cols)
+		}
+	}
+	smallMM := float64(extents[0].cx) / 36000
+	wideMM := float64(extents[1].cx) / 36000
+	if smallMM > wideMM {
+		smallMM, wideMM = wideMM, smallMM
+	}
+	if smallMM > 12 {
+		t.Fatalf("small picture enlarged to %.1fmm", smallMM)
+	}
+	if wideMM < 30 {
+		t.Fatalf("wide picture shrunk to %.1fmm", wideMM)
+	}
+}
+
+func gridCols(doc string) []int {
+	var cols []int
+	rest := doc
+	for {
+		i := strings.Index(rest, "<w:gridCol")
+		if i < 0 {
+			return cols
+		}
+		rest = rest[i:]
+		end := strings.Index(rest, "/>")
+		if end < 0 {
+			return cols
+		}
+		tag := rest[:end]
+		rest = rest[end+2:]
+		w := strings.Index(tag, `w:w="`)
+		if w < 0 {
+			continue
+		}
+		tag = tag[w+5:]
+		n := 0
+		for _, c := range tag {
+			if c < '0' || c > '9' {
+				break
+			}
+			n = n*10 + int(c-'0')
+		}
+		if n > 0 {
+			cols = append(cols, n)
+		}
+	}
+}
+
+type imageExtent struct{ cx, cy int }
+
+func imageExtents(doc string) []imageExtent {
+	var out []imageExtent
+	rest := doc
+	for {
+		i := strings.Index(rest, "<wp:extent")
+		if i < 0 {
+			return out
+		}
+		rest = rest[i:]
+		end := strings.Index(rest, "/>")
+		if end < 0 {
+			return out
+		}
+		tag := rest[:end]
+		rest = rest[end+2:]
+		cx := attrInt(tag, "cx")
+		cy := attrInt(tag, "cy")
+		if cx > 0 {
+			out = append(out, imageExtent{cx, cy})
+		}
+	}
+}
+
+func attrInt(tag, name string) int {
+	key := name + `="`
+	i := strings.Index(tag, key)
+	if i < 0 {
+		return 0
+	}
+	tag = tag[i+len(key):]
+	n := 0
+	for _, c := range tag {
+		if c < '0' || c > '9' {
+			break
+		}
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
 func TestPandocWritesABrandedDocx(t *testing.T) {
 	installExample(t, emptyBrands(t))
 	bin, err := exec.LookPath("pandoc")

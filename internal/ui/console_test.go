@@ -4,10 +4,12 @@
 package ui
 
 import (
+	"math"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/gogpu/gg/scene"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/uitest"
@@ -68,6 +70,47 @@ func TestConsolePaintsCommandOutput(t *testing.T) {
 	sh.view.Gen = 2
 	if !c.Pump() {
 		t.Fatal("later output was ignored")
+	}
+}
+
+func TestConsoleCursorUsesTheSettledCell(t *testing.T) {
+	c := NewConsole()
+	c.open = true
+	text := "abcdef"
+	v := cells(text)
+	v.CurX, v.CurY, v.CurOn = 3, 0, true
+	c.sess = &fakeShell{view: v}
+	c.SetBounds(geometry.NewRect(0.4, 0, 400, consoleH))
+	sc := scene.NewScene()
+	canvas, closeRecorder := widget.GetSceneRecorderFactory()(sc, 400, int(consoleH))
+	defer closeRecorder()
+	c.Draw(nil, canvas)
+	cw, _ := c.cellSize(canvas)
+	cols := c.cols
+	c.Draw(nil, canvas)
+	if c.cols != cols {
+		t.Fatalf("second paint changed columns %d to %d", cols, c.cols)
+	}
+	dec := scene.NewDecoder(sc.Encoding())
+	var found bool
+	for dec.Next() {
+		if dec.Tag() != scene.TagText {
+			continue
+		}
+		_, glyphs, line, _ := dec.Text()
+		if line != text || len(glyphs) < 4 {
+			continue
+		}
+		found = true
+		for i := range glyphs {
+			want := float32(i) * cw
+			if math.Abs(float64(glyphs[i].X-want)) > 0.05 {
+				t.Fatalf("glyph %d at %.3f, cell %.3f", i, glyphs[i].X, want)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("shell text was not drawn on the grid")
 	}
 }
 

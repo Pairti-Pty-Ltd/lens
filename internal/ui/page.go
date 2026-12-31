@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
@@ -73,6 +74,8 @@ type Page struct {
 	// under the scrollbar.
 	nativeCode *pageTextCache
 	widths     *runWidths
+	offsets    *offsetCache
+	positions  widget.TextCaretPositioner
 	measure    func(text string, size float32, bold bool, family string) float32
 	follow     func(string)
 	buf        *edit.Buffer
@@ -439,10 +442,24 @@ func (p *Page) rowHeight(ln rendered) float32 {
 		if ln.figure {
 			return 8 + 28 + 4 + float32(n)*p.theme.Meta*p.theme.Line + 8
 		}
+		lineH := p.theme.Body * compactLead
+		tallest := lineH
 		for _, lines := range ln.cellLines {
-			n = max(n, len(lines))
+			var h float32
+			if len(lines) == 0 {
+				h = lineH
+			}
+			for _, line := range lines {
+				h += cellLineHeight(line, lineH)
+			}
+			if h > tallest {
+				tallest = h
+			}
 		}
-		return float32(n)*p.theme.Body*compactLead + 2*cellPadY
+		if wrapH := float32(n) * lineH; wrapH > tallest {
+			tallest = wrapH
+		}
+		return tallest + 2*cellPadY
 	}
 	mul := compactLead
 	if ln.prose {
@@ -479,13 +496,16 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 	if (p.nativeCode != nil && p.nativeCode.scale != scale) || (p.nativeCode == nil && scale > 0) {
 		p.measure = nil
 		p.nativeCode = nil
+		p.offsets = nil
 		if scale > 0 {
 			p.nativeCode = &pageTextCache{scale: scale}
 		}
 	}
+	if cp, ok := canvas.(widget.TextCaretPositioner); ok {
+		p.positions = cp
+	}
 	needsWrap := p.measure == nil || p.wrapWidth != width
 	if p.measure == nil {
-		positions, _ := canvas.(widget.TextCaretPositioner)
 		p.measure = func(text string, size float32, bold bool, family string) float32 {
 			if p.nativeCode != nil && p.isCodeFamily(family) {
 				return p.nativeCode.run(text, pageFace{family, size, bold, false}).width
@@ -493,8 +513,10 @@ func (p *Page) Draw(_ widget.Context, canvas widget.Canvas) {
 			// Desktop scenes draw shaped glyphs. The last caret offset is their
 			// advance; MeasureStyledText sums independently rounded glyph widths.
 			// CaretOffsets uses the default Inter face for the requested weight.
-			if positions != nil && (family == "Inter" || family == "") {
-				offsets := positions.CaretOffsets(text, size, bold)
+			// Keep the whole offset list so the caret can index it later.
+			if p.positions != nil && (family == "Inter" || family == "") {
+				offsets := p.positions.CaretOffsets(text, size, bold)
+				p.rememberOffsets(text, size, bold, family, offsets)
 				if len(offsets) > 0 {
 					return offsets[len(offsets)-1]
 				}
@@ -756,21 +778,33 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 		if active {
 			canvas.DrawLine(geometry.Pt(x, y+h-1), geometry.Pt(x+col, y+h-1), rgb(p.theme.Accent), 2)
 		}
-		first := min(len(lines), max(0, int((viewTop-y-cellPadY)/lineH)))
-		last := min(len(lines), max(first, int((viewBottom-y-cellPadY)/lineH)+1))
-		for li := first; li < last; li++ {
-			runs := lines[li]
+		var yOff float32
+		for _, runs := range lines {
+			lh := cellLineHeight(runs, lineH)
+			top := y + cellPadY + yOff
+			bottom := top + lh
+			yOff += lh
+			if bottom < viewTop || top > viewBottom {
+				continue
+			}
 			left := x + cellPad
-			top := y + cellPadY + float32(li)*lineH
 			if active && len(runs) > 0 {
-				p.gridCaret(canvas, g, runs[0], left, top, lineH)
+				p.gridCaret(canvas, g, runs[0], left, top, lh)
 			}
 			for _, pc := range runs {
 				w := p.pieceWidth(pc)
-				if pc.bullet {
-					p.drawBullet(canvas, pc, left, top+lineH/2)
+				if pc.img != nil {
+					if pixels := p.picturePixels(pc.img, int(pc.imgW), int(pc.imgH)); pixels != nil {
+						dy := (lh - pc.imgH) / 2
+						if dy < 0 {
+							dy = 0
+						}
+						canvas.DrawImage(pixels, geometry.Pt(left, top+dy))
+					}
+				} else if pc.bullet {
+					p.drawBullet(canvas, pc, left, top+lh/2)
 				} else {
-					rect := geometry.NewRect(left, top, w+1, lineH)
+					rect := geometry.NewRect(left, top, w+1, lh)
 					if pc.code {
 						canvas.DrawRect(rect, p.inlineCodeFill())
 						rect.Min.X += pc.leftInset
@@ -778,7 +812,7 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 					}
 					p.drawPiece(canvas, pc, rect)
 					if pc.strike {
-						canvas.DrawLine(geometry.Pt(left, top+lineH/2), geometry.Pt(left+w, top+lineH/2), pc.color, 1)
+						canvas.DrawLine(geometry.Pt(left, top+lh/2), geometry.Pt(left+w, top+lh/2), pc.color, 1)
 					}
 					if pc.link != "" {
 						p.hits = append(p.hits, linkHit{url: pc.link, rect: rect})
@@ -786,12 +820,9 @@ func (p *Page) drawTableRow(canvas widget.Canvas, x0, y, h float32, ln rendered,
 				}
 				left += w
 			}
-		}
-		if ln.activeCell == i+1 {
-			for li := first; li < last; li++ {
-				runs := lines[li]
+			if ln.activeCell == i+1 && len(runs) > 0 {
 				row := rendered{pieces: runs, col: runs[0].sourceCol}
-				p.drawCaretTo(canvas, row, x+cellPad, y+cellPadY+float32(li)*lineH, lineH, ln.pipeCells[i][1])
+				p.drawCaretTo(canvas, row, x+cellPad, top, lh, ln.pipeCells[i][1])
 			}
 		}
 		canvas.PopClip()
@@ -2009,6 +2040,90 @@ func (c *runWidths) lookup(key runWidthKey) (float32, bool) {
 	}
 	w, ok := c.previous[key]
 	return w, ok
+}
+
+// Offsets kept from the layout measure. The caret indexes this list instead
+// of shaping the piece again. Long runs are not kept.
+const offsetCacheCap = 512
+
+type offsetKey struct {
+	text, family string
+	scale        float64
+	size         float32
+	bold         bool
+}
+
+type offsetCache struct {
+	m map[offsetKey][]float32
+}
+
+func (p *Page) offsetKey(text string, size float32, bold bool, family string) offsetKey {
+	key := offsetKey{text: text, family: family, size: size, bold: bold}
+	if p.nativeCode != nil {
+		key.scale = p.nativeCode.scale
+	}
+	return key
+}
+
+func (p *Page) rememberOffsets(text string, size float32, bold bool, family string, offsets []float32) {
+	if len(text) > 256 || len(offsets) == 0 {
+		return
+	}
+	if p.offsets == nil {
+		p.offsets = &offsetCache{}
+	}
+	if p.offsets.m == nil || len(p.offsets.m) >= offsetCacheCap {
+		p.offsets.m = make(map[offsetKey][]float32)
+	}
+	key := p.offsetKey(text, size, bold, family)
+	key.text = strings.Clone(text)
+	p.offsets.m[key] = offsets
+}
+
+func (p *Page) cachedOffsets(text string, size float32, bold bool, family string) ([]float32, bool) {
+	if p.offsets == nil {
+		return nil, false
+	}
+	offsets, ok := p.offsets.m[p.offsetKey(text, size, bold, family)]
+	return offsets, ok
+}
+
+// boundaries is the caret position before each rune, plus one past the end.
+// Code reads the shaped run layout already cached. Prose reads the offsets
+// stored when the line was measured.
+func (p *Page) boundaries(text string, size float32, bold bool, family string) []float32 {
+	if text == "" {
+		return []float32{0}
+	}
+	if p.nativeCode != nil && p.isCodeFamily(family) {
+		return p.nativeCode.run(text, pageFace{family, size, bold, false}).boundaries(utf8.RuneCountInString(text))
+	}
+	if offsets, ok := p.cachedOffsets(text, size, bold, family); ok {
+		return offsets
+	}
+	if p.positions != nil && (family == "Inter" || family == "") {
+		offsets := p.positions.CaretOffsets(text, size, bold)
+		p.rememberOffsets(text, size, bold, family, offsets)
+		return offsets
+	}
+	return nil
+}
+
+func (p *Page) boundaryAt(pc piece, n int) float32 {
+	if n <= 0 || pc.text == "" {
+		return 0
+	}
+	if p.nativeCode != nil && p.isCodeFamily(pc.family) {
+		return p.nativeCode.run(pc.text, pageFace{pc.family, pc.size, pc.bold, pc.italic}).boundary(n)
+	}
+	if marks := p.boundaries(pc.text, pc.size, pc.bold, pc.family); n < len(marks) {
+		return marks[n]
+	}
+	rs := []rune(pc.text)
+	if n > len(rs) {
+		n = len(rs)
+	}
+	return p.advText(string(rs[:n]), pc.size, pc.bold, pc.family)
 }
 
 func (p *Page) advText(text string, size float32, bold bool, family string) float32 {

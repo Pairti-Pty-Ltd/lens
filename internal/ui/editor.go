@@ -1,10 +1,12 @@
 package ui
 
 import (
+	"math"
 	"runtime"
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/gogpu/gg/text"
 	"github.com/gogpu/ui/event"
 	"github.com/gogpu/ui/geometry"
 	"github.com/gogpu/ui/widget"
@@ -45,6 +47,10 @@ type Editor struct {
 	cellRatio        float32
 	customFace       string
 	checkFace        bool
+	shaped           *pageTextCache
+	shapedSize       float32
+	shapedFamily     string
+	gridGlyphs       []text.ShapedGlyph
 	pendingPassage   Passage
 	verticalCol      int // preferred visual column for insert-mode arrow keys
 }
@@ -183,13 +189,15 @@ func (e *Editor) Draw(_ widget.Context, canvas widget.Canvas) {
 	if b.IsEmpty() {
 		return
 	}
-	e.resolveSourceFace(canvas)
+	e.settleGrid(canvas)
 	canvas.PushClip(b)
 	ink := rgb(e.theme.Ink)
 	muted := rgb(e.theme.Muted)
 	rows := e.visualRows()
 	lineH, charW := e.lineH(), e.charW()
-	x := b.Min.X + e.gutterWidth()
+	// One rounded row origin for the glyphs and the caret. Each glyph then
+	// sits at column × cell width from that origin.
+	x := float32(math.Round(float64(b.Min.X + e.gutterWidth())))
 	from, to, selected := e.buf.Selection()
 	caretCol := e.buf.CaretCol()
 	caret := rowAt(rows, e.buf.CaretLine(), caretCol)
@@ -369,26 +377,37 @@ func (e *Editor) Event(ctx widget.Context, ev event.Event) bool {
 func (e *Editor) Children() []widget.Widget { return nil }
 
 func (e *Editor) drawSource(canvas widget.Canvas, line string, spans []doc.Span, x, y, lineH, charW float32, ink widget.Color) {
-	if !spansCover(spans, line) {
-		drawFace(canvas, rawDisplay(line), geometry.NewRect(x, y, float32(utf8.RuneCountInString(line))*charW+1, lineH), e.theme.Code, ink, false, e.sourceFamily(false, false))
-		return
-	}
-	for _, sp := range spans {
-		w := float32(utf8.RuneCountInString(sp.Text)) * charW
-		rect := geometry.NewRect(x, y, w+1, lineH)
-		col := toneColor(e.theme, sp.Tone)
-		if sp.Italic {
+	paint := func(text string, col int, color widget.Color, bold, italic bool) {
+		shown := rawDisplay(text)
+		n := utf8.RuneCountInString(shown)
+		row := geometry.NewRect(x, y, float32(n)*charW+1, lineH)
+		size := e.theme.Code
+		if size < 1 {
+			size = 14
+		}
+		face := pageFace{e.sourceFamily(bold, italic), size, bold, italic}
+		if drawSettledGrid(e.shaped, &e.gridGlyphs, canvas, shown, row, color, charW, col, face) {
+			return
+		}
+		rect := geometry.NewRect(x+float32(col)*charW, y, float32(n)*charW+1, lineH)
+		if italic {
 			if styled, ok := canvas.(widget.StyledTextDrawer); ok {
-				styled.DrawStyledText(rawDisplay(sp.Text), rect, widget.TextStyle{
-					FontFamily: e.sourceFamily(sp.Bold, sp.Italic), FontSize: e.theme.Code,
-					Bold: sp.Bold, Italic: true, Color: col,
+				styled.DrawStyledText(shown, rect, widget.TextStyle{
+					FontFamily: face.family, FontSize: size, Bold: bold, Italic: true, Color: color,
 				})
-				x += w
-				continue
+				return
 			}
 		}
-		drawFace(canvas, rawDisplay(sp.Text), rect, e.theme.Code, col, sp.Bold, e.sourceFamily(sp.Bold, sp.Italic))
-		x += w
+		drawFace(canvas, shown, rect, size, color, bold, face.family)
+	}
+	if !spansCover(spans, line) {
+		paint(line, 0, ink, false, false)
+		return
+	}
+	col := 0
+	for _, sp := range spans {
+		paint(sp.Text, col, toneColor(e.theme, sp.Tone), sp.Bold, sp.Italic)
+		col += utf8.RuneCountInString(sp.Text)
 	}
 }
 
@@ -421,7 +440,8 @@ func (e *Editor) drawSel(canvas widget.Canvas, x, y float32, start, n, from, to 
 func (e *Editor) place(p geometry.Point) {
 	b := e.Bounds()
 	line := int((p.Y - b.Min.Y + e.scroll) / e.lineH())
-	col := int((p.X - (b.Min.X + e.gutterWidth())) / e.charW())
+	origin := float32(math.Round(float64(b.Min.X + e.gutterWidth())))
+	col := int((p.X - origin) / e.charW())
 	e.placeRow(line, col)
 }
 
