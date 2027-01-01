@@ -468,7 +468,12 @@ func layoutWord(src, styles string) (string, error) {
 
 func gridWidths(t *wordNode) []int {
 	var cols []int
-	for _, c := range t.child("tblGrid").kids {
+	grid := t.child("tblGrid")
+	if grid == nil {
+		// A branded table is rebuilt as raw OpenXML without a tblGrid.
+		return cols
+	}
+	for _, c := range grid.kids {
 		if c.name == "gridCol" {
 			if w := c.number("w", 0); w > 0 {
 				cols = append(cols, w)

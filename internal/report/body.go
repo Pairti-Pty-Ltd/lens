@@ -764,7 +764,11 @@ func stageMarkdownImages(work, base string, src []byte, snapshot bool) []byte {
 	var links []string
 	used := map[string]bool{}
 	for _, block := range doc.Blocks(src) {
-		for _, sp := range block.Spans {
+		spans := append([]doc.Span(nil), block.Spans...)
+		for _, cell := range block.CellSpans {
+			spans = append(spans, cell...)
+		}
+		for _, sp := range spans {
 			if !sp.Image || sp.Link == "" || used[sp.Link] {
 				continue
 			}

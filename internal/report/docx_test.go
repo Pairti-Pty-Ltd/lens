@@ -805,3 +805,34 @@ func TestDocxKeepsInlineLineBreaks(t *testing.T) {
 		})
 	}
 }
+
+func TestGridWidthsWithoutAGrid(t *testing.T) {
+	// The branded Lua filter rebuilds a table as raw OpenXML with no tblGrid.
+	root, err := wordTree(`<w:document><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Table" /></w:tblPr><w:tr><w:tc><w:p /></w:tc></w:tr></w:tbl></w:body></w:document>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := root.child("document").child("body").child("tbl")
+	if table == nil {
+		t.Fatal("no table")
+	}
+	if cols := gridWidths(table); len(cols) != 0 {
+		t.Fatalf("columns %v", cols)
+	}
+}
+
+func TestStageMarkdownImagesCopiesATablePicture(t *testing.T) {
+	base := t.TempDir()
+	if err := os.WriteFile(filepath.Join(base, "small.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	work := t.TempDir()
+	src := []byte("| Step | Shot |\n| --- | --- |\n| Saved | ![phone](small.png) |\n")
+	got := string(stageMarkdownImages(work, base, src, false))
+	if !strings.Contains(got, "![phone](img-1.png)") {
+		t.Fatalf("table picture was not staged:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(work, "img-1.png")); err != nil {
+		t.Fatal(err)
+	}
+}
