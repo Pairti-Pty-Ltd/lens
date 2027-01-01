@@ -152,7 +152,35 @@ for present in (
 for banned in ("pixel", "Typst", "Pandoc", "faster", "instant", "blazing"):
     assert banned.lower() not in text.lower(), banned
 assert not re.search(r"\b\d+(\.\d+)?\s*(ms|fps)\b", text), "speed number"
-assert not re.search(r"\bv?\d+\.\d+\.\d+\b", text), "version number"
+# Lens release versions are allowed only in the release log's headings.
+# Toolchain versions and other version numbers elsewhere remain forbidden.
+before, release_and_after = page.split('<section class="releases wrap" aria-labelledby="releases">', 1)
+release_log, after = release_and_after.split("</section>", 1)
+release_items = re.findall(r'<li class="release" id="([^"]+)">(.*?)</li>', release_log, re.S)
+assert release_items, "release log is empty"
+versions = []
+dates = []
+for release_id, item in release_items:
+    found = re.search(r'<h3 class="release-version">Lens (\d+\.\d+\.\d+)</h3>', item)
+    assert found, release_id
+    version = found.group(1)
+    assert release_id == "lens-" + version.replace(".", "-"), release_id
+    assert f'href="https://github.com/Pairti-Pty-Ltd/lens/releases/tag/v{version}"' in item, version
+    dated = re.search(r'<time datetime="(\d{4}-\d{2}-\d{2})">', item)
+    assert dated, version
+    versions.append(tuple(map(int, version.split("."))))
+    dates.append(dated.group(1))
+    desc = re.search(r'<p class="release-text">(.*?)</p>', item, re.S)
+    assert desc and desc.group(1).strip(), version
+assert versions == sorted(set(versions), reverse=True), "release log must be newest first, without duplicates"
+assert dates == sorted(dates, reverse=True), "release dates must be newest first"
+assert chr(0x2013) not in release_log and chr(0x2014) not in release_log, "dash in release log"
+for banned in ("SAVA-P", "Refer Assure", "Knox", "Ethos"):
+    assert banned.lower() not in release_log.lower(), f"release log contains {banned}"
+checked_log = re.sub(r'<h3 class="release-version">Lens \d+\.\d+\.\d+</h3>', '<h3>Lens</h3>', release_log)
+checked_log = re.sub(r'<span class="sr-only">: Lens \d+\.\d+\.\d+</span>', '<span></span>', checked_log)
+version_text = re.sub(r"<[^>]+>", "", before + checked_log + after)
+assert not re.search(r"\bv?\d+\.\d+\.\d+\b", version_text), "version number"
 
 # Open source, the company, and the GoGPU credit link out.
 for link in (

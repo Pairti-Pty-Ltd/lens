@@ -121,3 +121,11 @@ The site went live on 16 December 2026. Each live release is recorded by a `publ
 The newest, `published-2026-12-16-142008`, is the current live release. The live page has no `noindex` mark and names https://lens.pairti.com.au/ as canonical.
 
 To release a later commit, `grant-traynor` or `grant-pairti` runs `./scripts/publish` (or `make website-publish`) in their own terminal and types `PUBLISH`. To put an earlier release back, they run `./scripts/rollback` and type `YES`.
+
+## Release log
+
+The Release log section of `web/index.html` (`#releases`) has one entry for each public versioned GitHub release of Lens, newest first. The latest three are visible and the earlier ones are inside a closed `<details>`. The website's `published-*` records and tags without a GitHub release are not included.
+
+After each Lens release goes public, add its entry at the top of the first list and move the oldest visible entry to the top of the earlier releases. Use the GitHub release's publication time converted to Australia/Sydney, link to that release, and write one to three plain sentences about what people get from it. Read the release notes, and if the GitHub release only links to a changelog, read the changes between the two tags. Leave out minor fixes, build and CI details, client names and unreleased work. Commit and push the change, preview it with `scripts/preview`, then publish the site through the usual process. Nothing updates the log automatically.
+
+`scripts/check-hosting.sh` allows Lens version numbers only in the release log's headings and link labels.
