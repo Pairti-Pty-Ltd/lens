@@ -2,6 +2,7 @@ package ui
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -12,6 +13,80 @@ import (
 	"pairti-lense/internal/doc"
 	"pairti-lense/internal/edit"
 )
+
+func TestTableDrawsInlineImage(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "broker-delegation", "referrals-after.png"), 40, 20)
+	src := "| Before | After |\n| --- | --- |\n| plain | <img src=\"broker-delegation/referrals-after.png\" alt=\"Referrals list after delegation\" width=\"320\" /> |\n"
+	p := NewPage()
+	p.SetSource(dir, doc.Blocks([]byte(src)))
+	canvas := drawPage(p, 640, 400)
+	if len(canvas.Images) != 1 {
+		t.Fatalf("images = %d", len(canvas.Images))
+	}
+	b := canvas.Images[0].Image.Bounds()
+	if b.Dx() != 40 || b.Dy() != 20 {
+		t.Fatalf("drawn %dx%d", b.Dx(), b.Dy())
+	}
+	for _, tx := range glyphs(canvas) {
+		if strings.Contains(tx.text, "Referrals list after") || strings.Contains(tx.text, "<img") || strings.Contains(tx.text, "referrals-after") {
+			t.Fatalf("label drawn: %q", tx.text)
+		}
+	}
+	for _, hit := range p.hits {
+		if strings.Contains(hit.url, "referrals-after") {
+			t.Fatal("image is a link")
+		}
+	}
+}
+
+func TestTableImageCellShowsSourceWhileEditing(t *testing.T) {
+	dir := t.TempDir()
+	writePNG(t, filepath.Join(dir, "broker-delegation", "referrals-after.png"), 40, 20)
+	src := "| Before | After |\n| --- | --- |\n| plain | <img src=\"broker-delegation/referrals-after.png\" alt=\"Referrals list after delegation\" width=\"320\" /> |\n"
+	p := NewPage()
+	p.SetSource(dir, doc.Blocks([]byte(src)))
+	p.UseBuffer(edit.New(src))
+	p.openLine = 3
+	col := strings.Index(strings.Split(src, "\n")[2], "<img") + 2
+	p.buf.Place(2, col)
+	canvas := drawPage(p, 640, 400)
+	if len(canvas.Images) != 0 {
+		t.Fatalf("editing cell still drew %d images", len(canvas.Images))
+	}
+	var raw strings.Builder
+	for _, tx := range glyphs(canvas) {
+		raw.WriteString(tx.text)
+	}
+	if !strings.Contains(raw.String(), "referrals-after.png") {
+		t.Fatalf("source = %q", raw.String())
+	}
+}
+
+func TestTableImageWithoutFileShowsAlt(t *testing.T) {
+	src := "| A |\n| --- |\n| <img src=\"missing.png\" alt=\"Referrals list after delegation\" /> |\n"
+	p := NewPage()
+	p.SetSource(t.TempDir(), doc.Blocks([]byte(src)))
+	rows := p.layoutBlocks(560)
+	if len(rows) < 2 {
+		t.Fatal("missing body")
+	}
+	var text, link string
+	for _, lines := range rows[1].cellLines {
+		for _, line := range lines {
+			for _, pc := range line {
+				text += pc.text
+				link = pc.link
+				if pc.img != nil {
+					t.Fatal("missing file still has a picture")
+				}
+			}
+		}
+	}
+	if text != "Referrals list after delegation" || link != "" {
+		t.Fatalf("text %q link %q", text, link)
+	}
+}
 
 func TestFormattedTableKeepsStyledLabelsAndSourceRows(t *testing.T) {
 	src := "| Label | Meaning |\n| --- | --- |\n| **Roadmap opportunity** | An *early* idea with " + strings.Repeat("more detail ", 20) + "|\n\nAfter."

@@ -13,8 +13,20 @@ import (
 func (p *Page) tableRuns(spans []doc.Span, header bool) []piece {
 	var runs []piece
 	for _, sp := range spans {
+		if sp.Image {
+			if pic := p.pictureInfo(sp.Link); pic != nil {
+				fw, fh := fitScaledPicture(pic.w, pic.h, float32(max(pic.w, 1)), diagramMaxH, p.imgScale())
+				runs = append(runs, piece{img: pic, imgW: float32(fw), imgH: float32(fh)})
+				continue
+			}
+			sp.Text = imageLabel(sp.Text, sp.Link)
+			sp.Link = ""
+		}
 		pc := piece{text: sp.Text, size: p.theme.Body, family: p.theme.UIFont, color: rgb(p.theme.Ink),
 			bold: header || sp.Bold, italic: sp.Italic, strike: sp.Strike, marked: sp.Marked, code: sp.Code, link: sp.Link}
+		if sp.Image {
+			pc.color = rgb(p.theme.Muted)
+		}
 		if pc.code {
 			pc.family = p.inlineFamily(pc)
 			pc.size *= inlineCodeScale
@@ -43,6 +55,7 @@ type tableSize struct {
 	runs             [][][]piece
 	menu             bool
 	scale            float64
+	imgScale         float32
 	// Only the latest fitted rows are retained.
 	wrapped  []rendered
 	revision uint64
@@ -55,11 +68,12 @@ func (p *Page) measureTable(rows []doc.Block, n int) *tableSize {
 	if p.nativeCode != nil {
 		scale = p.nativeCode.scale
 	}
+	imgScale := p.imgScale()
 	// Only retain measured Markdown tables. Grid editing and custom views
 	// can change the rows without replacing the document blocks.
 	cacheable := p.measure != nil && header.Line > 0 && len(header.CellColumns) > 0 && len(p.tableViews) == 0
 	if cacheable {
-		if size := p.tableSizes[header.Line]; size != nil && size.menu == menu && size.scale == scale {
+		if size := p.tableSizes[header.Line]; size != nil && size.menu == menu && size.scale == scale && size.imgScale == imgScale {
 			return size
 		}
 	}
@@ -89,7 +103,7 @@ func (p *Page) measureTable(rows []doc.Block, n int) *tableSize {
 		}
 	}
 
-	size := &tableSize{natural: nat, minimum: mins, runs: all, menu: menu, scale: scale}
+	size := &tableSize{natural: nat, minimum: mins, runs: all, menu: menu, scale: scale, imgScale: imgScale}
 	if cacheable {
 		if p.tableSizes == nil {
 			p.tableSizes = make(map[int]*tableSize)
@@ -111,6 +125,21 @@ func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
 		used = 0
 	}
 	for _, run := range runs {
+		if run.img != nil {
+			if len(line) > 0 {
+				flush()
+			}
+			pc := run
+			maxW := width
+			if maxW < 1 {
+				maxW = 1
+			}
+			fw, fh := fitScaledPicture(pc.img.w, pc.img.h, maxW, diagramMaxH, p.imgScale())
+			pc.imgW, pc.imgH = float32(fw), float32(fh)
+			line = append(line, pc)
+			flush()
+			continue
+		}
 		if run.bullet {
 			line = append(line, run)
 			used += p.pieceWidth(run)
