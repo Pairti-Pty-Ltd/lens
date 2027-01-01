@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -798,7 +799,64 @@ func stageMarkdownImages(work, base string, src []byte, snapshot bool) []byte {
 		}
 		text = replaceMarkdownLink(text, link, name)
 	}
+	// Pandoc's Word writer discards raw HTML, so an <img> in a cell becomes
+	// an empty cell. A Markdown image is embedded, and the width attribute
+	// survives as an image attribute.
+	text = rewriteHTMLImages(text)
 	return []byte(text)
+}
+
+var htmlImgRE = regexp.MustCompile(`(?i)<img\b[^>]*>`)
+
+var htmlAttrValueRE = regexp.MustCompile(`(?i)(?:^|[\s<])([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>` + "`" + `]+))`)
+
+func rewriteHTMLImages(text string) string {
+	return htmlImgRE.ReplaceAllStringFunc(text, func(tag string) string {
+		src := htmlAttrValue(tag, "src")
+		if src == "" {
+			return tag
+		}
+		alt := strings.NewReplacer(`\`, `\\`, `]`, `\]`).Replace(htmlAttrValue(tag, "alt"))
+		out := "![" + alt + "](" + src + ")"
+		if width := cssLength(htmlAttrValue(tag, "width")); width != "" {
+			out += "{width=" + width + "}"
+		}
+		return out
+	})
+}
+
+func htmlAttrValue(tag, name string) string {
+	for _, m := range htmlAttrValueRE.FindAllStringSubmatch(tag, -1) {
+		if len(m) < 5 || !strings.EqualFold(m[1], name) {
+			continue
+		}
+		for _, g := range m[2:] {
+			if g != "" {
+				return g
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+func cssLength(width string) string {
+	width = strings.TrimSpace(width)
+	if width == "" {
+		return ""
+	}
+	lower := strings.ToLower(width)
+	for _, suffix := range []string{"px", "%", "mm", "cm", "in", "pt", "em"} {
+		if strings.HasSuffix(lower, suffix) {
+			return width
+		}
+	}
+	for _, r := range width {
+		if r < '0' || r > '9' {
+			return width
+		}
+	}
+	return width + "px"
 }
 
 // stampHeadingIDs gives each heading the GitHub anchor Pandoc would not

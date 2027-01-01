@@ -308,6 +308,64 @@ func TestDocxEmbedsALocalImage(t *testing.T) {
 	}
 }
 
+func TestDocxEmbedsATableHTMLImage(t *testing.T) {
+	bin, err := exec.LookPath("pandoc")
+	if err != nil {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	fig := filepath.Join(dir, "broker-delegation")
+	if err := os.Mkdir(fig, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(fig, "referrals-after.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, image.NewNRGBA(image.Rect(0, 0, 40, 20))); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	src := []byte("| Before | After |\n| --- | --- |\n| plain | <img src=\"broker-delegation/referrals-after.png\" alt=\"Referrals list after delegation\" width=\"320\" /> |\n")
+	out := t.TempDir()
+	res, err := Export(ExportRequest{
+		Src: src, Name: "coverage", Brand: "default.docx", Dir: out, Base: dir, Pandoc: bin,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.OpenReader(res.PDF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer z.Close()
+	var media, alt bool
+	for _, f := range z.File {
+		if strings.HasPrefix(f.Name, "word/media/") && strings.HasSuffix(f.Name, ".png") {
+			media = true
+		}
+		if f.Name != "word/document.xml" {
+			continue
+		}
+		r, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		alt = strings.Contains(string(body), "Referrals list after delegation")
+		if strings.Contains(string(body), "&lt;img") || strings.Contains(string(body), "<img") {
+			t.Fatalf("raw tag exported:\n%s", body)
+		}
+	}
+	if !media || !alt {
+		t.Fatalf("media %v alt %v", media, alt)
+	}
+}
+
 func TestDocxTableImageFitsTheCell(t *testing.T) {
 	installExample(t, emptyBrands(t))
 	bin, err := exec.LookPath("pandoc")
@@ -834,5 +892,30 @@ func TestStageMarkdownImagesCopiesATablePicture(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(work, "img-1.png")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A rebuilt text table has rows and no tblGrid. Reading the grid must not crash the export.
+func TestLayoutWordAllowsATableWithoutAGrid(t *testing.T) {
+	const doc = `<?xml version="1.0"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:tbl>
+      <w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr>
+      <w:tr><w:tc><w:p><w:r><w:t>Step</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Result</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="1418" w:right="1247" w:bottom="1418" w:left="1247" w:header="709" w:footer="709" w:gutter="0"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`
+	const styles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
+	got, err := layoutWord(doc, styles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "Step") || !strings.Contains(got, "Result") {
+		t.Fatalf("table text dropped: %s", got)
 	}
 }

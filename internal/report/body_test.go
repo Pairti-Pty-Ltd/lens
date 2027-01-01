@@ -39,6 +39,44 @@ func TestBodyLinksAHeadingInTheSameNote(t *testing.T) {
 	}
 }
 
+func TestStageRewritesTableHTMLImages(t *testing.T) {
+	dir := t.TempDir()
+	fig := filepath.Join(dir, "broker-delegation")
+	if err := os.Mkdir(fig, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"referrals-before.png", "referrals-after.png"} {
+		f, err := os.Create(filepath.Join(fig, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, image.NewNRGBA(image.Rect(0, 0, 8, 4))); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	src := []byte("| Before | After |\n| --- | --- |\n| <img src=\"broker-delegation/referrals-before.png\" alt=\"Referrals list before delegation\" width=\"320\" /> | <img src=\"broker-delegation/referrals-after.png\" alt=\"Referrals list after delegation\" width=\"320\" /> |\n")
+	work := t.TempDir()
+	got := string(stageMarkdownImages(work, dir, src, false))
+	for _, alt := range []string{"Referrals list before delegation", "Referrals list after delegation"} {
+		if !strings.Contains(got, "!["+alt+"](img-") || !strings.Contains(got, "{width=320px}") {
+			t.Fatalf("table image not rewritten:\n%s", got)
+		}
+	}
+	if strings.Contains(got, "<img") {
+		t.Fatalf("raw tag kept:\n%s", got)
+	}
+	for _, name := range []string{"img-1.png", "img-2.png"} {
+		if _, err := os.Stat(filepath.Join(work, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body := writeBody(work, dir, src)
+	if strings.Count(body, `#image("img-`) != 2 {
+		t.Fatalf("pdf table images:\n%s", body)
+	}
+}
+
 func TestBodyCopiesALocalImage(t *testing.T) {
 	dir := t.TempDir()
 	fig := filepath.Join(dir, "figures")

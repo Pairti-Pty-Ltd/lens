@@ -418,7 +418,7 @@ func layoutWord(src, styles string) (string, error) {
 					used = landHeight
 				}
 				final := gridWidths(n)
-				if rotate {
+				if len(final) == 0 || rotate {
 					final = cols
 				}
 				edits = append(edits, wordTableEdits(src, n, cols, rotate)...)
