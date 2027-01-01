@@ -131,3 +131,7 @@ After each Lens release goes public, add its entry at the top of the first list 
 `scripts/check-hosting.sh` allows Lens version numbers only in the release log's headings and link labels and in the home page's latest-release line.
 
 Both pages have the same navigation in the header. On screens narrower than 48rem, a Menu button opens and closes it through `web/nav.js`. The content security policy blocks inline scripts, so the menu uses that existing script rather than a separate request.
+
+## Footer
+
+Both pages share the same footer. Beside the Pairti and Homebrew links, a row of inline SVG icons links to Pairti on LinkedIn, Grant Traynor on LinkedIn (marked GT), Lens on GitHub, the Pairti Pty Ltd Facebook Page and Pairti on X. Each icon has an accessible label and a tooltip. Grant's LinkedIn always sits beside the Pairti LinkedIn page.

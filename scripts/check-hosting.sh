@@ -247,5 +247,26 @@ for link in (
 ):
     assert 'href="' + link + '"' in page, link
 assert "MIT licence" in text
+# Footer social links on every page. Grant's LinkedIn sits beside Pairti's.
+expected_social = [
+    "https://www.linkedin.com/company/pairti",
+    "https://www.linkedin.com/in/grant-traynor-636b095/",
+    "https://github.com/Pairti-Pty-Ltd/lens",
+    "https://www.facebook.com/profile.php?id=61591564157783",
+    "https://x.com/PairtiAu",
+]
+footers = []
+for current in (page, releases_page):
+    footer = current.split('<footer class="foot wrap">', 1)[1].split("</footer>", 1)[0]
+    footers.append(footer)
+    social_links = re.findall(r'<a class="social-link[^"]*" href="([^"]+)" aria-label="([^"]+)" title="([^"]+)">(.*?)</a>', footer, re.S)
+    assert [link[0] for link in social_links] == expected_social, "footer social links"
+    for href, label, title, content in social_links:
+        assert label and label == title and "<svg " in content and 'aria-hidden="true"' in content, href
+    assert ">GT</span>" in social_links[1][3], "Grant's LinkedIn badge"
+assert footers[0] == footers[1], "page footers differ"
+for link in ("https://x.com/PairtiAu", "https://www.facebook.com/profile.php?id=61591564157783", "https://www.linkedin.com/company/pairti"):
+    assert link in ld["publisher"]["sameAs"], link
+
 print("hosting files ok")
 PY
