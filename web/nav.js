@@ -89,3 +89,36 @@
   if ("ResizeObserver" in window) new ResizeObserver(remeasure).observe(document.body);
   remeasure();
 })();
+
+
+// The menu button on smaller screens. On wider screens the menu is inline.
+(() => {
+  const button = document.querySelector(".menu-toggle");
+  const menu = document.getElementById("site-menu");
+  if (!button || !menu) return;
+  const header = button.closest("header");
+  const wide = window.matchMedia("(min-width: 48rem)");
+
+  const setOpen = (open) => {
+    button.setAttribute("aria-expanded", String(open));
+  };
+  const isOpen = () => button.getAttribute("aria-expanded") === "true";
+
+  button.addEventListener("click", () => setOpen(!isOpen()));
+  menu.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) {
+      setOpen(false);
+      button.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (isOpen() && !header.contains(event.target)) setOpen(false);
+  });
+  header.addEventListener("focusout", (event) => {
+    if (isOpen() && event.relatedTarget && !header.contains(event.relatedTarget)) setOpen(false);
+  });
+  wide.addEventListener("change", () => setOpen(false));
+})();

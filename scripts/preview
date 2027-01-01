@@ -16,7 +16,10 @@ need_firebase
 
 dir="$(stage_tree preview)"
 trap 'rm -rf "$dir"' EXIT
-grep -q '<meta name="robots" content="noindex">' "$dir/web/index.html"
+for page in "$dir"/web/*.html; do
+  grep -q '<meta name="robots" content="noindex">' "$page"
+done
 url="$(deploy_channel "$dir" "$channel")"
 echo "Preview: $url"
 "$root/scripts/lighthouse" "$url/" preview
+"$root/scripts/lighthouse" "$url/releases" preview

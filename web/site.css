@@ -562,3 +562,125 @@ h2[id] { scroll-margin-top: 2.5rem; }
   .release-version { line-height: 1.6; }
   .release-meta time { display: block; }
 }
+
+/* Site navigation */
+
+.top {
+  position: relative;
+  z-index: 20;
+}
+
+.site-nav ul {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.site-nav a {
+  display: block;
+  padding: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.site-nav a:hover { color: var(--ink); }
+
+.site-nav a[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+}
+
+.menu-toggle { display: none; }
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+@media (max-width: 47.99rem) {
+  .menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+
+  .menu-icon,
+  .menu-icon span {
+    display: block;
+    width: 1.125rem;
+  }
+
+  .menu-icon span {
+    height: 1.5px;
+    background: currentColor;
+  }
+
+  .menu-icon span + span { margin-top: 0.25rem; }
+
+  .menu-icon { display: flex; flex-direction: column; }
+
+  .site-nav {
+    display: none;
+    position: absolute;
+    top: calc(100% + 0.6rem);
+    left: 0;
+    right: 0;
+    padding: 0.25rem 1rem;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  .menu-toggle[aria-expanded="true"] + .site-nav { display: block; }
+
+  .site-nav ul {
+    display: block;
+    margin: 0;
+  }
+
+  .site-nav li + li { border-top: 1px solid var(--hairline); }
+
+  .site-nav a {
+    display: block;
+    padding: 0.8rem 0;
+    color: var(--ink);
+    font-size: 1rem;
+  }
+
+  .site-nav a[aria-current="page"] {
+    color: var(--ink);
+  }
+
+  @media (scripting: none) {
+    .top { flex-wrap: wrap; }
+    .menu-toggle { display: none; }
+    .site-nav { display: block; position: static; width: 100%; }
+  }
+}
+
+.releases-page {
+  margin-top: 0;
+  padding-top: clamp(2.5rem, 6vh, 4.5rem);
+}
+
+.releases-page h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.4vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}

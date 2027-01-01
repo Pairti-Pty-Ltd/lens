@@ -13,7 +13,7 @@ from pathlib import Path
 SITE = "https://lens.pairti.com.au/"
 
 # Every page the site serves, and the videos and pictures on it.
-PAGES = ["index.html"]
+PAGES = ["index.html", "releases.html"]
 
 
 def main() -> None:

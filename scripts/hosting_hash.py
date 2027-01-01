@@ -49,11 +49,11 @@ def main() -> None:
     for rel in ("site.css", "nav.js", "motion.js"):
         moves[rel] = rename(rel)
 
-    page = WEB / "index.html"
-    text = rewrite(page.read_text(), moves)
-    for old in moves:
-        assert not re.search(r'["/( ,]' + re.escape(old) + r'["\) ,]', text), old
-    page.write_text(text)
+    for page in sorted(WEB.glob("*.html")):
+        text = rewrite(page.read_text(), moves)
+        for old in moves:
+            assert not re.search(r'["/( ,]' + re.escape(old) + r'["\) ,]', text), old
+        page.write_text(text)
 
 
 if __name__ == "__main__":

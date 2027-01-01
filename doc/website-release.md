@@ -124,8 +124,10 @@ To release a later commit, `grant-traynor` or `grant-pairti` runs `./scripts/pub
 
 ## Release log
 
-The Release log section of `web/index.html` (`#releases`) has one entry for each public versioned GitHub release of Lens, newest first. The latest three are visible and the earlier ones are inside a closed `<details>`. The website's `published-*` records and tags without a GitHub release are not included.
+The page `web/releases.html`, served at https://lens.pairti.com.au/releases, has one entry for each public versioned GitHub release of Lens, newest first. The latest three are visible and the earlier ones are inside a closed `<details>`. The website's `published-*` records and tags without a GitHub release are not included.
 
-After each Lens release goes public, add its entry at the top of the first list and move the oldest visible entry to the top of the earlier releases. Use the GitHub release's publication time converted to Australia/Sydney, link to that release, and write one to three plain sentences about what people get from it. Read the release notes, and if the GitHub release only links to a changelog, read the changes between the two tags. Leave out minor fixes, build and CI details, client names and unreleased work. Commit and push the change, preview it with `scripts/preview`, then publish the site through the usual process. Nothing updates the log automatically.
+After each Lens release goes public, add its entry at the top of the first list and move the oldest visible entry to the top of the earlier releases. Update the latest-release line in the Install section of `web/index.html` to match. Use the GitHub release's publication time converted to Australia/Sydney, link to that release, and write one to three plain sentences about what people get from it. Read the release notes, and if the GitHub release only links to a changelog, read the changes between the two tags. Leave out minor fixes, build and CI details, client names and unreleased work. Commit and push the change, preview it with `scripts/preview`, then publish the site through the usual process. Nothing updates the log automatically.
 
-`scripts/check-hosting.sh` allows Lens version numbers only in the release log's headings and link labels.
+`scripts/check-hosting.sh` allows Lens version numbers only in the release log's headings and link labels and in the home page's latest-release line.
+
+Both pages have the same navigation in the header. On screens narrower than 48rem, a Menu button opens and closes it through `web/nav.js`. The content security policy blocks inline scripts, so the menu uses that existing script rather than a separate request.
