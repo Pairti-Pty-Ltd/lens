@@ -169,6 +169,16 @@ func (p *Page) wrapTableRuns(runs []piece, width float32) [][]piece {
 	return lines
 }
 
+func cellLineHeight(line []piece, lineH float32) float32 {
+	h := lineH
+	for _, pc := range line {
+		if pc.imgH > h {
+			h = pc.imgH
+		}
+	}
+	return h
+}
+
 // Prefer complete words. Column sizing already measured whole runs and
 // individual words, so most of these lookups reuse exact shaped advances.
 func (p *Page) tablePrefix(run piece, text []rune, width float32, empty bool) int {
